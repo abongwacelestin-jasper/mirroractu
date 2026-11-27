@@ -379,3 +379,27 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
     </div>
   )
 }
+
+/**
+ * Live data that belongs to one desk, for a desk page with no stories yet: exchange rates on
+ * Business, the edition city's weather on Climate and Africa. Every figure keeps its source and
+ * age. Renders nothing for desks with no matching live data (or when the data is missing).
+ */
+export function DeskLive({ desk }: { desk: string }) {
+  const [edition] = useEdition()
+  const weather = useWeather(edition.code)
+  const tiles: { key: string; title: string; body: React.ReactNode }[] = []
+  if (desk === 'business') tiles.push({ key: 'rates', title: 'Exchange rates', body: <RatesTile /> })
+  if ((desk === 'climate' || desk === 'africa') && weather.status === 'ready' && weather.weather?.now && weather.weather.location) {
+    tiles.push({ key: 'weather', title: `Weather in ${weather.weather.location.city}`, body: <WeatherTile w={weather.weather} /> })
+  }
+  if (!tiles.length) return null
+  return (
+    <div className="mt-8">
+      <h2 className="mb-4 border-b-2 border-ink pb-3 text-[22px]">Live on this desk</h2>
+      <div className="grid gap-6 sm:grid-cols-2">
+        {tiles.map((t) => <Tile key={t.key} surface="paper" title={t.title}>{t.body}</Tile>)}
+      </div>
+    </div>
+  )
+}

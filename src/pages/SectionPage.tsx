@@ -6,7 +6,8 @@ import { AdSlot } from '@/components/ads/AdSlot'
 import { LiveWire } from '@/components/live/LiveFeed'
 import { SportHub } from '@/components/sport/SportHub'
 import { useToast } from '@/components/overlays/Toast'
-import { Commodities, Freshness, LeagueTable } from '@/components/live/LiveHub'
+import { Commodities, DeskLive, Freshness, LeagueTable } from '@/components/live/LiveHub'
+import { WebTrends } from '@/components/feed/WebTrends'
 import { StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
@@ -134,6 +135,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               <p className="mt-2 max-w-[48ch] text-[16px] text-muted">Nothing has been published on the {cat.name} desk yet. Stories appear here as soon as editors publish them.</p>
             </div>
           )}
+          {/* Meanwhile, the live data that belongs to this desk (rates, weather), each with its source. */}
+          {!all.length && <DeskLive desk={id} />}
           {lead && <StoryCard story={lead} size="xl" withViz />}
           {second.length > 0 && (
             <div className="mt-10 grid gap-8 border-t border-rule pt-9 sm:grid-cols-2">
@@ -234,6 +237,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       </div>
       <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />
       </Container>
+      {/* An empty desk also shows what is trending on the web for the reader's country (labelled, not our reporting). */}
+      {!all.length && <WebTrends level={id === 'world' ? 'global' : id === 'africa' ? 'region' : 'country'} />}
     </>
   )
 }
