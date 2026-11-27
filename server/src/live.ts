@@ -10,7 +10,8 @@
  *
  * Browsers only listen. The one thing the site may say is which country edition it is showing,
  * and it says that only for readers who allowed measurement; everyone else is counted without
- * a country. Nothing identifies a reader: a connection is a number in a count.
+ * a country. Nothing identifies a reader: a connection is a number in a count. A story page
+ * may also say which story it shows ({t:'watch'}), so it hears when that story's comments change.
  */
 import websocket from '@fastify/websocket'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -22,7 +23,7 @@ import { BusMessage, onBus } from './bus'
 import { redisClient } from './cache'
 import { onWire, recentWire } from './wire'
 
-type Client = { socket: WebSocket; admin: boolean; country: string | null; alive: boolean; ip: string }
+type Client = { socket: WebSocket; admin: boolean; country: string | null; alive: boolean; ip: string; /** The story whose comments this page shows */ story?: string | null }
 const clients = new Set<Client>()
 const INSTANCE = randomBytes(6).toString('hex')
 const MAX_TOTAL = 20000
@@ -61,6 +62,14 @@ setInterval(() => {
 }, 500).unref()
 
 function onMessage(m: BusMessage) {
+  // A comment appeared or was taken down: only pages showing that story are told, at once,
+  // and only its id. The text never travels here (see comments/service.ts).
+  if (m.t === 'comments' && typeof (m.d as any)?.storyId === 'string') {
+    const d = { storyId: (m.d as any).storyId as string, id: Number((m.d as any).id) || 0 }
+    for (const c of clients) if (!c.admin && c.story === d.storyId) send(c, { t: 'comments', d })
+    nudge('comments')
+    return
+  }
   if (m.t === 'event') {
     if (events.length < 40) events.push(m.d)
     else dropped++
@@ -143,6 +152,8 @@ function accept(socket: WebSocket, req: FastifyRequest, admin: boolean) {
     try {
       const m = JSON.parse(String(raw))
       if (m?.t === 'hello') client.country = typeof m.country === 'string' && /^[A-Z]{2}$/.test(m.country) ? m.country : null
+      // Which story's comments the page shows. One at a time: a new one replaces the last.
+      if (m?.t === 'watch') client.story = typeof m.story === 'string' && /^[\w-]{1,80}$/.test(m.story) ? m.story : null
     } catch {
       /* ignored */
     }

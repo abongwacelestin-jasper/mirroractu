@@ -1,0 +1,83 @@
+/**
+ * /community: the community guidelines for comments, and how moderation and appeals work.
+ * Readers accept these when they create an account, so the version date matters: change it,
+ * and TERMS_VERSION on the server, whenever the rules change.
+ */
+import React from 'react'
+
+import { Container, PageHeader, TextLink } from '@/components/ui'
+
+export const GUIDELINES_VERSION = '27 November 2026'
+
+const NOT_ALLOWED: [string, string][] = [
+  ['Hate', 'Attacks on people for their ethnicity, nationality, religion, caste, sex, gender identity, sexual orientation, disability or illness. That includes slurs, calls to exclude, and comparing people to animals, vermin or disease.'],
+  ['Incitement and threats', 'Calling for, threatening or praising violence against anyone, or encouraging people to break the law against someone.'],
+  ['Harassment', 'Targeting a person, including other readers, our journalists and people in the news: insults, pile-ons, sexual comments, following someone from story to story.'],
+  ['Personal information', 'Posting anyone’s address, phone number, email, ID or financial details, private photos, or where to find them (doxxing). That includes your own.'],
+  ['Election misinformation', 'False claims about when, where or how to vote, who may vote, or that a count was fixed, presented as fact. Disagreeing with a result is allowed; inventing evidence is not.'],
+  ['Spam and advertising', 'Promotions, links to sell something, betting, crypto or “earn from home” offers, repeated posts, and posting for someone else in exchange for anything.'],
+  ['Illegal content', 'Anything that is against the law, including content that exploits children, terrorist propaganda, and defamation: stating as fact a damaging claim about a real person you cannot back up.'],
+  ['Impersonation', 'Pretending to be another person, an organisation, or MirrorActu staff.'],
+]
+
+const STEPS: [string, string][] = [
+  ['Before a comment appears', 'A filter looks at every comment first. Comments from new readers, comments on stories we class as high risk, and comments with links, phone numbers or flagged words wait for a moderator. Only you see your comment while it waits, marked “Pending review”.'],
+  ['When readers report', 'Anyone can report a comment. When several different people report the same one, it is hidden until a moderator has read it.'],
+  ['When a moderator decides', 'A person on the MirrorActu team makes every decision to reject or remove a comment, against these guidelines. We email you the decision and the reason: this is our statement of reasons.'],
+  ['Appeals', 'You can appeal each decision once, from the link in that email or from your account page. Where we can, a different moderator looks again. If we put the comment back, we email you.'],
+  ['Repeated problems', 'Two rejected comments put your account back under full moderation. Moderators can also pause an account for a time, or stop it posting for good, for serious or repeated breaches. Illegal content may be reported to the authorities.'],
+]
+
+export function CommunityPage() {
+  return (
+    <>
+      <PageHeader title="Community guidelines" intro="Comments are for readers to add what they know, disagree, and ask. These are the rules, and how we apply them." />
+      <Container className="grid gap-x-10 gap-y-10 pb-14 pt-8 lg:grid-cols-12 lg:pt-12">
+        <div className="min-w-0 lg:col-span-8">
+          <p className="border-l-[3px] border-signal bg-paper px-4 py-3 text-[16px]">
+            Comments are from readers and are not verified by MirrorActu. They are not our reporting, and a published comment is not a sign that we agree with it or have checked it.
+          </p>
+
+          <h2 className="mt-10 border-t-2 border-ink pt-3 text-[26px]">Who can comment</h2>
+          <p className="mt-3 max-w-[66ch] text-[17px] leading-relaxed">
+            Anyone aged 18 or over with a reader account. You sign in with a link we email you, choose a display name, and accept these guidelines and our <TextLink to="/legal">terms and privacy notice</TextLink>. Your email address is never shown. Your display name must not pretend to be someone else, include contact details, or break these rules.
+          </p>
+
+          <h2 className="mt-10 border-t-2 border-ink pt-3 text-[26px]">What is not allowed</h2>
+          <dl className="mt-2">
+            {NOT_ALLOWED.map(([term, text]) => (
+              <div key={term} className="grid gap-1 border-b border-rule py-3.5 sm:grid-cols-[220px_1fr] sm:gap-6">
+                <dt className="font-semibold">{term}</dt>
+                <dd className="text-[16px] text-muted">{text}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 max-w-[66ch] text-[16px] text-muted">Robust disagreement, with us or with each other, is welcome. Criticise ideas, decisions and public conduct, not who people are.</p>
+
+          <h2 className="mt-10 border-t-2 border-ink pt-3 text-[26px]">How moderation works</h2>
+          <ol className="mt-2">
+            {STEPS.map(([term, text], n) => (
+              <li key={term} className="grid grid-cols-[28px_1fr] border-b border-rule py-3.5">
+                <span className="pt-[3px] font-mono text-xs text-muted">{n + 1}</span>
+                <div>
+                  <p className="font-semibold">{term}</p>
+                  <p className="mt-0.5 text-[16px] text-muted">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Your account</h2>
+          <ul className="mt-1 text-[15.5px]">
+            <li className="border-b border-rule py-3"><TextLink to="/account">Open your account</TextLink><span className="mt-0.5 block text-sm text-muted">Display name, your comments, appeals.</span></li>
+            <li className="border-b border-rule py-3"><TextLink to="/account">Download or delete your data</TextLink><span className="mt-0.5 block text-sm text-muted">Everything we hold about your account, at any time.</span></li>
+            <li className="py-3"><TextLink to="/how-we-work">How we work</TextLink><span className="mt-0.5 block text-sm text-muted">Our own standards, sources and corrections.</span></li>
+          </ul>
+          <p className="mt-6 text-[13.5px] text-muted">Version of {GUIDELINES_VERSION}.</p>
+        </aside>
+      </Container>
+    </>
+  )
+}

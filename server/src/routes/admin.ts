@@ -16,6 +16,7 @@ import { deskUrl, mailConfigured, sendLater, sendMail, siteUrl } from '../mail/s
 import { TEMPLATES, buildEdition, confirmLink, latestStories, ref, sample, sendEdition, unsubscribeLink } from '../mail/service'
 import * as T from '../mail/templates'
 import { deliverability } from '../mail/check'
+import { moderationRoutes } from './moderation'
 import { engineStatus, refreshNow, resumeSource, setBlocked, setSourceEnabled, syncAll } from '../webtrends/engine'
 import { SOURCES } from '../webtrends/sources'
 
@@ -92,6 +93,8 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.register(async (admin) => {
     admin.addHook('preHandler', requireUser())
+    // Comment moderation (routes/moderation.ts): behind the same gateway and staff sign-in.
+    admin.register(moderationRoutes)
 
     admin.get('/overview', async () => {
       const [counts] = await q(`SELECT

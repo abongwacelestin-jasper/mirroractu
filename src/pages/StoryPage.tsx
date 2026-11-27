@@ -13,6 +13,7 @@ import { StoryImage, StoryVideo } from '@/components/story/StoryImage'
 import { ImageCard, Ledger } from '@/components/story/StoryParts'
 import { Button, Container, Hl, TextLink, buttonClass } from '@/components/ui'
 import { Viz } from '@/components/story/Viz'
+import { Comments } from '@/components/comments/Comments'
 import { STORIES, TIERS, VIZ, categoryName, formatDate, newestFirst, resolveStory, sectionPath, storyPath } from '@/data'
 import { useWire } from '@/live/feed'
 import { api } from '@/lib/api'
@@ -149,6 +150,9 @@ export function StoryPage() {
                 ))}
               </ol>
             </div>
+
+            {/* Reader comments (components/comments). Plain text, moderated, not verified by us. */}
+            <Comments key={story.id} storyId={story.id} />
 
             {upNext.length > 0 && (
               <section data-reveal aria-label="Keep reading" className="mt-16 border-t-2 border-ink pt-4">

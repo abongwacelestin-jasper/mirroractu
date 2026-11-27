@@ -1,0 +1,281 @@
+/**
+ * Reader accounts and comments, on the public site.
+ *
+ *   /api/v1/account/…              sign in by emailed link, the account, export, deletion
+ *   /api/v1/stories/:key/comments  a story's conversation, and posting to it
+ *   /api/v1/comments/…             counts, editing, deleting, reporting, appealing
+ *
+ * Kept out of /auth and /admin on purpose: those paths do not exist on the public site.
+ * Everything that changes data must come from the site (Origin check) and, except reports,
+ * needs a signed-in reader. Answers about a reader are never cached by anyone else.
+ */
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+
+import { sameOrigin, visitorHash } from '../auth'
+import { publish } from '../bus'
+import { bump, cached } from '../cache'
+import { config } from '../config'
+import { one, q } from '../db'
+import { checkComment } from '../comments/filter'
+import { EDIT_MINUTES, commentsChanged, counts, holdReasons, ipHash, mine, ownOut, postingLimit, report, storyByKey, thread, tidy } from '../comments/service'
+import { cleanName, deleteAccount, exportAccount, nameProblem, requestSignIn, verifySignIn } from '../readers/service'
+import { type Reader, currentReader, endReaderSession, isMuted, startReaderSession } from '../readers/session'
+
+const email = z.string().trim().toLowerCase().email().max(254)
+const notSite = { error: 'Request did not come from the MirrorActu site.' }
+const commentBody = z.string().max(4000).transform(tidy).pipe(z.string().min(2, 'Write at least two characters.').max(2000, 'Keep it under 2,000 characters.'))
+const id = z.object({ id: z.coerce.number().int().positive() })
+
+/** Private answers: never stored by a browser cache, proxy or CDN. */
+const priv = (reply: FastifyReply) => reply.header('Cache-Control', 'private, no-store')
+
+/** What the site may know about its own reader. */
+const me = (r: Reader) => ({
+  id: r.id,
+  email: r.email,
+  displayName: r.displayName,
+  status: isMuted(r) ? 'muted' : r.status === 'banned' ? 'banned' : 'active',
+  mutedUntil: isMuted(r) ? r.mutedUntil : null,
+  trusted: r.trust === 'trusted',
+  isSubscriber: r.isSubscriber,
+  termsVersion: r.termsVersion,
+  createdAt: r.createdAt,
+})
+
+export async function readerRoutes(app: FastifyInstance) {
+  /** Guard for reader-only changes: from the site, and signed in. */
+  const signedIn = async (req: FastifyRequest, reply: FastifyReply) => {
+    priv(reply)
+    if (req.method !== 'GET' && !sameOrigin(req)) return reply.code(403).send(notSite)
+    const reader = await currentReader(req)
+    if (!reader) return reply.code(401).send({ error: 'Sign in to continue.', code: 'signin_required' })
+  }
+  const readerOf = (req: FastifyRequest) => (req as any).reader as Reader
+
+  /* ---------- Signing in ---------- */
+
+  app.post('/account/signin', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    priv(reply)
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    const body = z
+      .object({ email, next: z.string().max(200).optional(), subscribe: z.boolean().default(false), acceptTerms: z.literal(true), over18: z.literal(true), lang: z.string().max(8).optional() })
+      .safeParse(req.body)
+    if (!body.success) {
+      const field = body.error.issues[0]?.path[0]
+      return reply.code(400).send({ error: field === 'over18' ? 'You must be 18 or over to have a reader account.' : field === 'acceptTerms' ? 'Accept the terms and community guidelines to continue.' : 'Enter an email address such as name@example.com.' })
+    }
+    // The same answer whether or not the address has an account, or was sent a link a moment ago.
+    await requestSignIn(body.data.email, body.data)
+    return { ok: true }
+  })
+
+  /** The page the emailed link opens sends the token here. A link opened only by a mail scanner does nothing. */
+  app.post('/account/verify', { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    priv(reply)
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    const p = z.object({ token: z.string().min(20).max(100) }).safeParse(req.body)
+    const done = p.success ? await verifySignIn(p.data.token) : null
+    if (!done) return reply.code(404).send({ error: 'This sign-in link has expired or was already used. Ask for a new one.' })
+    await startReaderSession(reply, done.readerId, req.headers['user-agent'])
+    return { ok: true, next: done.next }
+  })
+
+  app.post('/account/signout', async (req, reply) => {
+    priv(reply)
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    await endReaderSession(req, reply)
+    return { ok: true }
+  })
+
+  /* ---------- The account ---------- */
+
+  /** Who is signed in (or null), and how comments work here. */
+  app.get('/account/me', async (req, reply) => {
+    priv(reply)
+    const reader = await currentReader(req)
+    const blocked = reader ? (await q('SELECT blocked_id FROM reader_blocks WHERE reader_id = $1', [reader.id])).map((b) => Number(b.blocked_id)) : []
+    return { reader: reader ? me(reader) : null, blocked, comments: { enabled: config.comments, posting: config.commentsPosting, termsVersion: config.termsVersion } }
+  })
+
+  app.patch('/account/me', { preHandler: signedIn, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const body = z.object({ displayName: z.string().max(80) }).safeParse(req.body)
+    if (!body.success) return reply.code(400).send({ error: 'Choose a display name.' })
+    const problem = nameProblem(body.data.displayName)
+    if (problem) return reply.code(400).send({ error: problem })
+    const name = cleanName(body.data.displayName)
+    const taken = await one('SELECT 1 FROM readers WHERE lower(display_name) = lower($1) AND id <> $2', [name, readerOf(req).id])
+    if (taken) return reply.code(409).send({ error: 'Someone already uses that name. Choose another.' })
+    await q('UPDATE readers SET display_name = $2 WHERE id = $1', [readerOf(req).id, name])
+    // The name shows on every published comment.
+    await bump('comments')
+    return { ok: true, displayName: name }
+  })
+
+  app.get('/account/comments', { preHandler: signedIn }, async (req) => {
+    const rows = await q(
+      `SELECT c.id, c.parent_id, c.root_id, c.body, c.status, c.created_at, c.edited_at, c.moderation_note, c.appeal IS NOT NULL AS appealed, s.slug, s.data->>'h' AS story
+       FROM comments c JOIN stories s ON s.id = c.story_id WHERE c.reader_id = $1 AND c.status <> 'deleted' ORDER BY c.id DESC LIMIT 200`,
+      [readerOf(req).id]
+    )
+    return { comments: rows.map((r) => ({ ...ownOut(r), story: { slug: r.slug, headline: r.story } })) }
+  })
+
+  app.get('/account/export', { preHandler: signedIn, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    reply.header('Content-Disposition', 'attachment; filename="mirroractu-account.json"')
+    return exportAccount(readerOf(req).id)
+  })
+
+  app.delete('/account/me', { preHandler: signedIn, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    await deleteAccount(readerOf(req).id)
+    await endReaderSession(req, reply)
+    return { ok: true }
+  })
+
+  /** Hide one reader's comments from yourself. The other reader is not told. */
+  app.post('/account/blocks/:id', { preHandler: signedIn }, async (req, reply) => {
+    const { id: other } = id.parse(req.params)
+    if (other === readerOf(req).id) return reply.code(400).send({ error: 'You cannot block yourself.' })
+    const n = await one<{ n: string }>('SELECT count(*) AS n FROM reader_blocks WHERE reader_id = $1', [readerOf(req).id])
+    if (Number(n?.n) >= 500) return reply.code(400).send({ error: 'You have blocked 500 readers, the most allowed.' })
+    await q('INSERT INTO reader_blocks (reader_id, blocked_id) SELECT $1, id FROM readers WHERE id = $2 ON CONFLICT DO NOTHING', [readerOf(req).id, other])
+    return { ok: true }
+  })
+  app.delete('/account/blocks/:id', { preHandler: signedIn }, async (req) => {
+    const { id: other } = id.parse(req.params)
+    await q('DELETE FROM reader_blocks WHERE reader_id = $1 AND blocked_id = $2', [readerOf(req).id, other])
+    return { ok: true }
+  })
+
+  /* ---------- Reading comments ---------- */
+
+  app.get('/stories/:key/comments', async (req, reply) => {
+    const { key } = z.object({ key: z.string().max(200) }).parse(req.params)
+    const p = z.object({ cursor: z.coerce.number().int().positive().optional(), sort: z.enum(['newest', 'oldest']).default('newest') }).parse(req.query)
+    if (!config.comments) return { mode: 'off', comments: [], total: 0, nextCursor: null }
+    const story = await storyByKey(key)
+    if (!story || !story.published) return reply.code(404).send({ error: 'No story at this address.' })
+    if (story.mode === 'off') return { mode: 'off', comments: [], total: 0, nextCursor: null }
+    reply.header('Cache-Control', 'public, max-age=10')
+    // Published comments only, so the cached answer is the same for everyone.
+    const page = await cached('comments', `${story.id}:${p.sort}:${p.cursor ?? 0}`, 15, () => thread(story.id, p.sort, p.cursor))
+    return { mode: story.mode, posting: config.commentsPosting, tier: story.tier, ...page }
+  })
+
+  /** The reader's own comments here that others cannot see: waiting, or not published. Never cached. */
+  app.get('/stories/:key/comments/mine', async (req, reply) => {
+    priv(reply)
+    const { key } = z.object({ key: z.string().max(200) }).parse(req.params)
+    const reader = await currentReader(req)
+    if (!reader) return { comments: [] }
+    const story = await storyByKey(key)
+    return { comments: story ? await mine(story.id, reader.id) : [] }
+  })
+
+  app.get('/comments/counts', async (req, reply) => {
+    const { ids } = z.object({ ids: z.string().max(2000) }).parse(req.query)
+    const list = [...new Set(ids.split(',').map((s) => s.trim()).filter((s) => /^[\w-]{1,80}$/.test(s)))].sort().slice(0, 50)
+    reply.header('Cache-Control', 'public, max-age=30')
+    if (!config.comments || !list.length) return { counts: {} }
+    return { counts: await cached('comments', `counts:${list.join(',')}`, 30, () => counts(list)) }
+  })
+
+  /* ---------- Writing ---------- */
+
+  app.post('/stories/:key/comments', { preHandler: signedIn, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const reader = readerOf(req)
+    if (!config.comments) return reply.code(403).send({ error: 'Comments are switched off.' })
+    const { key } = z.object({ key: z.string().max(200) }).parse(req.params)
+    const parsed = z.object({ body: commentBody, parentId: z.number().int().positive().optional() }).safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Write your comment first.' })
+    const { body, parentId } = parsed.data
+
+    if (reader.status === 'banned') return reply.code(403).send({ error: 'Your account can no longer post comments.' })
+    if (isMuted(reader)) return reply.code(403).send({ error: reader.mutedUntil ? `You can post again from ${new Date(reader.mutedUntil).toUTCString().slice(0, 22)} UTC.` : 'Your account cannot post comments at the moment.' })
+    if (!reader.displayName) return reply.code(400).send({ error: 'Choose a display name first.', code: 'name_required' })
+    if (config.commentsPosting === 'subscribers' && !reader.isSubscriber) return reply.code(403).send({ error: 'Comments are open to morning email subscribers. Confirm your subscription with this address to join in.', code: 'subscribers_only' })
+
+    const story = await storyByKey(key)
+    if (!story || !story.published || story.mode === 'off') return reply.code(404).send({ error: 'No story at this address.' })
+    if (story.mode === 'closed') return reply.code(403).send({ error: 'Comments on this story are closed.' })
+
+    let rootId: number | null = null
+    if (parentId) {
+      const parent = await one<{ id: string; root_id: string | null; story_id: string; status: string }>('SELECT id, root_id, story_id, status FROM comments WHERE id = $1', [parentId])
+      if (!parent || parent.story_id !== story.id || parent.status !== 'published') return reply.code(400).send({ error: 'That comment is no longer there to reply to.' })
+      // Two levels only: a reply to a reply joins the top comment's thread.
+      rootId = Number(parent.root_id ?? parent.id)
+    }
+
+    const limited = await postingLimit(reader, body)
+    if (limited) return reply.code(429).send({ error: limited })
+
+    const check = await checkComment(body)
+    if (check.verdict === 'reject') return reply.code(400).send({ error: 'This comment cannot be posted: it contains words our community guidelines do not allow.', code: 'rejected' })
+    const reasons = [...check.reasons, ...holdReasons(reader, story)]
+    const status = reasons.length ? 'pending' : 'published'
+    const row = await one(
+      'INSERT INTO comments (story_id, parent_id, root_id, reader_id, body, status, hold_reasons, ip_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, parent_id, root_id, body, status, created_at, edited_at',
+      [story.id, parentId ?? null, rootId, reader.id, body, status, reasons, ipHash(req.ip)]
+    )
+    if (status === 'published') await commentsChanged(story.id, Number(row!.id))
+    // Staff hear that the queue grew. The text is not sent.
+    else publish('moderation')
+    return { comment: ownOut(row) }
+  })
+
+  app.patch('/comments/:id', { preHandler: signedIn, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const { id: cid } = id.parse(req.params)
+    const parsed = z.object({ body: commentBody }).safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Write your comment first.' })
+    const reader = readerOf(req)
+    if (reader.status === 'banned' || isMuted(reader)) return reply.code(403).send({ error: 'Your account cannot change comments at the moment.' })
+    const c = await one('SELECT c.*, s.tier FROM comments c JOIN stories s ON s.id = c.story_id WHERE c.id = $1 AND c.reader_id = $2', [cid, reader.id])
+    if (!c || !['pending', 'published'].includes(c.status)) return reply.code(404).send({ error: 'That comment cannot be changed.' })
+    if (Date.now() - new Date(c.created_at).getTime() > EDIT_MINUTES * 60000) return reply.code(403).send({ error: `Comments can be changed for ${EDIT_MINUTES} minutes after posting.` })
+    const check = await checkComment(parsed.data.body)
+    if (check.verdict === 'reject') return reply.code(400).send({ error: 'This comment cannot be posted: it contains words our community guidelines do not allow.', code: 'rejected' })
+    const reasons = [...check.reasons, ...(c.tier === 'high' ? ['high_tier'] : []), ...(reader.trust !== 'trusted' ? ['new_reader'] : [])]
+    // A published comment that now needs a look goes back to the queue.
+    const status = c.status === 'pending' || reasons.length ? 'pending' : 'published'
+    const row = await one('UPDATE comments SET body = $2, edited_at = now(), status = $3, hold_reasons = $4 WHERE id = $1 RETURNING id, parent_id, root_id, body, status, created_at, edited_at', [cid, parsed.data.body, status, status === 'pending' ? reasons : []])
+    if (c.status === 'published') await commentsChanged(c.story_id, cid)
+    if (status === 'pending') publish('moderation')
+    return { comment: ownOut(row) }
+  })
+
+  app.delete('/comments/:id', { preHandler: signedIn }, async (req, reply) => {
+    const { id: cid } = id.parse(req.params)
+    const c = await one("UPDATE comments SET status = 'deleted', edited_at = now() WHERE id = $1 AND reader_id = $2 AND status IN ('pending', 'published', 'rejected', 'removed') RETURNING story_id", [cid, readerOf(req).id])
+    if (!c) return reply.code(404).send({ error: 'That comment is not there any more.' })
+    await commentsChanged(c.story_id, cid)
+    publish('moderation')
+    return { ok: true }
+  })
+
+  /** Anyone may report a comment, signed in or not; one report per person per comment. */
+  app.post('/comments/:id/report', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req, reply) => {
+    priv(reply)
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    const { id: cid } = id.parse(req.params)
+    const body = z.object({ reason: z.enum(['spam', 'abuse', 'hate', 'harassment', 'misinformation', 'illegal', 'other']), note: z.string().trim().max(500).optional() }).safeParse(req.body)
+    if (!body.success) return reply.code(400).send({ error: 'Choose a reason.' })
+    const reader = await currentReader(req)
+    const c = await one<{ reader_id: string | null }>("SELECT reader_id FROM comments WHERE id = $1 AND status = 'published'", [cid])
+    if (!c) return reply.code(404).send({ error: 'That comment is not there any more.' })
+    if (reader && String(c.reader_id) === String(reader.id)) return reply.code(400).send({ error: 'You cannot report your own comment. You can delete it instead.' })
+    await report(cid, reader ? `r:${reader.id}` : `v:${visitorHash(req)}`, body.data.reason, body.data.note)
+    return { ok: true }
+  })
+
+  /** The author of a rejected or removed comment may ask, once, for it to be looked at again. */
+  app.post('/comments/:id/appeal', { preHandler: signedIn, config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const { id: cid } = id.parse(req.params)
+    const body = z.object({ text: z.string().trim().min(10, 'Explain in at least a few words.').max(1000) }).safeParse(req.body)
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? 'Explain why it should be published.' })
+    const c = await one("UPDATE comments SET appeal = $3, appealed_at = now() WHERE id = $1 AND reader_id = $2 AND status IN ('rejected', 'removed') AND appeal IS NULL RETURNING id", [cid, readerOf(req).id, body.data.text])
+    if (!c) return reply.code(400).send({ error: 'This decision cannot be appealed, or was appealed already.' })
+    publish('moderation')
+    return { ok: true }
+  })
+}

@@ -27,6 +27,9 @@ const ADMIN_ONLY = import.meta.env.VITE_APP_TARGET === 'admin'
 const NewsletterPage = page(() => import('@/pages/NewsletterPage'), 'NewsletterPage')
 const LegalPage = page(() => import('@/pages/LegalPage'), 'LegalPage')
 const NotFoundPage = page(() => import('@/pages/NotFoundPage'), 'NotFoundPage')
+// Reader accounts and comments
+const AccountPage = page(() => import('@/pages/AccountPage'), 'AccountPage')
+const CommunityPage = page(() => import('@/pages/CommunityPage'), 'CommunityPage')
 
 /**
  * MirrorActu route table. Mount inside any router:
@@ -65,6 +68,9 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="search" element={<SearchPage />} />
           <Route path="legal" element={<LegalPage />} />
           <Route path="newsletter/:action" element={<NewsletterPage />} />
+          <Route path="account" element={<AccountPage />} />
+          <Route path="account/:action" element={<AccountPage />} />
+          <Route path="community" element={<CommunityPage />} />
           <Route path="offers" element={<OffersPage />} />
           <Route path="offers/:category" element={<OffersPage />} />
           <Route path="offers/:category/:offerId" element={<OfferPage />} />

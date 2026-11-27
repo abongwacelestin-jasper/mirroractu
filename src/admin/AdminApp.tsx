@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Activity, BarChart3, Eye, EyeOff, ExternalLink, FileText, Globe2, Inbox, KeyRound, LogOut, Mail, Menu, MoreHorizontal, Orbit, Route, Plus, Radio, ScrollText, Send, ShieldCheck, Users } from 'lucide-react'
+import { Activity, BarChart3, Eye, EyeOff, ExternalLink, FileText, Globe2, Inbox, KeyRound, LogOut, Mail, Menu, MessageSquare, MoreHorizontal, Orbit, Route, Plus, Radio, ScrollText, Send, ShieldCheck, Users } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -20,6 +20,7 @@ import { AccountMenu, GoItem, GoTo, Menu as DropMenu } from './navbar'
 const Visits = React.lazy(() => import('./visits').then((m) => ({ default: m.Visits })))
 const Universe = React.lazy(() => import('./universe').then((m) => ({ default: m.Universe })))
 const Engagement = React.lazy(() => import('./engagement').then((m) => ({ default: m.Engagement })))
+const Moderation = React.lazy(() => import('./moderation').then((m) => ({ default: m.Moderation })))
 import { Account, Audit, InboxView, Overview, Staff, Stories, Subscribers, Wire } from './views'
 
 /**
@@ -50,11 +51,11 @@ type Ctx = { user: User; overview: OverviewData | null; corrections: Correction[
 const AdminContext = createContext<Ctx>(null as unknown as Ctx)
 export const useAdmin = () => useContext(AdminContext)
 
-type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | 'stories' | 'wire' | 'inbox' | 'subscribers' | 'email' | 'staff' | 'audit' | 'account'
+type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | 'stories' | 'wire' | 'inbox' | 'subscribers' | 'email' | 'staff' | 'audit' | 'account' | 'comments'
 type NavItem = { id: TabId; label: string; Icon: typeof BarChart3 }
 const NAV: { group: string; admin?: boolean; items: NavItem[] }[] = [
   { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
-  { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
+  { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'comments', label: 'Comments', Icon: MessageSquare }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
   { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
   { group: 'You', items: [{ id: 'account', label: 'Your account', Icon: KeyRound }] },
 ]
@@ -67,6 +68,7 @@ const TITLES: Record<TabId, [string, string]> = {
   stories: ['Stories', 'Write, edit and publish'],
   wire: ['Live wire', 'File updates to every open page'],
   inbox: ['Inbox', 'Corrections and enquiries from readers'],
+  comments: ['Comments', 'The moderation queue, readers and per-story settings'],
   subscribers: ['Subscribers', 'Morning email sign-ups'],
   email: ['Email', 'The morning email, and every email we send'],
   staff: ['Staff', 'Who can sign in, and as what'],
@@ -269,6 +271,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               {current.id === 'stories' && <Stories />}
               {current.id === 'wire' && <Wire />}
               {current.id === 'inbox' && <InboxView />}
+              {current.id === 'comments' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Moderation /></React.Suspense>}
               {current.id === 'subscribers' && <Subscribers />}
               {current.id === 'email' && <Email />}
               {current.id === 'staff' && <Staff />}

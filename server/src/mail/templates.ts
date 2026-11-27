@@ -507,3 +507,82 @@ export function passwordChanged(s: Site, desk: string, o: { name: string; at: Da
 }
 
 export const sectionName = (cat: string | undefined) => cap(cat ?? 'news')
+
+/* ---------- Reader accounts and comments ---------- */
+
+/** The sign-in link. Sent whatever the state of the account, so the form gives nothing away. */
+export function readerSignIn(s: Site, o: { url: string; minutes: number }): Mail {
+  const why = 'You are getting this because this address was entered to sign in to MirrorActu. If that was not you, ignore this email: nobody can sign in without the link.'
+  return {
+    subject: 'Your MirrorActu sign-in link',
+    html: frame({
+      site: s,
+      preheader: `One tap to sign in. The link works once, for ${o.minutes} minutes.`,
+      why,
+      stamp: 'Sign in',
+      body:
+        kicker('Sign in') +
+        h1('Here is your sign-in link.') +
+        p('Press the button to sign in to MirrorActu on this device. There is no password to remember.') +
+        button(o.url, 'Sign in to MirrorActu', 'signal') +
+        facts([
+          ['Works for', `${o.minutes} minutes, once.`],
+          ['First time here?', 'Signing in creates your reader account. You can export or delete it at any time from your account page.'],
+        ]) +
+        small(`If the button does not work, copy this address into your browser:<br><span style="word-break:break-all;color:${C.ink};">${esc(o.url)}</span>`) +
+        small('Never forward this email: the link signs in whoever opens it.'),
+    }),
+    text: plain(['Here is your sign-in link.', '', `Open this link to sign in to MirrorActu. It works once, for ${o.minutes} minutes:`, o.url, '', 'Never forward this email: the link signs in whoever opens it.'], why),
+  }
+}
+
+/**
+ * A moderator rejected or removed a reader's comment. This is the statement of reasons: what
+ * was decided, why, and how to appeal.
+ */
+export function commentModerated(s: Site, o: { outcome: 'rejected' | 'removed'; reason: string; excerpt: string; storyTitle: string; storyUrl: string; appealUrl: string; canAppeal: boolean }): Mail {
+  const why = 'You are getting this because you posted a comment on MirrorActu with this address. We tell you every time a moderator decides not to show one of your comments.'
+  const what = o.outcome === 'rejected' ? 'was not published' : 'was removed'
+  return {
+    subject: `Your comment on MirrorActu ${what}`,
+    html: frame({
+      site: s,
+      preheader: `A moderator read your comment on “${o.storyTitle}”. Here is why it ${what}.`,
+      why,
+      stamp: 'Comments',
+      body:
+        kicker('Moderation decision') +
+        h1(`Your comment ${what}.`) +
+        p(`A MirrorActu moderator read your comment on ${link(o.storyUrl, esc(o.storyTitle))} and decided not to show it.`) +
+        quote(o.excerpt) +
+        facts([
+          ['The reason', esc(o.reason)],
+          ['Decided by', 'A person on the MirrorActu moderation team, using our community guidelines.'],
+        ]) +
+        (o.canAppeal
+          ? p('If you think this was a mistake, you can appeal once. Where possible, a different moderator looks at it again.') + button(o.appealUrl, 'Appeal this decision')
+          : p('You have already appealed this decision.')) +
+        small(`Read the ${link(`${s.site}/community`, 'community guidelines')}.`),
+    }),
+    text: plain(
+      [`Your comment ${what}.`, '', `A MirrorActu moderator read your comment on "${o.storyTitle}" and decided not to show it.`, o.storyUrl, '', `Your comment: "${o.excerpt}"`, '', `The reason: ${o.reason}`, '', ...(o.canAppeal ? ['If you think this was a mistake, you can appeal once:', o.appealUrl] : ['You have already appealed this decision.']), '', `Community guidelines: ${s.site}/community`],
+      why
+    ),
+  }
+}
+
+/** An appeal (or a second look) put a comment back. */
+export function commentRestored(s: Site, o: { excerpt: string; storyTitle: string; storyUrl: string }): Mail {
+  const why = 'You are getting this because you posted a comment on MirrorActu with this address.'
+  return {
+    subject: 'Your comment on MirrorActu is back',
+    html: frame({
+      site: s,
+      preheader: `A moderator looked again and your comment on “${o.storyTitle}” is published.`,
+      why,
+      stamp: 'Comments',
+      body: kicker('Moderation decision') + h1('Your comment is back.') + p(`A moderator looked at your comment on ${link(o.storyUrl, esc(o.storyTitle))} again and has published it.`) + quote(o.excerpt) + button(o.storyUrl, 'See the conversation'),
+    }),
+    text: plain(['Your comment is back.', '', `A moderator looked at your comment on "${o.storyTitle}" again and has published it.`, '', `Your comment: "${o.excerpt}"`, '', o.storyUrl], why),
+  }
+}
