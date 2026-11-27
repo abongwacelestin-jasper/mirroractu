@@ -11,6 +11,7 @@ import { useReader } from '@/lib/reader'
 import { OFFERS } from '@/lib/features'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageMenu } from '@/components/layout/LanguageMenu'
+import { WeatherChip } from '@/components/layout/WeatherChip'
 import { Container, Hl, MonoDate, TextLink, buttonClass } from '@/components/ui'
 
 export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSubscribe: () => void }) {
@@ -42,6 +43,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             <button type="button" onClick={openEdition} className="ml-4 font-semibold text-mirror-light hover:text-white">
               {country.name} edition ▾
             </button>
+            <WeatherChip country={country.code} />
           </span>
           <nav aria-label="Reader tools" className="flex gap-6">
             <NavLink to="/saved" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Saved stories{saved.length ? ` (${saved.length})` : ''}</NavLink>

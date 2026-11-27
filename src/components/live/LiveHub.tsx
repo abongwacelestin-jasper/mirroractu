@@ -8,6 +8,8 @@ import { DEMO } from '@/lib/demo'
 import { useMoney } from '@/lib/money'
 import { Competition, Match, Standing, hasScore, inPlay, useSport } from '@/live/sport'
 import { ago } from '@/live/webTrends'
+import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
+import { useEdition } from '@/lib/edition'
 
 /** Freshness label. `stale` data stays visible with its age; `off` has no provider yet. */
 export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'stale' | 'off'; children: React.ReactNode }) {
@@ -222,6 +224,56 @@ function RatesTile() {
   )
 }
 
+/* ---------- Weather ---------- */
+
+const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+
+/** The edition city's weather now and for three days, with MET Norway's credit. */
+function WeatherTile({ w }: { w: Weather }) {
+  const now = w.now!
+  const { Icon, label } = weatherIcon(now.symbol)
+  return (
+    <>
+      {w.sample ? <Freshness state="stale">Sample data, not live</Freshness> : w.stale ? <Freshness state="stale">Stale: last updated {ago(w.fetchedAt)}</Freshness> : <Freshness>Forecast updated {ago(w.fetchedAt)}</Freshness>}
+      <div className="flex items-center gap-4">
+        <Icon aria-hidden="true" className="size-12 flex-none" strokeWidth={1.6} />
+        <div>
+          <div className="text-[48px] font-extrabold leading-[0.95] tracking-[-0.045em] tabular-nums">{degrees(now.temp)}</div>
+          <p className="mt-1 text-[15px] text-muted">
+            {label}
+            {now.wind !== null && `, wind ${Math.round(now.wind)} m/s`}
+            {now.precipNextHour !== null && now.precipNextHour > 0 && `, ${now.precipNextHour} mm rain next hour`}
+          </p>
+        </div>
+      </div>
+      {w.days.length > 0 && (
+        <ul className="grid grid-cols-3 gap-3 tabular-nums">
+          {w.days.map((d) => {
+            const day = weatherIcon(d.symbol)
+            return (
+              <li key={d.date} className="border-t border-rule pt-2.5">
+                <span className="block text-[13px] text-muted">{weekday(d.date)}</span>
+                <day.Icon aria-label={day.label} className="my-1.5 size-5" strokeWidth={1.8} />
+                <span className="text-[15px]"><b className="font-semibold">{degrees(d.max)}</b> <span className="text-muted">{degrees(d.min)}</span></span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <Note>
+        {w.sample ? (
+          'Sample data for development. Not a forecast.'
+        ) : (
+          <>
+            Weather data: <a href={w.credit.url} target="_blank" rel="noopener noreferrer" className="underline decoration-rule underline-offset-2 hover:decoration-current">{w.credit.name}</a>,{' '}
+            <a href={w.credit.licenceUrl} target="_blank" rel="noopener noreferrer license" className="underline decoration-rule underline-offset-2 hover:decoration-current">{w.credit.licence}</a>
+          </>
+        )}
+      </Note>
+    </>
+  )
+}
+
 /* ---------- The hub ---------- */
 
 function Tile({ title, children, className, surface }: { title: string; children: React.ReactNode; className?: string; surface: 'white' | 'paper' }) {
@@ -246,6 +298,8 @@ const SPAN_CLASS: Record<number, string> = { 3: 'lg:col-span-3', 4: 'lg:col-span
  */
 export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) {
   const sport = useSport()
+  const [edition] = useEdition()
+  const weather = useWeather(edition.code)
   const sample = !!sport.board?.sample
   const tiles: { key: string; title: string; body: React.ReactNode }[] = []
 
@@ -277,6 +331,11 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
         ),
       })
     }
+  }
+
+  // Weather for the reader's edition city. Nothing when there is none (international edition, not connected).
+  if (weather.status === 'ready' && weather.weather?.now && weather.weather.location) {
+    tiles.push({ key: 'weather', title: `Weather in ${weather.weather.location.city}`, body: <WeatherTile w={weather.weather} /> })
   }
 
   if (DEMO) {

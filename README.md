@@ -647,6 +647,22 @@ provider. The scoreboard (`SportHub`) and the *Live data* tiles show when the da
 - **No key**: no sport data is shown, only "Live sports data is not connected yet". `npx tsx src/sport/check.ts`
   (in `server/`) checks the parsers offline. Dashboard status: `GET /api/v1/admin/sport`.
 
+## Weather
+
+`server/src/weather/`. Forecasts from MET Norway's free Locationforecast 2.0 (compact) for one city per country
+edition (the capital, or the main city: `locations.ts`). One background job (one API instance at a time) stores them
+in Postgres (`weather_locations`); readers get `GET /api/v1/weather?country=RW` (5-minute cache) and never call MET.
+The masthead shows a small "Kigali 24°" chip and *Live data* a *Weather* tile (now, three days, credit, age).
+
+- **MET's terms, kept**: an identifying `WEATHER_USER_AGENT` (name and contact); coordinates to 4 decimals; each city
+  asked again only after MET's `Expires` (and at least 30 minutes apart) with `If-Modified-Since`; one request at a
+  time; credit "Weather data: MET Norway" linked, CC BY 4.0. A 429 or 403 pauses all fetching; errors back off.
+- **International edition**: no city, so no weather is shown (`location: null`).
+- **Settings**: `WEATHER_USER_AGENT` (required in production, e.g. `MirrorActu/1.0 https://mirroractu.net`; without it
+  nothing is fetched and nothing shown), `WEATHER=off` to stop. Older than three hours is marked stale; the last good
+  forecast is kept. In demo mode only, a labelled sample stands in. `npx tsx src/weather/check.ts` (in `server/`)
+  checks the parser offline.
+
 ## Reader accounts and comments
 
 Every story has comments with one level of replies. Code: `server/src/readers/`, `server/src/comments/`,
@@ -710,7 +726,7 @@ once `src/data/offers.ts` and `src/data/partner.ts` hold real, signed partners.
    Kenya ODPC, Nigeria NDPC, Rwanda NCSA; South Africa needs an Information Officer).
 4. **Email**: `RESEND_API_KEY` and `MAIL_FROM`, so sign-in links and moderation emails are sent.
 5. **Content**: publish real stories and set up Dashboard > Edition. Until then the site says it has no stories yet.
-6. **Optional**: sport keys (*Live sport*), real adverts (`VITE_ADSENSE_*`), `MAIL_POSTAL_ADDRESS`.
+6. **Optional**: sport keys (*Live sport*), `WEATHER_USER_AGENT` (*Weather*), real adverts (`VITE_ADSENSE_*`), `MAIL_POSTAL_ADDRESS`.
 
 ## Not connected yet
 

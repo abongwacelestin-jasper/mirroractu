@@ -53,6 +53,14 @@
  *   SPORT_BUDGET_APISPORTS_FOOTBALL / _BASKETBALL   most requests a day to each      (92)
  *   SPORT_SEASON_FOOTBALL / _BASKETBALL   force a season ("2026", "2026-2027"). Default: worked out from the date
  *
+ * Weather (server/src/weather): MET Norway's Locationforecast, for the city of each country edition.
+ * Readers never cause a request to MET; the site reads only what the engine stored.
+ *   WEATHER               "off" stops all fetching and hides weather                       (on)
+ *   WEATHER_USER_AGENT    how the fetcher names itself to MET, with a contact, as MET requires:
+ *                         "MirrorActu/1.0 https://mirroractu.net". Required in production: without
+ *                         it nothing is fetched (MET blocks generic agents). Outside production a
+ *                         development name is used.
+ *
  * Reader accounts and comments (server/src/readers, server/src/comments)
  *   COMMENTS              "off" hides comments everywhere and stops new ones            (on)
  *   COMMENTS_POSTING      who may post: "readers" (any signed-in reader) or "subscribers"
@@ -165,6 +173,13 @@ export const config = {
       seasonFootball: (env.SPORT_SEASON_FOOTBALL ?? '').trim(),
       seasonBasketball: (env.SPORT_SEASON_BASKETBALL ?? '').trim(),
     }
+  })(),
+  /** Weather from MET Norway. `ready` is false when off, or in production without a User-Agent. */
+  weather: (() => {
+    const on = !/^(off|false|0|no)$/i.test(env.WEATHER ?? '')
+    const set = (env.WEATHER_USER_AGENT ?? '').trim()
+    const userAgent = set || (production ? '' : 'MirrorActu-dev/1.0 https://mirroractu.net')
+    return { on, userAgent, userAgentSet: !!set, ready: on && !!userAgent }
   })(),
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',
