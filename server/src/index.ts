@@ -4,6 +4,7 @@
  *   /api/v1/…            public: bootstrap, stories, trends, wire (and its live stream), forms
  *   /api/v1/auth/…       staff sign-in
  *   /api/v1/admin/…      the dashboard, signed-in staff only
+ *   /api/v1/sport        live sport, from stored data only (server/src/sport)
  *
  * On start it waits for the database, applies migrations, loads first-run content, and creates
  * any staff accounts listed in ADMIN_EMAILS / EDITOR_EMAILS that do not exist yet.
@@ -25,6 +26,8 @@ import { listenForWire } from './wire'
 import { startWebTrends } from './webtrends/engine'
 import { listenToBus } from './bus'
 import { liveRoutes, startLive } from './live'
+import { sportRoutes } from './sport/routes'
+import { startSport } from './sport/engine'
 
 checkConfig()
 startCache()
@@ -56,6 +59,7 @@ await app.register(async (api) => {
   await api.register(liveRoutes)
   await api.register(publicRoutes)
   await api.register(adminRoutes)
+  await api.register(sportRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -67,12 +71,14 @@ await listenForWire()
 await listenToBus()
 startLive()
 await startWebTrends()
+await startSport()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
 setInterval(() => {
   q('DELETE FROM sessions WHERE expires_at < now()').catch(() => {})
   q('DELETE FROM events WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]).catch(() => {})
   q("DELETE FROM web_trend_usage WHERE day < current_date - 30").catch(() => {})
+  q("DELETE FROM sport_usage WHERE day < current_date - 30").catch(() => {})
   q('DELETE FROM emails WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]).catch(() => {})
   // A confirmation email nobody answered within 30 days: forget the address.
   q("DELETE FROM subscribers WHERE status = 'pending' AND confirm_sent_at < now() - interval '30 days'").catch(() => {})

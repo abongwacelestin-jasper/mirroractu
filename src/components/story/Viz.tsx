@@ -2,9 +2,18 @@ import React from 'react'
 import { CountUp } from '@/components/ui/CountUp'
 import { twMerge } from 'tailwind-merge'
 
-import { NBA_RESULTS, Story, VIZ } from '@/data'
+import { Story, VIZ } from '@/data'
 
 export type VizTone = 'paper' | 'white' | 'dark'
+
+/** [home, homeScore, awayScore, away] */
+type ScoreRow = [string, number, number, string]
+/**
+ * The NBA graphic belongs to the story it illustrates, so its rows are frozen with it: the final
+ * scores of Friday 13 November (US time), as published. A 'scores' spec may carry its own rows.
+ * Live scores are a separate thing (src/live/sport.ts) and never change a published graphic.
+ */
+const NBA_13_NOV: ScoreRow[] = [['San Antonio', 123, 85, 'Golden State'], ['LA Clippers', 113, 112, 'Oklahoma City'], ['Memphis', 142, 111, 'New Orleans'], ['Miami', 133, 121, 'Cleveland']]
 
 /**
  * The data graphic that stands in for a photograph. Every story with an entry in VIZ gets one.
@@ -136,7 +145,7 @@ export function Viz({ story, tone = 'paper', className }: { story: Story; tone?:
     body = (
       <>
         {cap('NBA, Friday 13 November (US time)')}
-        <NbaScores dark={dark} />
+        <NbaScores dark={dark} rows={(v as { rows?: ScoreRow[] }).rows ?? NBA_13_NOV} />
         {src('sports data feed')}
       </>
     )
@@ -159,10 +168,10 @@ export function Viz({ story, tone = 'paper', className }: { story: Story; tone?:
   )
 }
 
-export function NbaScores({ dark = false }: { dark?: boolean }) {
+export function NbaScores({ dark = false, rows }: { dark?: boolean; rows: ScoreRow[] }) {
   return (
     <div className="grid text-[15px]">
-      {NBA_RESULTS.map(([home, hs, as, away], i) => (
+      {rows.map(([home, hs, as, away], i) => (
         <div
           key={home}
           className={twMerge(

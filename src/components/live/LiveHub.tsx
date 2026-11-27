@@ -1,9 +1,13 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { CountUp } from '@/components/ui/CountUp'
 import { twMerge } from 'tailwind-merge'
 
-import { EPL_TABLE } from '@/data'
-import { NbaScores } from '@/components/story/Viz'
+import { FALLBACK_RATES } from '@/data/currency'
+import { api, apiOnline } from '@/lib/api'
+import { DEMO } from '@/lib/demo'
+import { useMoney } from '@/lib/money'
+import { Competition, Match, Standing, hasScore, inPlay, useSport } from '@/live/sport'
+import { ago } from '@/live/webTrends'
 
 /** Freshness label. `stale` data stays visible with its age; `off` has no provider yet. */
 export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'stale' | 'off'; children: React.ReactNode }) {
@@ -22,6 +26,7 @@ export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'st
   )
 }
 
+/** Commodity prices. There is no live provider yet, so this is sample data, shown in demo mode only. */
 export function Commodities({ compact = false }: { compact?: boolean }) {
   const rows: [string, string, string][] = [
     [compact ? 'Brent' : 'Brent crude', '$97.83', compact ? '−17%' : '−17% wk'],
@@ -41,44 +46,183 @@ export function Commodities({ compact = false }: { compact?: boolean }) {
   )
 }
 
-export function LeagueTable({ rows = EPL_TABLE, full = true }: { rows?: typeof EPL_TABLE; full?: boolean }) {
+/** An older table form, [club, won, drawn, lost, points]. Kept for pages that still pass rows this way. */
+export function LeagueTable({ rows = [], full = true }: { rows?: [string, number, number, number, number][]; full?: boolean }) {
+  return <StandingsTable rows={rows.map(([team, w, d, l, pts], i) => ({ pos: i + 1, team, p: w + d + l, w, d, l, gf: 0, ga: 0, pts }))} full={full} />
+}
+
+/* ---------- Live sport, shared with the sport desk's scoreboard ---------- */
+
+/** How fresh one competition's figures are, in words. Sample data always says so. */
+export function SportFreshness({ comp, sample }: { comp: Competition; sample?: boolean }) {
+  if (sample) return <Freshness state="stale">Sample data, not live</Freshness>
+  if (!comp.fetchedAt)
+    return <Freshness state="off">{comp.status === 'unsupported' ? 'Not covered by the current data plan' : comp.status === 'error' ? 'Could not be updated yet' : 'Waiting for the first update'}</Freshness>
+  const live = comp.matches.rows.some(inPlay)
+  if (comp.stale) return <Freshness state="stale">Stale: last updated {ago(comp.fetchedAt)}</Freshness>
+  return <Freshness>{live ? 'Live. ' : ''}Updated {ago(live ? comp.matches.fetchedAt ?? comp.fetchedAt : comp.fetchedAt)}</Freshness>
+}
+
+/** "Data: API-SPORTS", linked, as each provider asks. */
+export function SportCredit({ comp, sample, className }: { comp: Competition; sample?: boolean; className?: string }) {
+  if (sample) return <span className={className}>Sample data for development. Not live scores.</span>
+  return (
+    <span className={className}>
+      Data: <a href={comp.credit.url} target="_blank" rel="noopener noreferrer" className="underline decoration-rule underline-offset-2 hover:decoration-current">{comp.credit.name}</a>
+    </span>
+  )
+}
+
+/** A league table. Basketball shows wins, losses and win rate, by conference when there are conferences. */
+export function StandingsTable({ rows, sport = 'football', full = true, limit, bars = true }: { rows: Standing[]; sport?: 'football' | 'basketball'; full?: boolean; limit?: number; bars?: boolean }) {
+  const groups = [...new Set(rows.map((r) => r.group ?? ''))]
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-[15px] tabular-nums">
-        {full && (
-          <thead>
-            <tr className="text-[12.5px] font-medium text-muted">
-              <th className="w-[26px] pb-2 text-left font-medium"><span className="sr-only">Position</span></th>
-              <th className="px-1.5 pb-2 text-left font-medium">Club</th>
-              <th className="px-1.5 pb-2 text-right font-medium">W</th>
-              <th className="px-1.5 pb-2 text-right font-medium">D</th>
-              <th className="px-1.5 pb-2 text-right font-medium">L</th>
-              <th className="pb-2"><span className="sr-only">Points bar</span></th>
-              <th className="px-1.5 pb-2 text-right font-medium">Pts</th>
-            </tr>
-          </thead>
-        )}
-        <tbody>
-          {rows.map(([club, w, d, l, pts], i) => (
-            <tr key={club} className="border-t border-rule">
-              <td className="w-[26px] py-[9px] text-muted">{i + 1}</td>
-              <td className="px-1.5 py-[9px]">{club}</td>
-              {full && (
-                <>
-                  <td className="px-1.5 py-[9px] text-right">{w}</td>
-                  <td className="px-1.5 py-[9px] text-right">{d}</td>
-                  <td className="px-1.5 py-[9px] text-right">{l}</td>
-                  <td className="w-[34%] px-1.5 py-[9px]"><i className="block h-2 bg-ink" style={{ width: `${(pts / 27) * 100}%` }} /></td>
-                </>
-              )}
-              <td className="px-1.5 py-[9px] text-right font-semibold"><CountUp value={pts} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {groups.map((g) => {
+        const all = rows.filter((r) => (r.group ?? '') === g)
+        const shown = limit ? all.slice(0, limit) : all
+        const top = Math.max(1, ...all.map((r) => r.pts))
+        return (
+          <table key={g || 'all'} className="mb-3 w-full border-collapse text-[15px] tabular-nums last:mb-0">
+            {g && <caption className="pb-1.5 text-left text-[12.5px] font-semibold text-muted">{g}</caption>}
+            {full && (
+              <thead>
+                <tr className="text-[12.5px] font-medium text-muted">
+                  <th className="w-[26px] pb-2 text-left font-medium"><span className="sr-only">Position</span></th>
+                  <th className="px-1.5 pb-2 text-left font-medium">{sport === 'basketball' ? 'Team' : 'Club'}</th>
+                  <th className="px-1.5 pb-2 text-right font-medium" title="Played">P</th>
+                  <th className="px-1.5 pb-2 text-right font-medium" title="Won">W</th>
+                  {sport === 'football' && <th className="px-1.5 pb-2 text-right font-medium" title="Drawn">D</th>}
+                  <th className="px-1.5 pb-2 text-right font-medium" title="Lost">L</th>
+                  {bars && sport === 'football' && <th className="hidden pb-2 sm:table-cell"><span className="sr-only">Points bar</span></th>}
+                  <th className="px-1.5 pb-2 text-right font-medium" title={sport === 'basketball' ? 'Win rate' : 'Points'}>{sport === 'basketball' ? 'Pct' : 'Pts'}</th>
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {shown.map((r, i) => (
+                <tr key={`${r.pos}-${r.team}`} className={twMerge('border-t border-rule', i === 0 && 'font-semibold')}>
+                  <td className="w-[26px] py-[9px] text-muted">{r.pos}</td>
+                  <td className="px-1.5 py-[9px]">{r.team}</td>
+                  {full && (
+                    <>
+                      <td className="px-1.5 py-[9px] text-right text-muted">{r.p}</td>
+                      <td className="px-1.5 py-[9px] text-right">{r.w}</td>
+                      {sport === 'football' && <td className="px-1.5 py-[9px] text-right">{r.d}</td>}
+                      <td className="px-1.5 py-[9px] text-right">{r.l}</td>
+                      {bars && sport === 'football' && (
+                        <td className="hidden w-[30%] px-1.5 py-[9px] sm:table-cell"><i className={twMerge('block h-2', i === 0 ? 'bg-signal' : 'bg-ink')} style={{ width: `${(r.pts / top) * 100}%` }} /></td>
+                      )}
+                    </>
+                  )}
+                  <td className="px-1.5 py-[9px] text-right font-semibold">{sport === 'basketball' ? (r.pct ?? (r.p ? r.w / r.p : 0)).toFixed(3).replace(/^0/, '') : <CountUp value={r.pts} />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      })}
     </div>
   )
 }
+
+const dayKey = (d: Date) => d.toLocaleDateString('en-CA')
+/** "Today 15:00", "Tomorrow 20:45", "Sat 29 Nov 16:30", in the reader's own time zone. */
+export function kickoffLabel(iso: string) {
+  const d = new Date(iso)
+  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const now = new Date()
+  const tomorrow = new Date(now.getTime() + 86400000)
+  const yesterday = new Date(now.getTime() - 86400000)
+  if (dayKey(d) === dayKey(now)) return `Today ${time}`
+  if (dayKey(d) === dayKey(tomorrow)) return `Tomorrow ${time}`
+  if (dayKey(d) === dayKey(yesterday)) return `Yesterday ${time}`
+  return `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`
+}
+
+/** What to say where the score goes: the minute in play, "FT", or why there is no match. */
+export function matchState(m: Match) {
+  if (m.status === 'live') return m.minute ?? 'Live'
+  if (m.status === 'ht') return 'Half time'
+  if (m.status === 'ft') return 'Full time'
+  if (m.status === 'postponed') return 'Postponed'
+  if (m.status === 'cancelled') return 'Called off'
+  return kickoffLabel(m.kickoff)
+}
+
+/** One match: teams and score (or kickoff time), the winner in bold, the minute in signal red while in play. */
+export function MatchRow({ m, dark = false }: { m: Match; dark?: boolean }) {
+  const scored = hasScore(m)
+  const homeWon = m.status === 'ft' && scored && m.hs! > m.as!
+  const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
+  return (
+    <li className={twMerge('grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t py-2.5 text-[15px] first:border-t-0', dark ? 'border-rule-dark' : 'border-rule')}>
+      <span className={twMerge('truncate', homeWon && 'font-semibold')}>{m.home}</span>
+      {scored ? (
+        <span className="flex items-baseline gap-1.5 tabular-nums">
+          <b className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.hs}</b>
+          <span className="text-muted">–</span>
+          <b className={twMerge('text-[20px]', homeWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.as}</b>
+        </span>
+      ) : (
+        <span className="text-muted">v</span>
+      )}
+      <span className={twMerge('truncate text-right', awayWon && 'font-semibold')}>{m.away}</span>
+      <span className={twMerge('col-span-3 -mt-1 text-center text-[12px]', inPlay(m) ? 'font-semibold text-signal' : 'text-muted')}>{matchState(m)}</span>
+    </li>
+  )
+}
+
+/** Matches in play first, then the latest results, newest first. */
+export const recentMatches = (rows: Match[], max: number) =>
+  [...rows.filter(inPlay), ...rows.filter((m) => m.status === 'ft').reverse()].slice(0, max)
+/** What is still to come, soonest first. */
+export const upcomingMatches = (rows: Match[], max: number) => rows.filter((m) => m.status === 'scheduled' || (m.status === 'postponed' && new Date(m.kickoff).getTime() > Date.now())).slice(0, max)
+
+/* ---------- Exchange rates ---------- */
+
+type Rates = { asOf: string | null; source: 'live' | 'built-in'; rates: Record<string, number> }
+
+function useRates() {
+  const [rates, setRates] = useState<Rates>({ asOf: null, source: 'built-in', rates: FALLBACK_RATES })
+  useEffect(() => {
+    if (!apiOnline) return
+    let alive = true
+    api<Rates>('/rates')
+      .then((r) => alive && r?.rates && setRates({ ...r, rates: { ...FALLBACK_RATES, ...r.rates } }))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  return rates
+}
+
+const fmtRate = (v: number) => new Intl.NumberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
+
+function RatesTile() {
+  const { rates, asOf, source } = useRates()
+  const { currency } = useMoney()
+  const per = (from: string, to: string) => (rates[to] ?? 0) / (rates[from] || 1)
+  const pairs: [string, string][] = [['USD', 'RWF'], ['EUR', 'RWF'], ['EUR', 'USD']]
+  if (!['USD', 'RWF', 'EUR'].includes(currency) && rates[currency]) pairs.push(['USD', currency])
+  return (
+    <>
+      {source === 'live' ? <Freshness>Daily rates, updated {asOf ? new Date(asOf).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : 'today'}</Freshness> : <Freshness state="stale">Built-in reference table, not today's rates</Freshness>}
+      <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-[18px] gap-y-2.5 tabular-nums">
+        {pairs.map(([from, to]) => (
+          <React.Fragment key={from + to}>
+            <span>{from}/{to}</span>
+            <b className="text-right text-[22px] font-semibold tracking-[-0.02em]">{fmtRate(per(from, to))}</b>
+          </React.Fragment>
+        ))}
+      </div>
+      <Note>Reference rates for reading prices, not for trading. {source === 'live' ? 'Source: public daily exchange-rate feed.' : 'The live rates feed could not be reached.'}</Note>
+    </>
+  )
+}
+
+/* ---------- The hub ---------- */
 
 function Tile({ title, children, className, surface }: { title: string; children: React.ReactNode; className?: string; surface: 'white' | 'paper' }) {
   return (
@@ -91,41 +235,88 @@ function Tile({ title, children, className, surface }: { title: string; children
 
 const Note = ({ children }: { children: React.ReactNode }) => <p className="mt-auto text-sm text-muted">{children}</p>
 
-/** The live data modules. Each names its provider and its age. */
+/** Column spans on large screens for 1, 2, 3… tiles, so any number of tiles fills its rows. */
+const SPANS: Record<number, number[]> = { 1: [12], 2: [7, 5], 3: [5, 4, 3], 4: [7, 5, 7, 5], 5: [5, 4, 3, 7, 5], 6: [5, 4, 3, 5, 4, 3] }
+const SPAN_CLASS: Record<number, string> = { 3: 'lg:col-span-3', 4: 'lg:col-span-4', 5: 'lg:col-span-5', 6: 'lg:col-span-6', 7: 'lg:col-span-7', 12: 'lg:col-span-12' }
+
+/**
+ * The live data modules. Each names its provider and its age. Sport appears only when a data
+ * provider is connected; commodities and temperature have no live provider yet, so they appear
+ * only in demo mode, marked as sample data.
+ */
 export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) {
+  const sport = useSport()
+  const sample = !!sport.board?.sample
+  const tiles: { key: string; title: string; body: React.ReactNode }[] = []
+
+  for (const c of sport.status === 'ready' ? sport.board!.competitions : []) {
+    const recent = recentMatches(c.matches.rows, 5)
+    if (c.sport === 'football' || !recent.length) {
+      tiles.push({
+        key: c.id,
+        title: c.name,
+        body: (
+          <>
+            <SportFreshness comp={c} sample={sample} />
+            {c.table.rows.length ? <StandingsTable rows={c.table.rows} sport={c.sport} limit={6} /> : <p className="text-muted">The table appears here after the first update.</p>}
+            <Note><SportCredit comp={c} sample={sample} /></Note>
+          </>
+        ),
+      })
+    }
+    if (c.sport === 'basketball' && recent.length) {
+      tiles.push({
+        key: `${c.id}:scores`,
+        title: `${c.name} ${recent.some(inPlay) ? 'scores' : 'results'}`,
+        body: (
+          <>
+            <SportFreshness comp={c} sample={sample} />
+            <ul>{recent.map((m) => <MatchRow key={m.id} m={m} />)}</ul>
+            <Note><SportCredit comp={c} sample={sample} /></Note>
+          </>
+        ),
+      })
+    }
+  }
+
+  if (DEMO) {
+    tiles.push({
+      key: 'commodities',
+      title: 'Commodities',
+      body: (
+        <>
+          <Freshness state="stale">Sample data, not live</Freshness>
+          <Commodities />
+          <Note>No commodities provider is connected. Shown in demo mode only.</Note>
+        </>
+      ),
+    })
+    tiles.push({
+      key: 'temperature',
+      title: 'Global temperature',
+      body: (
+        <>
+          <Freshness state="stale">Sample data, not live</Freshness>
+          <div>
+            <div className="text-[60px] font-extrabold leading-[0.95] tracking-[-0.045em]"><CountUp value={'+1.75°C'} /></div>
+            <p className="mt-3 text-[15px] text-muted">October 2026 against the pre-industrial estimate, from the snapshot edition.</p>
+          </div>
+          <Note>No climate data provider is connected. Shown in demo mode only.</Note>
+        </>
+      ),
+    })
+  }
+
+  tiles.push({ key: 'rates', title: 'Exchange rates', body: <RatesTile /> })
+
+  const spans = SPANS[tiles.length] ?? tiles.map(() => 6)
   return (
     <div className="grid gap-8 lg:grid-cols-12 lg:gap-y-10">
-      <Tile surface={surface} title="Premier League" className="lg:col-span-5">
-        <Freshness>Snapshot from 15 November, after ten matches</Freshness>
-        <LeagueTable />
-        <Note>Provider: sports data feed</Note>
-      </Tile>
-      <Tile surface={surface} title="Commodities" className="lg:col-span-4">
-        <Freshness state="stale">Stale: last updated 6 November</Freshness>
-        <Commodities />
-        <Note>Any module that misses its freshness window is flagged like this, never shown as current. Source: Fair Value briefing.</Note>
-      </Tile>
-      <Tile surface={surface} title="Global temperature" className="lg:col-span-3">
-        <Freshness>Monthly, published 5 November</Freshness>
-        <div>
-          <div className="text-[60px] font-extrabold leading-[0.95] tracking-[-0.045em]"><CountUp value={'+1.75°C'} /></div>
-          <p className="mt-3 text-[15px] text-muted">October 2026 against the pre-industrial estimate. The warmest October on record.</p>
-        </div>
-        <Note>Provider: Copernicus, via RMetS</Note>
-      </Tile>
-      <Tile surface={surface} title="NBA results" className="lg:col-span-7">
-        <Freshness>Final scores from Friday 13 November, US time</Freshness>
-        <NbaScores />
-        <Note>Provider: sports data feed</Note>
-      </Tile>
-      <Tile surface={surface} title="Exchange rates" className="lg:col-span-5">
-        <Freshness state="off">No provider connected</Freshness>
-        <p className="text-muted">
-          USD/RWF, EUR/RWF and EUR/USD will appear here once a licensed rates provider is approved. The public rate pages we checked
-          disagreed with each other, so no figure is shown.
-        </p>
-        <Note>Waiting on provider sign-off</Note>
-      </Tile>
+      {tiles.map((t, i) => (
+        <Tile key={t.key} surface={surface} title={t.title} className={SPAN_CLASS[spans[i]] ?? 'lg:col-span-6'}>
+          {t.body}
+        </Tile>
+      ))}
     </div>
   )
 }

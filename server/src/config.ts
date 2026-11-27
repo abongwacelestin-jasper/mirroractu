@@ -40,6 +40,19 @@
  *                         name with a way to reach you, e.g. "MirrorActu/1.0 (https://yourdomain)".
  *   WEB_TRENDS_BUDGET_GOOGLE / _GDELT / _WIKIMEDIA   most requests per day to each source
  *
+ * Live sport (server/src/sport): league tables, fixtures and live scores. Keys stay on the server;
+ * readers never cause a request to a provider. With no key set, the site shows no sport data.
+ *   SPORT                 "off" stops all fetching
+ *   APISPORTS_KEY         key from dashboard.api-football.com. One key covers API-Football and
+ *                         API-Basketball (the free plan allows 100 requests a day to each)
+ *   FOOTBALL_DATA_TOKEN   token from football-data.org (free plan: 10 requests a minute, no daily cap)
+ *   SPORT_FOOTBALL_PROVIDER  apisports | football-data. Default: football-data if its token is set
+ *   SPORT_FOOTBALL_LEAGUES   comma separated. API-Football ids (39) or football-data codes (PL);
+ *                         common ids are translated when football-data is used       (39)
+ *   SPORT_BASKETBALL_LEAGUES API-Basketball ids, needs APISPORTS_KEY                   (12, the NBA)
+ *   SPORT_BUDGET_APISPORTS_FOOTBALL / _BASKETBALL   most requests a day to each      (92)
+ *   SPORT_SEASON_FOOTBALL / _BASKETBALL   force a season ("2026", "2026-2027"). Default: worked out from the date
+ *
  * The 3D view
  *   SERVER_LOCATION       where the API runs, as "lat,lon,Label", e.g. "52.37,4.90,Amsterdam". On
  *                         Railway it is worked out from the region, so this is only needed elsewhere.
@@ -118,6 +131,26 @@ export const config = {
   webTrendsSources: (env.WEB_TRENDS_SOURCES || 'google,gdelt,wikimedia').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   webTrendsUserAgent: env.WEB_TRENDS_USER_AGENT || 'news-trends-fetcher/1.0',
   webTrendsBudget: { google: int('WEB_TRENDS_BUDGET_GOOGLE', 1500), gdelt: int('WEB_TRENDS_BUDGET_GDELT', 1200), wikimedia: int('WEB_TRENDS_BUDGET_WIKIMEDIA', 200) } as Record<string, number>,
+  /** Live sport. `football`/`basketball` are null when nothing is set up for that sport. */
+  sport: (() => {
+    const off = /^(off|false|0|no)$/i.test(env.SPORT ?? '')
+    const apisportsKey = (env.APISPORTS_KEY ?? '').trim()
+    const footballDataToken = (env.FOOTBALL_DATA_TOKEN ?? '').trim()
+    const chosen = (env.SPORT_FOOTBALL_PROVIDER ?? '').trim().toLowerCase()
+    const footballProvider = chosen === 'apisports' && apisportsKey ? 'apisports' : chosen === 'football-data' && footballDataToken ? 'football-data' : footballDataToken ? 'football-data' : apisportsKey ? 'apisports' : null
+    const list = (v: string | undefined, fallback: string) => (v || fallback).split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z0-9]{1,10}$/.test(s))
+    return {
+      on: !off,
+      apisportsKey,
+      footballDataToken,
+      footballProvider: off ? null : (footballProvider as 'apisports' | 'football-data' | null),
+      footballLeagues: list(env.SPORT_FOOTBALL_LEAGUES, '39'),
+      basketballLeagues: off || !apisportsKey ? [] : list(env.SPORT_BASKETBALL_LEAGUES, '12'),
+      budget: { 'apisports-football': int('SPORT_BUDGET_APISPORTS_FOOTBALL', 92), 'apisports-basketball': int('SPORT_BUDGET_APISPORTS_BASKETBALL', 92) } as Record<string, number>,
+      seasonFootball: (env.SPORT_SEASON_FOOTBALL ?? '').trim(),
+      seasonBasketball: (env.SPORT_SEASON_BASKETBALL ?? '').trim(),
+    }
+  })(),
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',
   serverRegion: env.RAILWAY_REPLICA_REGION ?? '',

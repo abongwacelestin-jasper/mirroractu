@@ -4,154 +4,170 @@ import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { LiveBadge } from '@/components/live/LiveFeed'
-import { Freshness } from '@/components/live/LiveHub'
-import { StoryImage } from '@/components/story/StoryImage'
-import { Hl, MonoDate, TextLink } from '@/components/ui'
-import { CountUp } from '@/components/ui/CountUp'
-import { AGENDA, EPL_TABLE, NBA_RESULTS, Story, getStory, storyPath } from '@/data'
+import { Freshness, MatchRow, SportCredit, SportFreshness, StandingsTable, kickoffLabel, recentMatches, upcomingMatches } from '@/components/live/LiveHub'
+import { TextLink } from '@/components/ui'
+import { storyPath } from '@/data'
 import { useWire } from '@/live/feed'
+import { Competition, SportState, inPlay, useSport } from '@/live/sport'
+import { ago } from '@/live/webTrends'
 
-/** The date this edition was compiled, for "in 2 days" on fixtures. */
-const TODAY = new Date('2026-11-15T00:00:00Z')
-const daysUntil = (iso: string) => Math.round((new Date(`${iso}T00:00:00Z`).getTime() - TODAY.getTime()) / 86400000)
-const when = (iso: string) => {
-  const d = daysUntil(iso)
-  return d <= 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`
+/** The board's own freshness: the newest update, flagged if any competition is out of date. */
+function BoardFreshness({ sport }: { sport: SportState }) {
+  if (sport.status === 'loading') return <Freshness state="off">Loading</Freshness>
+  if (sport.status === 'off') return <Freshness state="off">Not connected</Freshness>
+  if (sport.status === 'unavailable') return <Freshness state="off">Could not be loaded</Freshness>
+  const board = sport.board!
+  if (board.sample) return <Freshness state="stale">Sample data, not live</Freshness>
+  const times = board.competitions.map((c) => c.fetchedAt).filter((t): t is string => !!t).sort()
+  if (!times.length) return <Freshness state="off">Waiting for the first update</Freshness>
+  if (board.competitions.some((c) => c.stale)) return <Freshness state="stale">Some figures are stale. Last updated {ago(times.at(-1)!)}</Freshness>
+  return <Freshness>Updated {ago(times.at(-1)!)}</Freshness>
 }
 
-type Competition = { id: string; name: string; storyId: string; note: string }
-const COMPETITIONS: Competition[] = [
-  { id: 'epl', name: 'Premier League', storyId: 's-epl', note: 'After ten matches' },
-  { id: 'nba', name: 'NBA', storyId: 's-nba', note: 'Friday 13 November, US time' },
-  { id: 'afcon', name: 'AFCON 2027 qualifiers', storyId: 's-afcon', note: '48 matches, 12 to 17 November' },
-  { id: 'caf', name: 'CAF Women’s Champions League', storyId: 's-cafw', note: 'Final in Suez, 15 November' },
-]
+/** Every match in play, across competitions, with its minute. */
+function LiveStrip({ comps }: { comps: Competition[] }) {
+  const live = comps.flatMap((c) => c.matches.rows.filter(inPlay).map((m) => ({ m, c })))
+  if (!live.length) return null
+  return (
+    <div className="mb-6 bg-ink p-4 text-white">
+      <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold"><span className="size-2 animate-pulse rounded-full bg-signal" aria-hidden="true" /> In play now</p>
+      <ul className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4">
+        {live.map(({ m, c }) => (
+          <li key={`${c.id}:${m.id}`} className="w-[230px] flex-none border border-rule-dark px-3 py-2">
+            <span className="flex items-baseline justify-between gap-2 text-[12px]">
+              <span className="truncate text-mirror">{c.name}</span>
+              <b className="text-signal">{m.status === 'ht' ? 'HT' : (m.minute ?? 'Live')}</b>
+            </span>
+            <span className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-[14.5px] tabular-nums">
+              <span className="truncate">{m.home}</span><b>{m.hs ?? 0}</b>
+              <span className="truncate">{m.away}</span><b>{m.as ?? 0}</b>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The table for one competition, the top six until the reader asks for all of it. */
+function TablePanel({ comp, sample }: { comp: Competition; sample: boolean }) {
+  const [all, setAll] = useState(false)
+  const rows = comp.table.rows
+  const groups = new Set(rows.map((r) => r.group ?? '')).size
+  const limit = all ? undefined : groups > 1 ? 5 : 6
+  const more = rows.length > (limit ?? Infinity) * groups
+  return (
+    <>
+      <div className="mb-3"><SportFreshness comp={comp} sample={sample} /></div>
+      {rows.length ? (
+        <StandingsTable rows={rows} sport={comp.sport} limit={limit} />
+      ) : comp.matches.rows.length ? (
+        <ul>{recentMatches(comp.matches.rows, 6).map((m) => <MatchRow key={m.id} m={m} />)}</ul>
+      ) : (
+        <p className="py-3 text-[14.5px] text-muted">{comp.status === 'unsupported' ? 'This competition is not covered by the current data plan.' : 'The table appears here after the first update.'}</p>
+      )}
+      <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
+        <SportCredit comp={comp} sample={sample} />
+        {more && (
+          <button type="button" onClick={() => setAll(true)} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">
+            Show the full table
+          </button>
+        )}
+        <TextLink to="/live" className="text-ink">All live data</TextLink>
+      </p>
+    </>
+  )
+}
+
+/** Latest results and what is next, for the chosen competition. */
+function MatchesPanel({ comp }: { comp: Competition }) {
+  const results = recentMatches(comp.matches.rows, 4)
+  const next = upcomingMatches(comp.matches.rows, 5)
+  return (
+    <>
+      <h3 className="mb-1 flex items-center gap-2 border-b border-rule pb-2.5 text-[15px] tracking-normal"><CalendarDays className="size-4" /> {comp.name}: results and fixtures</h3>
+      {!results.length && !next.length && <p className="py-3 text-[14.5px] text-muted">No matches in the next few days.</p>}
+      {results.length > 0 && <ul>{results.map((m) => <MatchRow key={m.id} m={m} />)}</ul>}
+      {next.length > 0 && (
+        <>
+          <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">Next up</p>
+          <ul>
+            {next.map((m) => (
+              <li key={m.id} className="border-b border-rule py-2 text-[14.5px] last:border-b-0">
+                <span className="block font-mono text-[11px] uppercase tracking-[0.12em] text-muted">{m.status === 'postponed' ? 'Postponed' : kickoffLabel(m.kickoff)}</span>
+                {m.home} v {m.away}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  )
+}
 
 /**
- * The sport desk's scoreboard: results, the table, what is next and the sport wire, in one
- * band under the page title. Figures come from the same snapshot as the stories, and each
- * block says how fresh it is.
+ * The sport desk's scoreboard: what is in play, the tables, results and fixtures from the
+ * connected data provider, and the sport wire. Each block says where its figures come from and
+ * how fresh they are. With no provider connected it says so and shows no figures.
  */
 export function SportHub() {
-  const [tab, setTab] = useState<'table' | 'results'>('table')
-  const fixtures = AGENDA.filter((a) => a[3].includes('sport'))
+  const sport = useSport()
+  const comps = sport.status === 'ready' ? sport.board!.competitions : []
+  const sample = !!sport.board?.sample
+  const [chosen, setChosen] = useState<string | null>(null)
+  const comp = comps.find((c) => c.id === chosen) ?? comps[0]
   const { items: wire, status } = useWire({ cat: 'sport', max: 4 })
-  const leader = EPL_TABLE[0]
 
   return (
     <section aria-label="Scoreboard" className="-mx-[18px] border-b border-rule bg-paper px-[18px] py-8 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:py-10">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <h2 className="flex items-center gap-2.5 text-[28px] font-extrabold tracking-[-0.035em]"><Trophy className="size-6 text-signal" /> Scoreboard</h2>
-        <Freshness>Snapshot from 15 November</Freshness>
+        <BoardFreshness sport={sport} />
       </div>
 
-      {/* Competitions being followed */}
-      <ul className="no-scrollbar -mx-[18px] mb-6 flex gap-3 overflow-x-auto px-[18px] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
-        {COMPETITIONS.map((c) => {
-          const s = getStory(c.storyId)
-          if (!s) return null
-          return (
-            <li key={c.id} data-reveal className="w-[250px] flex-none sm:w-auto">
-              <Link to={storyPath(s.id)} className="group grid h-full grid-cols-[84px_minmax(0,1fr)] items-center gap-3 bg-white p-2.5 transition-shadow duration-200 hover:shadow-[0_14px_28px_-18px_rgba(14,20,36,.5)]">
-                <StoryImage story={s} caption={false} ratio="aspect-square" />
-                <span className="min-w-0">
-                  <span className="block text-[15.5px] font-semibold leading-tight"><Hl>{c.name}</Hl></span>
-                  <span className="mt-0.5 block text-[12.5px] text-muted">{c.note}</span>
-                </span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
+      <LiveStrip comps={comps} />
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Table and results */}
-        <div data-reveal className="bg-white p-5 lg:col-span-5">
-          <div role="tablist" aria-label="Scoreboard view" className="mb-4 grid grid-cols-2 border-b border-rule">
-            {([['table', 'Premier League table'], ['results', 'NBA results']] as const).map(([id, label]) => (
-              <button
-                key={id}
-                role="tab"
-                type="button"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className="-mb-px border-b-[3px] border-transparent pb-2.5 text-left text-[15px] font-semibold text-muted transition-colors duration-150 hover:text-ink aria-selected:border-signal aria-selected:text-ink"
-              >
-                {label}
-              </button>
-            ))}
+        {comp ? (
+          <>
+            {/* Tables, one tab per competition */}
+            <div data-reveal className="bg-white p-5 lg:col-span-5">
+              {comps.length > 1 && (
+                <div role="tablist" aria-label="Competition" className="mb-4 flex gap-5 overflow-x-auto border-b border-rule">
+                  {comps.map((c) => (
+                    <button
+                      key={c.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={c.id === comp.id}
+                      onClick={() => setChosen(c.id)}
+                      className="-mb-px flex-none border-b-[3px] border-transparent pb-2.5 text-left text-[15px] font-semibold text-muted transition-colors duration-150 hover:text-ink aria-selected:border-signal aria-selected:text-ink"
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {comps.length === 1 && <h3 className="mb-3 border-b border-rule pb-2.5 text-[15px] tracking-normal">{comp.name}</h3>}
+              <TablePanel key={comp.id} comp={comp} sample={sample} />
+            </div>
+
+            <div data-reveal className="bg-white p-5 lg:col-span-3">
+              <MatchesPanel comp={comp} />
+            </div>
+          </>
+        ) : (
+          <div data-reveal className="bg-white p-5 lg:col-span-8">
+            <h3 className="mb-2 text-[15px] tracking-normal">Live scores and tables</h3>
+            <p className="text-[15px] text-muted">
+              {sport.status === 'loading'
+                ? 'Loading the scoreboard…'
+                : sport.status === 'unavailable'
+                  ? 'Live sports data could not be loaded. It will try again by itself.'
+                  : 'Live sports data is not connected yet.'}
+            </p>
           </div>
-
-          {tab === 'table' ? (
-            <table className="w-full border-collapse text-[14.5px] tabular-nums">
-              <thead>
-                <tr className="text-[12px] font-medium text-muted">
-                  <th className="w-6 pb-1.5 text-left font-medium"><span className="sr-only">Position</span></th>
-                  <th className="pb-1.5 text-left font-medium">Club</th>
-                  <th className="pb-1.5 text-right font-medium" title="Played">P</th>
-                  <th className="pb-1.5 text-right font-medium" title="Won">W</th>
-                  <th className="pb-1.5 text-right font-medium" title="Drawn">D</th>
-                  <th className="pb-1.5 text-right font-medium" title="Lost">L</th>
-                  <th className="hidden w-[26%] pb-1.5 sm:table-cell"><span className="sr-only">Points bar</span></th>
-                  <th className="pb-1.5 text-right font-medium">Pts</th>
-                  <th className="pb-1.5 text-right font-medium" title="Points behind the leader">Gap</th>
-                </tr>
-              </thead>
-              <tbody>
-                {EPL_TABLE.map(([club, w, d, l, pts], i) => (
-                  <tr key={club} className={twMerge('border-t border-rule', i === 0 && 'font-semibold')}>
-                    <td className="py-2 text-muted">{i + 1}</td>
-                    <td className="py-2">{club}</td>
-                    <td className="py-2 text-right text-muted">{w + d + l}</td>
-                    <td className="py-2 text-right">{w}</td>
-                    <td className="py-2 text-right">{d}</td>
-                    <td className="py-2 text-right">{l}</td>
-                    <td className="hidden px-2 py-2 sm:table-cell"><i className={twMerge('block h-2', i === 0 ? 'bg-signal' : 'bg-ink')} style={{ width: `${(pts / leader[4]) * 100}%` }} /></td>
-                    <td className="py-2 text-right font-bold"><CountUp value={pts} /></td>
-                    <td className="py-2 text-right text-muted">{i === 0 ? '—' : `−${leader[4] - pts}`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <ul>
-              {NBA_RESULTS.map(([home, hs, as, away]) => {
-                const homeWon = hs > as
-                return (
-                  <li key={home} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t border-rule py-2.5 text-[15px] first:border-t-0">
-                    <span className={twMerge('truncate', homeWon && 'font-semibold')}>{home}</span>
-                    <span className="flex items-baseline gap-1.5 tabular-nums">
-                      <b className={twMerge('text-[20px]', homeWon ? 'font-extrabold' : 'font-normal text-muted')}><CountUp value={hs} /></b>
-                      <span className="text-muted">–</span>
-                      <b className={twMerge('text-[20px]', !homeWon ? 'font-extrabold' : 'font-normal text-muted')}><CountUp value={as} /></b>
-                    </span>
-                    <span className={twMerge('truncate text-right', !homeWon && 'font-semibold')}>{away}</span>
-                    <span className="col-span-3 -mt-1 text-center text-[12px] text-muted">{homeWon ? home : away} by {Math.abs(hs - as)}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          <p className="mt-3 text-[12.5px] text-muted">Provider: sports data feed. {tab === 'table' ? 'Top six shown.' : 'Final scores.'} <TextLink to="/live" className="text-ink">All live data</TextLink></p>
-        </div>
-
-        {/* What is next */}
-        <div data-reveal className="bg-white p-5 lg:col-span-3">
-          <h3 className="mb-3 flex items-center gap-2 border-b border-rule pb-2.5 text-[15px] tracking-normal"><CalendarDays className="size-4" /> Next up</h3>
-          <ul>
-            {fixtures.map(([iso, label, title, , id]) => (
-              <li key={title} className="border-b border-rule last:border-b-0">
-                <Link to={storyPath(id)} className="group block py-2.5">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <MonoDate className="font-medium text-ink">{label}</MonoDate>
-                    <span className={twMerge('text-[12px] font-semibold', daysUntil(iso) <= 0 ? 'text-signal' : 'text-muted')}>{when(iso)}</span>
-                  </span>
-                  <span className="mt-0.5 block text-[14.5px] leading-snug"><Hl>{title}</Hl></span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+        )}
 
         {/* Sport wire */}
         <div data-reveal className="bg-ink p-5 text-white lg:col-span-4">
