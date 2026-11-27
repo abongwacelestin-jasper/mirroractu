@@ -42,6 +42,9 @@ from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The dashboard is at **`/admin`**.
 - **Locked out?** Set `ADMIN_FORCE_RESET=true`, restart, sign in with `ADMIN_PASSWORD`, then remove the variable.
 - **One account by hand**, with a one-time password printed once:
   `docker compose exec api node /opt/mirroractu/api/dist/create-admin.js ada@example.com "Ada Obi" admin`
+- **Remove the old sample content** that earlier versions loaded (a dry run unless you add `--yes`; anything an
+  editor changed is kept): `docker compose exec api node /opt/mirroractu/api/dist/purge-sample.js --yes`,
+  or `cd server && DATABASE_URL=… npm run purge-sample -- --yes`. The dashboard has the same action under **Edition**.
 - Administrators can also add staff from the dashboard (**Staff**).
 
 Every API setting is listed with its default in `server/.env.example`.
