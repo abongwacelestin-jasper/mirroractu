@@ -6,7 +6,7 @@
  * then only their author sees them, marked "Pending review". When a comment is published or
  * taken down the API says so over the live connection, and the list loads again.
  */
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, CornerDownRight, Flag, MessageSquare } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -47,11 +47,19 @@ export const timeAgo = (iso: string) => {
 
 export function Comments({ storyId }: { storyId: string }) {
   const { loaded, reader, blocked, comments: settings } = useReader()
+  // Arriving from the sign-in email (…#comments): bring the comments into view once they are loaded.
+  const sectionRef = useRef<HTMLElement>(null)
+  const scrolled = useRef(false)
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest')
   const [page, setPage] = useState<Page | null>(null)
   const [extra, setExtra] = useState<PublicComment[]>([])
   const [cursor, setCursor] = useState<number | null>(null)
   const [mine, setMine] = useState<OwnComment[]>([])
+  useEffect(() => {
+    if (scrolled.current || !loaded || location.hash !== '#comments') return
+    scrolled.current = true
+    window.setTimeout(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
+  }, [loaded])
   const [error, setError] = useState('')
   const [signIn, setSignIn] = useState(false)
   const [replyTo, setReplyTo] = useState<number | null>(null)
@@ -102,7 +110,7 @@ export function Comments({ storyId }: { storyId: string }) {
   }
 
   return (
-    <section data-reveal aria-labelledby="comments-title" className="mt-[52px] border-t-2 border-ink pt-4">
+    <section ref={sectionRef} id="comments" data-reveal aria-labelledby="comments-title" className="mt-[52px] scroll-mt-28 border-t-2 border-ink pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 id="comments-title" className="text-[22px]">
           Comments{page && page.total > 0 && <span className="ml-2 font-normal tabular-nums text-muted">{page.total}</span>}

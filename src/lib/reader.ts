@@ -72,3 +72,5 @@ export async function setBlocked(readerId: number, block: boolean) {
 
 /** After a change to the account (a new display name, deletion). */
 export const updateReader = (reader: Reader | null) => set({ reader })
+/** The signed-in reader right now, outside React (null when signed out or not yet loaded). */
+export const currentReader = () => state.reader

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 type Action = { label: string; onClick: () => void }
 type Toast = { id: number; text: string; action?: Action }
 
-const ToastContext = createContext<(text: string, action?: Action) => void>(() => {})
+const ToastContext = createContext<(text: string, action?: Action, ms?: number) => void>(() => {})
 
 /**
  * Short confirmation popups ("Story saved", "Link copied"), bottom left, above the phone tab bar.
@@ -13,10 +13,10 @@ const ToastContext = createContext<(text: string, action?: Action) => void>(() =
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const next = useRef(0)
-  const show = useCallback((text: string, action?: Action) => {
+  const show = useCallback((text: string, action?: Action, ms?: number) => {
     const id = ++next.current
     setToasts((t) => [...t.slice(-2), { id, text, action }])
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 5000 : 2600)
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms ?? (action ? 5000 : 2600))
   }, [])
 
   return (

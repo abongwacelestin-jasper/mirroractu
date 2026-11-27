@@ -13,7 +13,8 @@ import { NameForm, OwnComment, timeAgo } from '@/components/comments/Comments'
 import { SignInDialog } from '@/components/comments/SignInDialog'
 import { Button, ButtonLink, Container, PageHeader, TextLink, buttonClass } from '@/components/ui'
 import { ApiError, api } from '@/lib/api'
-import { refreshReader, signOut, updateReader, useReader } from '@/lib/reader'
+import { currentReader, refreshReader, signOut, updateReader, useReader } from '@/lib/reader'
+import { useToast } from '@/components/overlays/Toast'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export function AccountPage() {
@@ -25,6 +26,7 @@ export function AccountPage() {
 
 function Verify() {
   const navigate = useNavigate()
+  const toast = useToast()
   const [failed, setFailed] = useState('')
   const started = useRef(false)
 
@@ -39,7 +41,11 @@ function Verify() {
     api<{ next: string }>('/account/verify', { body: { token } })
       .then(async (r) => {
         await refreshReader()
-        navigate(r.next && r.next !== '/' ? r.next : '/account', { replace: true })
+        // Say so, and take the reader back to where they were: on a story, straight to its comments.
+        const name = currentReader()?.displayName
+        toast(name ? `Signed in as ${name}.` : "You're signed in. Choose a display name to start commenting.", undefined, 6000)
+        const next = r.next && r.next !== '/' ? r.next : '/account'
+        navigate(next.startsWith('/story/') && !next.includes('#') ? `${next}#comments` : next, { replace: true })
       })
       .catch((e) => setFailed(e instanceof ApiError ? e.message : 'Something went wrong. Try again.'))
   }, [])
