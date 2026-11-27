@@ -8,6 +8,7 @@ import { SportHub } from '@/components/sport/SportHub'
 import { useToast } from '@/components/overlays/Toast'
 import { Commodities, Freshness, LeagueTable } from '@/components/live/LiveHub'
 import { StoryCard } from '@/components/story/StoryParts'
+import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
 import { Button, Container, Hl, MonoDate, PageHeader, Pill, TextLink } from '@/components/ui'
 import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
@@ -177,6 +178,9 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               </ul>
             </SideBlock>
           )}
+
+          {/* TV listings from TVmaze: hidden when switched off or empty. */}
+          {id === 'culture' && <TvTonight />}
 
           {/* Sample figures, demo mode only: there is no commodities or temperature feed yet. */}
           {DEMO && id === 'business' && (

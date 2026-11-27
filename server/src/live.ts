@@ -30,7 +30,7 @@ const MAX_TOTAL = 20000
 const MAX_PER_ADDRESS = 30
 
 /** What the public site may hear. Everything else is for staff. */
-const PUBLIC_TOPICS = new Set(['wire', 'trends', 'webtrends', 'content', 'sport'])
+const PUBLIC_TOPICS = new Set(['wire', 'trends', 'webtrends', 'content', 'sport', 'tv'])
 // Weather: a new forecast for any edition's city (pages refetch only their own city).
 PUBLIC_TOPICS.add('weather')
 

@@ -6,6 +6,7 @@
  *   /api/v1/admin/…      the dashboard, signed-in staff only
  *   /api/v1/sport        live sport, from stored data only (server/src/sport)
  *   /api/v1/weather      weather for an edition's city, from stored data only (server/src/weather)
+ *   /api/v1/tv           TV listings, from stored data only (server/src/tv; off unless TV_LISTINGS=on)
  *   /api/v1/account/…    reader accounts (sign-in by emailed link); comments live under
  *                        /api/v1/stories/:key/comments and /api/v1/comments
  *
@@ -36,6 +37,9 @@ import { startCommentsHousekeeping } from './comments/service'
 // Weather (MET Norway)
 import { weatherRoutes } from './weather/routes'
 import { startWeather } from './weather/engine'
+// TV listings (server/src/tv), off unless TV_LISTINGS=on
+import { tvRoutes } from './tv/routes'
+import { startTv } from './tv/engine'
 
 checkConfig()
 startCache()
@@ -72,6 +76,8 @@ await app.register(async (api) => {
   await api.register(readerRoutes)
   // Weather: GET /weather?country=RW
   await api.register(weatherRoutes)
+  // TV listings: GET /tv?country=XX, from stored data only.
+  await api.register(tvRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -86,6 +92,7 @@ startCommentsHousekeeping()
 await startWebTrends()
 await startSport()
 await startWeather()
+await startTv()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
 setInterval(() => {
