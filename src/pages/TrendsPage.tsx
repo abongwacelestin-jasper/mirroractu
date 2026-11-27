@@ -27,6 +27,10 @@ export function TrendsPage() {
   const level = levels.find((l) => l.level === picked) ?? levels[0]
   const trends = level.trends
   const [top, ...rest] = trends
+  // Our own lists are built from published stories, the wire and readers. Until there are any,
+  // the page leads with what is trending on the web instead of three empty lists.
+  const ownTrends = levels.some((l) => l.trends.length > 0)
+  const activeNow = trends.filter((t) => t.activeNow).slice(0, 4)
 
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
@@ -45,8 +49,17 @@ export function TrendsPage() {
         }
       />
 
+      {!ownTrends && (
+        <Container className="pt-7">
+          <p className="border-t-2 border-ink pt-4 text-[15.5px] text-muted">
+            <b className="text-ink">Our own trends start with our first stories.</b> They rank what the newsroom publishes and
+            files on the wire, by place. Until then, here is what is trending on the web.
+          </p>
+        </Container>
+      )}
+
       {/* The ladder: your country, your region, the world */}
-      <div className="sticky top-[calc(96px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
+      {ownTrends && <div className="sticky top-[calc(96px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
         <Container className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5">
           <div role="tablist" aria-label="Where" className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto">
             {levels.map((l) => (
@@ -67,9 +80,9 @@ export function TrendsPage() {
             {country.code === 'INT' ? 'Choose your country' : `Not in ${country.name}? Change`}
           </button>
         </Container>
-      </div>
+      </div>}
 
-      <Container className="grid gap-x-10 gap-y-10 pb-12 pt-7 lg:grid-cols-12">
+      {ownTrends && <Container className="grid gap-x-10 gap-y-10 pb-12 pt-7 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
           <div className="mb-5">
             <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">{levelTitle(level)}</h2>
@@ -95,10 +108,10 @@ export function TrendsPage() {
         </div>
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
           <div className="space-y-8 lg:sticky lg:top-[92px]">
-            <div className="border-t-2 border-ink pt-3">
+            {activeNow.length > 0 && <div className="border-t-2 border-ink pt-3">
               <h2 className="mb-2 text-base tracking-normal">Active on the wire now</h2>
               <ul>
-                {trends.filter((t) => t.activeNow).slice(0, 4).map((t) => (
+                {activeNow.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 border-b border-rule py-2.5 text-[15px]">
                     <a href={`#trend-${t.id}`} className="font-semibold decoration-signal decoration-2 underline-offset-4 hover:underline">{t.label}</a>
                     <span className="text-[12.5px] text-muted tabular-nums"><CountUp value={t.wireCount} /> updates</span>
@@ -106,11 +119,11 @@ export function TrendsPage() {
                 ))}
               </ul>
               <p className="mt-3"><TextLink to="/live" className="text-[14.5px]">Open the wire</TextLink></p>
-            </div>
+            </div>}
             <AdSlot format="mpu" slot={1} placement="the Trends page, right-hand column" />
           </div>
         </aside>
-      </Container>
+      </Container>}
 
       <WebTrends level={level.level} />
 

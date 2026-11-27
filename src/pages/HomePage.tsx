@@ -38,9 +38,15 @@ export function HomePage() {
               <span style={{ '--rise-delay': '320ms' } as React.CSSProperties} className="rise inline-block text-signal">.</span>
             </p>
             <p className="text-[14px] text-mirror-light lg:max-w-[26ch] lg:pb-2 lg:text-[15px]">
-              <b className="font-semibold text-white"><CountUp value={STORIES.length} /> stories</b> tracked, with{' '}
-              <b className="font-semibold text-white"><CountUp value={totals.ok} /> facts confirmed</b> and{' '}
-              <b className="font-semibold text-signal"><CountUp value={totals.open} /> still open</b>. {EDITION_DATE}.{' '}
+              {/* The counts only once there is something to count; an empty edition shows just the date. */}
+              {STORIES.length > 0 && (
+                <>
+                  <b className="font-semibold text-white"><CountUp value={STORIES.length} /> stories</b> tracked, with{' '}
+                  <b className="font-semibold text-white"><CountUp value={totals.ok} /> facts confirmed</b> and{' '}
+                  <b className="font-semibold text-signal"><CountUp value={totals.open} /> still open</b>.{' '}
+                </>
+              )}
+              {EDITION_DATE}.{' '}
               <button type="button" onClick={openEdition} className="whitespace-nowrap font-semibold text-white underline decoration-signal decoration-2 underline-offset-4">
                 {country.name} edition
               </button>
@@ -108,8 +114,9 @@ export function HomePage() {
         <AdSlot format="leaderboard" slot={0} placement="the front page, under the lead story" />
       </Container>
 
-      {/* The feed: your corner on the left, the stories in the middle, what is happening on the right */}
-      <Container className="grid gap-x-10 pb-14 pt-5 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+      {/* The feed: your corner on the left, the stories in the middle, what is happening on the right.
+          Left out while nothing is published: the stage above already says so, and live data comes next. */}
+      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-14 pt-5 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
         <aside aria-label="Your edition" className="hidden xl:block">
           <StickyRail offset={92}><YourRail /></StickyRail>
         </aside>
@@ -121,7 +128,7 @@ export function HomePage() {
         <aside aria-label="Happening now" className="mt-10 lg:mt-0">
           <StickyRail offset={92} from={1024}><HappeningRail /></StickyRail>
         </aside>
-      </Container>
+      </Container>}
 
       <section className="bg-paper py-[52px] lg:py-[72px]">
         <Container>
@@ -130,7 +137,7 @@ export function HomePage() {
         </Container>
       </section>
 
-      <section className="py-[52px] lg:py-[72px]">
+      {STORIES.length > 0 && <section className="py-[52px] lg:py-[72px]">
         <Container>
           <DeskHeading title="Every desk" />
           <ul className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
@@ -165,7 +172,7 @@ export function HomePage() {
             })}
           </ul>
         </Container>
-      </section>
+      </section>}
 
       {/* Live from outside sources, for the reader's country. Shown only once the API has lists. */}
       <WebTrends level="country" />

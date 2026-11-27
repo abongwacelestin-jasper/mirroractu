@@ -231,10 +231,10 @@ export function SearchPanel({ query, onQuery, filters, onFilters, onOpenResult, 
               <div className="flex flex-wrap gap-2">{recent.map((r) => <Pill key={r} onClick={() => onQuery(r)}>{r}</Pill>)}</div>
             </section>
           )}
-          <section aria-label="Trending searches">
+          {TREND_TOPICS.length > 0 && <section aria-label="Trending searches">
             <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold tracking-normal text-muted"><TrendingUp className="size-4" /> Trending today</h3>
             <div className="flex flex-wrap gap-2">{TREND_TOPICS.slice(0, 8).map((t) => <Pill key={t.id} onClick={() => onQuery(t.query)}>{t.label}</Pill>)}</div>
-          </section>
+          </section>}
           <section aria-label="Browse desks" className={recent.length ? 'sm:col-span-2' : ''}>
             <h3 className="mb-2 text-[13px] font-semibold tracking-normal text-muted">Browse a desk</h3>
             <div className="flex flex-wrap gap-2">

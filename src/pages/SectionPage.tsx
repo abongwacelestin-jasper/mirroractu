@@ -56,7 +56,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         intro={cat.blurb}
         aside={
           <div className="flex w-full flex-col gap-4 lg:w-auto lg:items-end lg:gap-5">
-            <dl className="grid grid-cols-4 border-y border-rule-dark py-3 lg:flex lg:gap-x-9 lg:border-0 lg:py-0">
+            {all.length > 0 && <dl className="grid grid-cols-4 border-y border-rule-dark py-3 lg:flex lg:gap-x-9 lg:border-0 lg:py-0">
               {[
                 ['Stories', all.length],
                 ['Confirmed', confirmed],
@@ -68,7 +68,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
                   <dd className="whitespace-nowrap text-[20px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[26px]">{typeof v === 'number' ? <CountUp value={v} /> : v}</dd>
                 </div>
               ))}
-            </dl>
+            </dl>}
             <Button
               variant={following ? 'solid' : 'line'}
               aria-pressed={following}
@@ -103,7 +103,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
       {id === 'sport' && <SportHub />}
 
-      <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[68px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
+      {/* Topic filters and order only when there are stories to filter. */}
+      {all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[68px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
         <div role="tablist" aria-label={`Topics in ${cat.name}`} className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto lg:flex-wrap">
           {topics.map((t) => (
             <Pill key={t} role="tab" selected={topic === t} onClick={() => setTopic(t)}>
@@ -123,7 +124,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             <option value="old">Oldest first</option>
           </select>
         </label>
-      </div>
+      </div>}
 
       <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
         <div className="min-w-0 lg:col-span-8">
