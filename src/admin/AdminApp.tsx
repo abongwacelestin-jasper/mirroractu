@@ -15,12 +15,15 @@ import { Email } from './email'
 import { WebTrendsAdmin } from './webtrends'
 import { useLive, useLiveStatus as useDashboardLive, usePresenceKeeper } from './live'
 import { AccountMenu, GoItem, GoTo, Menu as DropMenu } from './navbar'
+import { Lightbulb } from 'lucide-react' // News leads
 
 // The Engagement page carries the map outlines, so it is loaded only when opened.
 const Visits = React.lazy(() => import('./visits').then((m) => ({ default: m.Visits })))
 const Universe = React.lazy(() => import('./universe').then((m) => ({ default: m.Universe })))
 const Engagement = React.lazy(() => import('./engagement').then((m) => ({ default: m.Engagement })))
 const Moderation = React.lazy(() => import('./moderation').then((m) => ({ default: m.Moderation })))
+// News leads (staff only), loaded when opened.
+const Leads = React.lazy(() => import('./leads').then((m) => ({ default: m.Leads })))
 import { Account, Audit, InboxView, Overview, Staff, Stories, Subscribers, Wire } from './views'
 import { Edition } from './edition'
 
@@ -53,9 +56,13 @@ const AdminContext = createContext<Ctx>(null as unknown as Ctx)
 export const useAdmin = () => useContext(AdminContext)
 
 type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | 'stories' | 'edition' | 'wire' | 'inbox' | 'subscribers' | 'email' | 'staff' | 'audit' | 'account' | 'comments'
+  // News leads
+  | 'leads'
 type NavItem = { id: TabId; label: string; Icon: typeof BarChart3 }
+/** News leads: placed in the Newsroom group, after Web trends (see NAV below). */
+const LEADS_ITEM: NavItem = { id: 'leads', label: 'Leads', Icon: Lightbulb }
 const NAV: { group: string; admin?: boolean; items: NavItem[] }[] = [
-  { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
+  { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, LEADS_ITEM, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
   { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'comments', label: 'Comments', Icon: MessageSquare }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
   { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
   { group: 'You', items: [{ id: 'account', label: 'Your account', Icon: KeyRound }] },
@@ -76,6 +83,8 @@ const TITLES: Record<TabId, [string, string]> = {
   staff: ['Staff', 'Who can sign in, and as what'],
   audit: ['Audit log', 'Who changed what, and when'],
   account: ['Your account', 'Password and session'],
+  // News leads
+  leads: ['Leads', 'What other outlets report, for editors to check and report themselves'],
 }
 
 export function AdminApp() {
@@ -280,6 +289,8 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               {current.id === 'staff' && <Staff />}
               {current.id === 'audit' && <Audit />}
               {current.id === 'account' && <Account onSignOut={signOut} />}
+              {/* News leads */}
+              {current.id === 'leads' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Leads /></React.Suspense>}
             </main>
 
             {/* The Now rail: a fixed column from 1280px */}

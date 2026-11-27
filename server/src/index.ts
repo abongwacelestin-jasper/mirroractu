@@ -40,6 +40,9 @@ import { startWeather } from './weather/engine'
 // TV listings (server/src/tv), off unless TV_LISTINGS=on
 import { tvRoutes } from './tv/routes'
 import { startTv } from './tv/engine'
+// News leads for editors
+import { leadsRoutes } from './leads/routes'
+import { startLeads } from './leads/engine'
 
 checkConfig()
 startCache()
@@ -78,6 +81,8 @@ await app.register(async (api) => {
   await api.register(weatherRoutes)
   // TV listings: GET /tv?country=XX, from stored data only.
   await api.register(tvRoutes)
+  // News leads for editors (server/src/leads): staff only, behind the admin gateway.
+  await api.register(leadsRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -93,6 +98,8 @@ await startWebTrends()
 await startSport()
 await startWeather()
 await startTv()
+// News leads (server/src/leads)
+await startLeads()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
 setInterval(() => {

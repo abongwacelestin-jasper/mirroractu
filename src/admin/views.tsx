@@ -10,6 +10,7 @@ import { ApiError, api } from '@/lib/api'
 import { HAS_SITE_LINK, SITE_URL, adminPath } from '@/lib/target'
 import { OverviewData, PasswordInput, useAdmin } from './AdminApp'
 import { useLive } from './live'
+import { StoryPrefill, prefillFromLead } from './leadPrefill'
 
 type OverviewTrend = OverviewData['trends'][number]
 import { Avatar, Btn, BulkBar, Check, ConfirmBtn, DayBars, Empty, Field, Kpi, Notice, Panel, Pill, RankBars, Segmented, ago, inputClass, useSelection, when } from './ui'
@@ -228,7 +229,7 @@ export function Stories() {
       .catch((e: ApiError) => setBulkNote({ kind: 'error', text: e.message }))
 
   if (error) return <Notice kind="error">{error}</Notice>
-  if (creating || editing) return <StoryForm story={creating ? null : editing} isAdmin={user.role === 'admin'} onDone={close} />
+  if (creating || editing) return <StoryForm story={creating ? null : editing} isAdmin={user.role === 'admin'} onDone={close} fromLead={creating ? prefillFromLead(params) : null} />
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -300,9 +301,9 @@ export function Stories() {
 
 const BLANK = { h: '', st: '', what: '', why: '', ok: '', un: '', cats: ['world'] as CategoryId[], tier: 'medium' as AdminStory['tier'], d: new Date().toISOString().slice(0, 10), desk: 'World desk', sub: '', tags: '', published: false, countries: [] as string[], src: [['Report', '', ''], ['', '', ''], ['', '', '']] as string[][] }
 
-function StoryForm({ story, isAdmin, onDone }: { story: AdminStory | null; isAdmin: boolean; onDone: () => void }) {
+function StoryForm({ story, isAdmin, onDone, fromLead = null }: { story: AdminStory | null; isAdmin: boolean; onDone: () => void; /** Started from a news lead: only its link, desk and countries (leadPrefill.ts) */ fromLead?: StoryPrefill | null }) {
   const [f, setF] = useState(() =>
-    story ? { ...story, countries: story.countries ?? [], ok: story.ok.join('\n'), un: story.un.join('\n'), src: [0, 1, 2].map((i) => [story.src[i]?.[0] ?? '', story.src[i]?.[1] ?? '', story.src[i]?.[2] ?? '']) } : BLANK
+    story ? { ...story, countries: story.countries ?? [], ok: story.ok.join('\n'), un: story.un.join('\n'), src: [0, 1, 2].map((i) => [story.src[i]?.[0] ?? '', story.src[i]?.[1] ?? '', story.src[i]?.[2] ?? '']) } : fromLead ? { ...BLANK, ...fromLead } : BLANK
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
@@ -342,6 +343,7 @@ function StoryForm({ story, isAdmin, onDone }: { story: AdminStory | null; isAdm
         </div>
       </div>
       {message && <Notice kind="error">{message}</Notice>}
+      {fromLead && !story && <Notice>Started from a lead. Another outlet reported this first: check every fact yourself, find primary sources, and write it in your own words. Do not copy their text. Their link is the first source below.</Notice>}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
         <Panel kicker={story ? 'Editing' : 'New story'} title="The story">
