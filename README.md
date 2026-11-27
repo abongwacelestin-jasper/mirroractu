@@ -12,7 +12,9 @@ npm run typecheck   # TypeScript check
 ```
 
 When hosting the build, serve `index.html` for unknown paths so deep links such as
-`/story/s-cop31` load.
+`/story/<slug>` load.
+
+**Before the site goes live**, work through *Going live* at the end of this file.
 
 ## The backend
 
@@ -26,15 +28,19 @@ docker compose up -d db api      # database + API on http://localhost:4000
 npm run dev                      # the site on :5173, with /api forwarded to the API
 ```
 
+If port 4000 is taken, run the API on another port (`PORT=4411`) and start the site with
+`API_PROXY_TARGET=http://localhost:4411 npm run dev`.
+
 The first start creates the tables, loads the sample edition when not in production (`DEMO_CONTENT`), and creates the first administrator
 from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The dashboard is at **`/admin`**.
 
 ### Getting in
 
-- **Readers** need no account. Everything personal (saved stories, likes, edition) stays in their browser.
+- **Readers** need no account to read. Saved stories, likes and their edition stay in their browser. To
+  **comment** they sign in with a link sent by email (no password) at `/account`. See *Reader accounts and comments*.
 - **Staff** sign in at the **dashboard, which is a separate website** with its own address (locally
-  `http://localhost:8081`; in development also `http://localhost:5173/admin`). The public site has no dashboard,
-  no sign-in and no link to one. See *The dashboard is a separate site* below.
+  `http://localhost:8081`; in development also `http://localhost:5173/admin`). The public site has no dashboard
+  and no staff sign-in. See *The dashboard is a separate site* below.
 - **Accounts are created for you.** List people in `ADMIN_EMAILS` and `EDITOR_EMAILS` and give a first password
   in `ADMIN_PASSWORD`. Each time the API starts, anyone listed who has no account gets one. At their first
   sign-in the dashboard makes them choose their own password before anything else opens.
@@ -76,9 +82,14 @@ With no `APP_TARGET` (`npm run dev`) both run together, with the dashboard under
 | `POST /unsubscribe/one-click` | The mail program's own Unsubscribe button (RFC 8058) |
 | `POST /hooks/resend` | Signed webhook from Resend: bounces and spam complaints |
 | `GET /rates` | Exchange rates against the US dollar, for prices in the reader's currency |
+| `GET /sport` | League tables, fixtures and live scores, from stored data only (`configured: false` when no provider is set) |
+| `POST /account/signin`, `/account/verify`, `/account/signout` | Reader sign-in by emailed link |
+| `GET`, `PATCH`, `DELETE /account/me`, `GET /account/export`, `GET /account/comments` | The reader's own account: display name, their data as JSON, their comments and appeals, deletion |
+| `GET /stories/:key/comments`, `POST /stories/:key/comments` | Published comments with their replies; post a comment or reply |
+| `PATCH`, `DELETE /comments/:id`, `POST /comments/:id/report`, `/appeal` | Edit (10 minutes) or delete your own, report anyone's, appeal a removal |
 | `POST /events` | A story view, sent only for readers who allowed measurement |
 | `POST /auth/login`, `/auth/logout`, `GET /auth/me`, `POST /auth/password` | Staff sign-in |
-| `/admin/…` | Dashboard: overview and analytics, stories, wire, corrections, enquiries, subscribers, staff, audit log |
+| `/admin/…` | Dashboard: overview and analytics, stories, edition settings, wire, corrections, enquiries, comments and readers, subscribers, sport status, staff, audit log, removing sample content |
 
 ### Dashboard
 
@@ -89,8 +100,12 @@ The code is in `src/admin/`: `AdminApp.tsx` (sign-in, shell, rail), `views.tsx` 
 
 - **Overview**: readers and views, a 14-day chart, most-read stories, readers by country and language, and the trends ranking with its score.
 - **Stories**: create, edit, publish and unpublish. A story's address never changes when its headline does.
+- **Edition**: the front-page lead, The Brief, the *Coming up* dates, key figures, and trend and search topics.
+  Left empty, the site works them out from the newest stories or hides them. Also *Remove sample content*.
 - **Live wire**: file an update and it reaches every open page at once.
 - **Inbox**: corrections from readers (with a status for each) and offer enquiries.
+- **Comments**: the moderation queue (waiting, reported, appeals, published, rejected, removed), readers
+  (mute, ban, trust), comments open / closed / off per story, and the filter words.
 - **Subscribers**: morning-email sign-ups; administrators can export a CSV.
 - **Staff** and **Audit log** (administrators): add or switch off accounts, and see who changed what.
 
@@ -104,10 +119,13 @@ Two roles: **editor** (stories, wire, inbox) and **administrator** (everything).
 - Every input is validated, every query is parameterised, request bodies are capped at 64 KB, and errors never expose internals.
 - The database is not exposed outside the container network. The API and web containers run as non-root on read-only file systems.
 - Readership stores no IP address: visitors are a daily hash that cannot be reversed, events are dropped after 90 days, and Global Privacy Control is honoured.
-- Every dashboard change is written to the audit log.
+- Every dashboard change is written to the audit log, including every moderation decision.
+- Readers sign in with single-use links that last 15 minutes; only hashes of links and sessions are stored, in a
+  cookie of their own (`ma_reader`). The sign-in answer is the same whether or not an address has an account.
+- Comments are plain text only. Comment text never goes into a shared cache or onto the live connection, and the
+  addresses of commenters are never shown. Sport and other provider keys stay on the server.
 
-Not built yet: an email service (so no confirmation emails are sent and subscribers stay "pending"), password reset by
-email, two-factor sign-in, and automatic database backups. Market quotes still tick locally.
+Not built yet: password reset for staff by email, two-factor sign-in, and automatic database backups.
 
 ## Deploy with Docker
 
@@ -155,6 +173,9 @@ index.html                 page shell and the first-load splash (logo, wordmark,
 public/                    favicon, manifest, service worker, offline page; brand/ (logo), icons/ (app icons), media/ (photos, video)
 Dockerfile, docker-compose.yml, deploy/   container build, web server config, settings template
 server/                    the API: Fastify + Postgres (routes, sign-in, migrations, first-run content)
+  src/sport/               live sport: providers, the fetching engine (daily budgets), the board, routes
+  src/readers/, comments/  reader accounts and sessions; comments, the filter and moderation
+  src/purge-sample.ts      removes old sample content from the command line
 src/
   main.tsx                 entry: router + render
   App.tsx                  route table; every page except the front page is code-split
@@ -162,6 +183,7 @@ src/
   pages/                   one file per route
     HomePage  SectionPage  StoryPage  BriefPage  AgendaPage
     LivePage  SavedPage  StandardsPage  LegalPage  NotFoundPage
+    AccountPage (reader account, /account/verify)  CommunityPage (community guidelines)
   components/
     layout/                Layout (owns every modal and popup), Masthead, LanguageMenu, TabBar (phones), Footer, SearchDialog
     brand/                 Logo, AnimatedLogo
@@ -174,21 +196,27 @@ src/
     feed/                  Feed (For you / Following / Latest, new-updates prompt, endless scroll),
                            FeedCard, Rails (your edition, desks to follow, happening now)
     sport/                 SportHub (scoreboard: competitions, table, results, fixtures, sport wire)
+    comments/              Comments (thread, composer, report, block), SignInDialog
     story/                 StoryParts (cards, rows, Confirmed / Still open ledger), Viz (charts),
                            StoryImage (photos and video with credits)
     ui/                    Container, Button, TextLink, Pill, PageHeader and other basics
-  admin/                   the staff dashboard at /admin
+  admin/                   the staff dashboard at /admin (edition.tsx: Edition; moderation.tsx: Comments)
   data/
     index.ts               typed data access and helpers: the seam to swap for a CMS / API
     snapshot.ts            the sample edition (demo mode only; production builds swap in snapshot.empty.ts)
+    sample.ts              loads the sample edition in demo mode
     trends.ts              trending subjects and trending videos
     countries.ts           editions, time-zone map, which countries each story is about
     offers.ts              advertisers and their offers, by category (flights, stays, events, banking)
     media.ts               photos and videos per story; media.generated.ts holds the credit list
   live/
-    feed.ts                live feed store (wire + market quotes): the seam to swap for websockets
+    feed.ts                live feed store: the wire from the API (simulated wire and quotes in demo mode only)
+    sport.ts               useSport(): the scoreboard, refreshed by the live connection
   lib/
     search.ts              search index, scoring, filters and search URLs
+    demo.ts                DEMO: development, or a build with VITE_DEMO=true
+    features.ts            HOUSE_ADS, OFFERS, PARTNER_PROMO switches
+    reader.ts              useReader(): the signed-in reader, if any
     consent.ts             the reader's privacy choice and what it gates
     google.ts              Google AdSense and IMA video adverts, switched on by env variables
     edition.ts             the reader's country edition (choice, geo lookup, time zone)
@@ -223,18 +251,21 @@ An address with no prefix is English. See *Language in the address*.
 | `/how-we-work` | Standards: `#about`, `#pipeline`, `#tiers`, `#sources`, `#ai`, `#corrections`, `#advertising`, `#live-data`, `#faq`, `#status` |
 | `/trends` | Today's trends and video trends. `?v=<video id>#video` opens on a video |
 | `/search` | Search results. The address is the search: `?q=cop31&desk=climate&type=videos&from=2026-11-01&sort=newest&open=1` |
-| `/offers`, `/offers/:category` | Advertiser offers: `flights`, `stays`, `events`, `banking`. Adverts link here |
-| `/offers/:category/:offer` | One offer, e.g. `/offers/flights/kigali-to-nairobi`: photo, details, what is included, enquiry form |
-| `/legal` | Legal and contact status, picture credits at `#credits` |
+| `/account`, `/account/verify` | The reader's account; the page the sign-in link opens |
+| `/community` | Community guidelines for comments |
+| `/offers`, `/offers/:category` | Advertiser offers (only with `VITE_HOUSE_ADS=true`): `flights`, `stays`, `events`, `banking` |
+| `/offers/:category/:offer` | One offer: photo, details, what is included, enquiry form |
+| `/legal` | Legal notice, privacy and terms, picture credits at `#credits` |
 
 ## The feed and the reader's edition
 
-The front page is built to feel personal without accounts. Everything is stored in the browser.
+The front page is built to feel personal without accounts. Everything is stored in the browser (a reader account
+is only for commenting).
 
 - **Welcome**: first visit, after the cookie choice, readers pick the desks they care about.
 - **Feed**: *For you* puts unread stories from followed desks first; *Following* shows only those desks; *Latest* is everything.
 - **New updates**: wire items that arrive while reading wait behind a "Show new updates" button.
-- **Actions on every story**: Like, Save, Share and Hide. Likes nudge that desk up *For you*; there are no public counts because there are no accounts.
+- **Actions on every story**: Like, Save, Share and Hide. Likes nudge that desk up *For you*; there are no public counts.
 - **Our own promo**: after about 35 seconds `HousePromo` rises from the bottom with the animated logo and offers the one thing the reader has not done yet. It rests for a day once closed.
 - **Progress**: stories are marked read when opened; The Brief shows "3 of 8 read"; story pages end with *Keep reading*.
 
@@ -303,7 +334,8 @@ photo, section name, search term and so on). The masthead's top links underline 
 - **What it gates**: `ads` (Google AdSense and Google video adverts; denied means house adverts only and no
   pre-roll), `translation` (Google Translate), `measurement` (nothing loads for it yet).
 - **Your data** (`/legal#your-data`): lists everything stored in the browser, with *Download a copy* and
-  *Erase everything*. There are no accounts and nothing is kept on a server.
+  *Erase everything*. Reading needs no account. Readers who comment have an account on our server (email,
+  display name, comments; a hashed IP kept 90 days against abuse), which they can download or delete at `/account`.
 - **Stated in public**: `/how-we-work#ethics` lists these commitments for readers.
 
 ## Language in the address
@@ -415,7 +447,7 @@ WebSocket to the API (`server/src/live.ts`, client in `src/lib/socket.ts`).
 
 | Connection | Who | What arrives |
 |---|---|---|
-| `/api/v1/live` | The public site | The live wire, and a nudge when the newsroom's trends, the outside trends or the edition change, so the page reloads just that part |
+| `/api/v1/live` | The public site | The live wire, and a nudge when the newsroom's trends, the outside trends, the edition or the sport board change, so the page reloads just that part. A story page also asks to *watch* its story and is told when a comment there is published or taken down |
 | `/api/v1/admin/live` | The dashboard: signed-in staff, through the dashboard's own server | All of that, plus reader activity as it happens, readers on the site right now and where, and a nudge when the inbox, subscribers, email, an edition being sent, staff or the trends engine change |
 
 - **Dashboard.** A *Live* mark in the top bar shows the connection. Engagement has a **Right now**
@@ -516,7 +548,8 @@ readers search for, with a mark where a search found nothing.
 ## Email (Resend)
 
 `server/src/mail/`: `send.ts` talks to Resend's HTTP API and logs every attempt (never the body),
-`templates.ts` holds all eleven emails as HTML plus plain text, `service.ts` runs the sign-up flow and
+`templates.ts` holds every email (newsletter, sign-up, corrections, enquiries, staff, reader sign-in, comment
+removed or restored) as HTML plus plain text, `service.ts` runs the sign-up flow and
 builds editions, `webhook.ts` verifies Resend's signed bounce and complaint reports.
 
 - **Double opt-in.** A sign-up gets one confirmation email and nothing else until the link is
@@ -534,7 +567,7 @@ builds editions, `webhook.ts` verifies Resend's signed bounce and complaint repo
 ## Currency
 
 `src/data/currency.ts` maps each country edition to its currency; `src/lib/money.ts` converts the
-dollar prices on offers (cards, offer pages, comparison tables, search) using `GET /rates`, rounds
+dollar prices on offers (cards, offer pages, comparison tables, search; shown only with `VITE_HOUSE_ADS=true`) using `GET /rates`, rounds
 them, and always shows the dollar price they came from. Readers on the US or international edition
 see dollars unchanged.
 
@@ -549,7 +582,8 @@ the dashboard all start below it, and a fixed ink bar fills the strip itself.
 `src/components/overlays/PartnerPromo.tsx` shows a labelled promotion for Renewberry at a random
 moment (50 to 150 seconds into a page, about two visits in three, then not again for eight hours),
 never over another popup and never on advert-free pages. Its words and link are in
-`src/data/partner.ts`.
+`src/data/partner.ts`. It is off in production unless the site is built with `VITE_PARTNER_PROMO=true`: only for a
+real partnership, with the placeholder text replaced.
 
 ## Caching (Redis)
 
@@ -569,12 +603,12 @@ All motion is switched off for readers who ask their device for reduced motion.
 - **Buttons**: every button gives a little when pressed; solid buttons lift and glow on hover (`styles/index.css`, `buttonClass`).
 - **Feedback**: the heart pops and bursts on Like, the bookmark pops on Save, the tab-bar marker slides between tabs.
 - **Loading**: skeletons shimmer; photos fade in from a blur; page titles rise and the signal axis draws itself.
-- **Numbers**: `CountUp` counts any figure up from zero as it scrolls into view ("52%", "$4,074", "+1.75°C"); dates and times are left alone. Market quotes flash when they change.
+- **Numbers**: `CountUp` counts any figure up from zero as it scrolls into view ("52%", "$4,074", "+1.75°C"); dates and times are left alone. Sample market quotes (demo mode) flash when they change.
 - **Pages** fade in on navigation.
 
 ## Phones first
 
-Below 1024px the utility row is replaced by a bottom tab bar (Home, Brief, Live, Offers, Saved),
+Below 1024px the utility row is replaced by a bottom tab bar (Home, Trends, Brief, Live, Saved),
 the front-page stage is shortened, section stats sit in one row, topic filters scroll sideways,
 and the anchor advert is a single slim row above the tab bar. Checked from 320px to 768px.
 
@@ -591,9 +625,97 @@ Every slot has a solid "Advertisement" (or "Sponsored") tag, names who paid, and
 "About this advert" modal with a hide button. `/how-we-work` and `/legal` carry no adverts
 (`AD_FREE` in `components/layout/Layout.tsx`); the standards page shows one labelled specimen.
 
+## Live sport
+
+`server/src/sport/`. One background job (one API instance at a time) fetches league tables, fixtures and live scores
+into Postgres; readers are served from there (`GET /api/v1/sport`, 30-second cache) and never cause a call to a
+provider. The scoreboard (`SportHub`) and the *Live data* tiles show when the data was fetched and credit the provider.
+
+| Setting | What it does |
+|---|---|
+| `APISPORTS_KEY` | API-Sports key (dashboard.api-football.com). Football and basketball; AFCON and African leagues |
+| `FOOTBALL_DATA_TOKEN` | football-data.org token. Premier League and other top leagues |
+| `SPORT_FOOTBALL_PROVIDER` | `apisports` or `football-data` (default: football-data when its token is set) |
+| `SPORT_FOOTBALL_LEAGUES`, `SPORT_BASKETBALL_LEAGUES` | League ids, comma separated (defaults `39`, the Premier League, and `12`, the NBA) |
+| `SPORT_BUDGET_APISPORTS_FOOTBALL` / `_BASKETBALL` | Most requests a day to each (92 of the free 100) |
+| `SPORT=off` | Stop fetching |
+
+- **Free plans**: API-Sports gives 100 requests a day per sport and may not cover the current season; the board then
+  says that league is not covered. Live matchdays and commercial use need a paid plan (about $19–29 a month).
+- **Polling**: tables a few times a day, fixtures every few hours, live scores only while a match is on, spread over
+  what is left of the day's budget. A provider that reports its limit is paused until it resets.
+- **No key**: no sport data is shown, only "Live sports data is not connected yet". `npx tsx src/sport/check.ts`
+  (in `server/`) checks the parsers offline. Dashboard status: `GET /api/v1/admin/sport`.
+
+## Reader accounts and comments
+
+Every story has comments with one level of replies. Code: `server/src/readers/`, `server/src/comments/`,
+`server/src/routes/readers.ts` and `moderation.ts`, `src/components/comments/`, `src/admin/moderation.tsx`.
+
+- **Signing in**: an email address, "I am 18 or over", and acceptance of the terms and community guidelines (the
+  accepted `TERMS_VERSION` is stored). A link arrives by email; it works once, for 15 minutes. Then the reader chooses
+  a public display name; their email address is never shown. Optional box: the morning email.
+- **Subscribers**: readers whose address confirmed the morning email get a *Subscriber* badge and are trusted sooner.
+  `COMMENTS_POSTING=subscribers` lets only them post.
+- **Moderation**: a new reader's comments wait for a moderator until three are approved (one for a subscriber); every
+  comment on a high-risk story waits. Links, email addresses, phone numbers and shouting are held; filter words are
+  held or refused (Dashboard > Comments > Filter words). Three reports send a published comment back to the queue.
+- **Limits**: one comment per 30 seconds, 10 an hour, 40 a day (5 a day for new readers); no repeats within a day.
+- **Removals**: rejecting or removing needs a reason, which is emailed to the author with a link to appeal once.
+  Every decision is in the audit log.
+- **Readers' own controls** at `/account`: display name, their comments and appeals, download their data, sign out,
+  delete the account (comments with replies stay as "[deleted]"). Readers can block other readers.
+- **Housekeeping**: hashed IPs are cleared after 90 days, expired links and sessions are deleted, and deleted
+  comments are emptied after 30 days.
+- **Live**: a comment appears on open story pages as soon as it is published.
+- Settings: `COMMENTS` (`off` hides them everywhere), `COMMENTS_POSTING`, `COMMENTS_TRUST_AFTER`,
+  `COMMENTS_TRUST_AFTER_SUBSCRIBER`, `COMMENTS_REPORTS_TO_HIDE`, `READER_SESSION_DAYS`, `TERMS_VERSION`.
+  Keep `TERMS_VERSION` and `GUIDELINES_VERSION` in `src/pages/CommunityPage.tsx` in step.
+
+## Real content only (demo mode)
+
+In production the site shows only what the newsroom publishes and what connected providers send. Nothing is invented:
+
+- **No sample content**: no sample stories, wire, market quotes, commodity or temperature figures, advertisers or
+  "preview" text. A production build swaps the sample edition for an empty module, so it is not even in the bundle.
+- **Empty states**: an empty database gives pages that say "No stories yet". Sections with nothing to show are hidden.
+- **When the API is down**: the reader gets the last edition their browser saved, with an *Offline* banner, or a
+  *Can't reach MirrorActu* page with Retry.
+
+**Demo mode** is development (`npm run dev`) or a build with `VITE_DEMO=true`. The API loads the sample edition into an
+empty database when `DEMO_CONTENT` is on (the default outside production; `SEED_CONTENT` is the old name). Everything
+is labelled *Sample data*.
+
+**Removing sample content** that an earlier version loaded into a database: Dashboard > Edition > *Remove sample
+content*, or from the command line (a dry run unless you add `--yes`):
+
+```
+docker compose exec api node /opt/mirroractu/api/dist/purge-sample.js --yes
+cd server && DATABASE_URL=… npm run purge-sample -- --yes        # without Docker
+```
+
+It removes sample stories, wire items, edition settings and graphics, keeps anything a person changed (and lists it),
+and writes the removal to the audit log.
+
+**Switches** (build time): `VITE_HOUSE_ADS` (house adverts and `/offers`), `VITE_PARTNER_PROMO` (the partner popup);
+on the API, `OFFERS_ENABLED` (offer enquiries and offers in the sitemap). All off in production. Only switch them on
+once `src/data/offers.ts` and `src/data/partner.ts` hold real, signed partners.
+
+## Going live
+
+1. **Settings**: `NODE_ENV=production` on the API; do **not** set `DEMO_CONTENT`, `SEED_CONTENT` or `VITE_DEMO`.
+2. **Old sample content**: run the cleanup above once, then review anything it kept.
+3. **Legal**: fill in every `[ … ]` on `/legal` (company, address, registration, privacy contact, hosting, retention,
+   transfers) and have it reviewed. Register with the data-protection authorities where you have readers (for example
+   Kenya ODPC, Nigeria NDPC, Rwanda NCSA; South Africa needs an Information Officer).
+4. **Email**: `RESEND_API_KEY` and `MAIL_FROM`, so sign-in links and moderation emails are sent.
+5. **Content**: publish real stories and set up Dashboard > Edition. Until then the site says it has no stories yet.
+6. **Optional**: sport keys (*Live sport*), real adverts (`VITE_ADSENSE_*`), `MAIL_POSTAL_ADDRESS`.
+
 ## Not connected yet
 
-- **Market quotes**: they still tick locally in `src/live/feed.ts`. The wire itself is real, from the API.
-- **Email**: sign-ups are stored but no email service is connected, so nothing is sent.
-- **Ad server and offers**: advertisers, fares, schedules and prices in `src/data/offers.ts` are placeholders (the airports, time zones and places are real). Replace with the ad server and partner feeds.
-- **Exchange rates, legal pages**: waiting on a provider and legal review.
+- **Market quotes and commodities**: no provider; nothing is shown in production.
+- **Ad server and offers**: advertisers, fares, schedules and prices in `src/data/offers.ts` are placeholders (the
+  airports, time zones and places are real), so offers are off in production. Replace with the ad server and partner feeds.
+- **Weather, TV listings and a news-leads panel** for editors: planned (MET Norway, TVmaze, NewsData.io).
+- **Legal pages**: the text is written; the company details and a legal review are still needed.
