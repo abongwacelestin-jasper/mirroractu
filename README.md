@@ -694,6 +694,10 @@ Every story has comments with one level of replies. Code: `server/src/readers/`,
 - **Signing in**: an email address, "I am 18 or over", and acceptance of the terms and community guidelines (the
   accepted `TERMS_VERSION` is stored). A link arrives by email; it works once, for 15 minutes. Then the reader chooses
   a public display name; their email address is never shown. Optional box: the morning email.
+- **Staying signed in**: a session is a random key in an httpOnly cookie (`ma_reader`); the server keeps only its
+  hash. It lasts `READER_SESSION_DAYS` (90) and each visit moves that forward again (at most once a day), so regular
+  readers stay signed in; it ends on sign-out (that device), account deletion or a ban (every device). Each browser
+  signs in once, with the emailed link or the 6-digit code from the same email.
 - **Subscribers**: readers whose address confirmed the morning email get a *Subscriber* badge and are trusted sooner.
   `COMMENTS_POSTING=subscribers` lets only them post.
 - **Moderation**: a new reader's comments wait for a moderator until three are approved (one for a subscriber); every

@@ -20,7 +20,7 @@ import { one, q } from '../db'
 import { checkComment } from '../comments/filter'
 import { EDIT_MINUTES, commentsChanged, counts, holdReasons, ipHash, mine, ownOut, postingLimit, report, storyByKey, thread, tidy } from '../comments/service'
 import { cleanName, deleteAccount, exportAccount, nameProblem, requestSignIn, verifySignIn, verifySignInCode } from '../readers/service'
-import { type Reader, currentReader, endReaderSession, isMuted, startReaderSession } from '../readers/session'
+import { type Reader, currentReader, endReaderSession, isMuted, renewReaderSession, startReaderSession } from '../readers/session'
 
 const email = z.string().trim().toLowerCase().email().max(254)
 const notSite = { error: 'Request did not come from the MirrorActu site.' }
@@ -105,6 +105,8 @@ export async function readerRoutes(app: FastifyInstance) {
   app.get('/account/me', async (req, reply) => {
     priv(reply)
     const reader = await currentReader(req)
+    // The site asks this on every visit: a good moment to keep a regular reader signed in.
+    if (reader) await renewReaderSession(req, reply)
     const blocked = reader ? (await q('SELECT blocked_id FROM reader_blocks WHERE reader_id = $1', [reader.id])).map((b) => Number(b.blocked_id)) : []
     return { reader: reader ? me(reader) : null, blocked, comments: { enabled: config.comments, posting: config.commentsPosting, termsVersion: config.termsVersion } }
   })

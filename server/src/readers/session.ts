@@ -5,7 +5,9 @@
  *    once, for 15 minutes. The link opens a page on the site, and that page sends the token
  *    back (POST), so a mail program that opens links to scan them does not sign anyone in.
  *  - A session is another random 256-bit token in the httpOnly cookie `ma_reader`, kept for
- *    READER_SESSION_DAYS. Again only its hash is stored.
+ *    READER_SESSION_DAYS. Again only its hash is stored. Each visit (at most once a day) moves
+ *    the expiry forward again, so a regular reader stays signed in; one who stays away longer
+ *    than READER_SESSION_DAYS signs in again.
  *  - Reader accounts are not staff accounts: different table, different cookie (staff use
  *    `ma_session`), and nothing here opens the dashboard.
  */
@@ -65,6 +67,24 @@ export async function endReaderSession(req: FastifyRequest, reply: FastifyReply)
   const token = req.cookies[READER_COOKIE]
   if (token) await q('DELETE FROM reader_sessions WHERE token_hash = $1', [sha256(token)])
   reply.clearCookie(READER_COOKIE, { path: '/' })
+}
+
+/**
+ * Keep a regular reader signed in: move the session's expiry to READER_SESSION_DAYS from now,
+ * in the database and in the cookie. Done at most once a day per session, and only for a
+ * session that is still valid (an expired or revoked one is never brought back).
+ */
+export async function renewReaderSession(req: FastifyRequest, reply: FastifyReply) {
+  const token = req.cookies[READER_COOKIE]
+  if (!token || token.length > 100) return
+  const days = config.readerSessionDays
+  const row = await one<{ expires_at: Date }>(
+    `UPDATE reader_sessions SET expires_at = now() + make_interval(days => $2::int)
+     WHERE token_hash = $1 AND expires_at > now() AND expires_at < now() + make_interval(days => $2::int) - interval '1 day'
+     RETURNING expires_at`,
+    [sha256(token), days]
+  )
+  if (row) reply.setCookie(READER_COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: config.production, expires: new Date(row.expires_at) })
 }
 
 /** The signed-in reader, or null. Remembered on the request, so it is looked up once. */
