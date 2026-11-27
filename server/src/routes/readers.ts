@@ -32,7 +32,7 @@ const priv = (reply: FastifyReply) => reply.header('Cache-Control', 'private, no
 
 /** What the site may know about its own reader. */
 const me = (r: Reader) => ({
-  id: r.id,
+  id: Number(r.id),
   email: r.email,
   displayName: r.displayName,
   status: isMuted(r) ? 'muted' : r.status === 'banned' ? 'banned' : 'active',
@@ -186,7 +186,7 @@ export async function readerRoutes(app: FastifyInstance) {
     const reader = readerOf(req)
     if (!config.comments) return reply.code(403).send({ error: 'Comments are switched off.' })
     const { key } = z.object({ key: z.string().max(200) }).parse(req.params)
-    const parsed = z.object({ body: commentBody, parentId: z.number().int().positive().optional() }).safeParse(req.body)
+    const parsed = z.object({ body: commentBody, parentId: z.coerce.number().int().positive().optional() }).safeParse(req.body)
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Write your comment first.' })
     const { body, parentId } = parsed.data
 

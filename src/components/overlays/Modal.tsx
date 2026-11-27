@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { twMerge } from 'tailwind-merge'
 
@@ -67,7 +68,9 @@ export function Modal({
     }
   }, [open])
 
-  return (
+  // Rendered on <body>: a dialog opened from inside a transformed or animated block (such as the
+  // comments on a story) would otherwise be positioned relative to that block, not the window.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -112,6 +115,7 @@ export function Modal({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   )
 }

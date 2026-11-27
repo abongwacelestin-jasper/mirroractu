@@ -36,8 +36,8 @@ export default defineConfig(({ command, mode }) => {
     // tell which version a browser is showing.
     define: { __BUILD_STAMP__: JSON.stringify(new Date().toISOString()) },
     server: {
-      // In development the API runs on port 4000 (docker compose up db api). In production nginx does this.
-      proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: false, ws: true, headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined } },
+      // In development the API runs on port 4000 (docker compose up db api), or wherever API_PROXY_TARGET points. In production nginx does this.
+      proxy: { '/api': { target: process.env.API_PROXY_TARGET || 'http://localhost:4000', changeOrigin: false, ws: true, headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined } },
     },
     resolve: {
       // `@/components/...` means `src/components/...`

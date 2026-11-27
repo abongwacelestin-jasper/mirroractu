@@ -168,6 +168,9 @@ export const TEMPLATES = [
   ['staff.enquiry', 'Newsroom: new enquiry', 'To the newsroom, for every enquiry'],
   ['staff.welcome', 'Dashboard account created', 'To a new member of staff'],
   ['staff.password', 'Password changed', 'To a member of staff, every time their password changes'],
+  ['reader.signin', 'Reader sign-in link', 'To a reader who asks to sign in to comment'],
+  ['comment.removed', 'Comment removed', 'To the author, when a moderator rejects or removes a comment'],
+  ['comment.restored', 'Comment restored', 'To the author, when a moderator restores a comment after an appeal'],
 ] as const
 export type TemplateId = (typeof TEMPLATES)[number][0]
 
@@ -204,6 +207,12 @@ export async function sample(kind: TemplateId, who: { name: string }, assets?: s
       return T.staffWelcome(s, desk, { name: who.name, role: 'editor', by: 'Your administrator' })
     case 'staff.password':
       return T.passwordChanged(s, desk, { name: who.name, at: new Date() })
+    case 'reader.signin':
+      return T.readerSignIn(s, { url: `${siteUrl()}/account/verify?t=sample-token`, minutes: 15 })
+    case 'comment.removed':
+      return T.commentModerated(s, { outcome: 'removed', reason: 'The comment named a private person and gave their home address.', excerpt: 'An example comment…', storyTitle, storyUrl: siteUrl(), appealUrl: `${siteUrl()}/account?appeal=1`, canAppeal: true })
+    case 'comment.restored':
+      return T.commentRestored(s, { excerpt: 'An example comment…', storyTitle, storyUrl: siteUrl() })
   }
 }
 

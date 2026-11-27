@@ -177,6 +177,8 @@ export function SportHub() {
           </div>
           {status === 'connecting' ? (
             <p className="py-3 text-[14.5px] text-mirror">Connecting to the wire…</p>
+          ) : !wire.length ? (
+            <p className="py-3 text-[14.5px] text-mirror">No sport updates yet.</p>
           ) : (
             <ol>
               {wire.map((w) => (

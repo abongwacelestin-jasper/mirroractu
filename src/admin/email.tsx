@@ -301,7 +301,7 @@ function Templates({ info, reload }: { info: MailInfo; reload: () => void }) {
 const KIND: Record<string, string> = Object.fromEntries([
   ['newsletter', 'Morning email'], ['subscribe.confirm', 'Confirm address'], ['subscribe.welcome', 'Welcome'], ['subscribe.already', 'Already subscribed'], ['correction.received', 'Correction received'],
   ['correction.corrected', 'Correction: corrected'], ['correction.no_change', 'Correction: no change'], ['enquiry.received', 'Enquiry received'],
-  ['staff.correction', 'Newsroom: correction'], ['staff.enquiry', 'Newsroom: enquiry'], ['staff.welcome', 'Account created'], ['staff.password', 'Password changed'],
+  ['staff.correction', 'Newsroom: correction'], ['staff.enquiry', 'Newsroom: enquiry'], ['staff.welcome', 'Account created'], ['staff.password', 'Password changed'], ['reader.signin', 'Reader sign-in link'], ['comment.removed', 'Comment removed'], ['comment.restored', 'Comment restored'],
 ])
 const kindName = (k: string) => (k.startsWith('test.') ? `Test: ${KIND[k.slice(5)] ?? k.slice(5)}` : KIND[k] ?? k)
 const SENT: Record<MailInfo['recent'][number]['status'], [string, 'good' | 'signal' | 'neutral']> = { sent: ['Accepted', 'good'], failed: ['Failed', 'signal'], not_configured: ['Not connected', 'neutral'] }

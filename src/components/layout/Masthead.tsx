@@ -7,6 +7,7 @@ import { CATEGORIES, CategoryId, EDITION_DATE, resolveStory, sectionPath, storie
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
 import { useSavedStories } from '@/lib/store'
+import { useReader } from '@/lib/reader'
 import { OFFERS } from '@/lib/features'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageMenu } from '@/components/layout/LanguageMenu'
@@ -14,6 +15,7 @@ import { Container, Hl, MonoDate, TextLink, buttonClass } from '@/components/ui'
 
 export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSubscribe: () => void }) {
   const [saved] = useSavedStories()
+  const { reader } = useReader()
   const [country] = useEdition()
   const { openEdition } = useSiteActions()
   const [menu, setMenu] = useState<CategoryId | null>(null)
@@ -49,6 +51,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             <NavLink to="/live" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Live data</NavLink>
             <NavLink to="/how-we-work" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>How we work</NavLink>
             {OFFERS && <NavLink to="/offers" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Offers <span className="ml-1 bg-mirror/20 px-1 py-px font-mono text-[9.5px] uppercase tracking-[0.12em]">Ad</span></NavLink>}
+            <NavLink to="/account" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</NavLink>
           </nav>
         </Container>
       </div>

@@ -7,17 +7,9 @@ import { TARGET } from '@/lib/target'
 import { OFFERS } from '@/lib/features'
 import { ApiError, api } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
-import { CATEGORIES, sectionPath } from '@/data'
+import { CATEGORIES, SEARCH_TOPICS, sectionPath } from '@/data'
 import { Container } from '@/components/ui'
 
-const NEWS_TOPICS: [string, string][] = [
-  ['COP31', 'cop31'],
-  ['AGOA and trade', 'agoa'],
-  ['Elections', 'election'],
-  ['AI', 'ai'],
-  ['Box office', 'box office'],
-  ['African football', 'caf'],
-]
 
 type Props = { formRef: React.RefObject<HTMLFormElement>; onSearch: (q?: string) => void; onTop: () => void }
 
@@ -47,11 +39,12 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
           <Column title="Sections" defaultOpen>
             {CATEGORIES.map((c) => <li key={c.id}><FootLink to={sectionPath(c.id)}>{c.name}</FootLink></li>)}
           </Column>
-          <Column title="In the news">
-            {NEWS_TOPICS.map(([label, q]) => (
+          {/* Topics come from the edition (Edition > topics in the dashboard), so nothing stale is listed. */}
+          {SEARCH_TOPICS.length > 0 && <Column title="In the news">
+            {SEARCH_TOPICS.slice(0, 6).map(([label, q]) => (
               <li key={q}><button type="button" onClick={() => onSearch(q)} className="text-left hover:text-white">{label}</button></li>
             ))}
-          </Column>
+          </Column>}
           <Column title="Read">
             <li><FootLink to="/trends">Today’s trends</FootLink></li>
             <li><FootLink to="/brief">The Brief</FootLink></li>

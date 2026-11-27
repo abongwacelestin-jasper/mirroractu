@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 
 import { EDITION } from '@/data'
+import { DEMO } from '@/lib/demo'
 import { dismissBoot } from '@/lib/boot'
 import { Container } from '@/components/ui'
 
@@ -19,7 +20,8 @@ const when = (iso?: string) => {
  * out of reach.
  */
 export function EditionNotice() {
-  if (EDITION.source === 'sample') {
+  // Demo mode (development or VITE_DEMO): the API may serve the seeded sample edition too.
+  if (EDITION.source === 'sample' || DEMO) {
     return (
       <div role="note" className="border-b border-signal/40 bg-signal/15 text-ink">
         <Container className="py-2 text-[13.5px]">

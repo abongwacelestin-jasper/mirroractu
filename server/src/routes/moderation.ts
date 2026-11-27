@@ -27,9 +27,9 @@ export async function moderationRoutes(admin: FastifyInstance) {
       : p.status === 'appealed' ? "$1::text = 'appealed' AND c.appeal IS NOT NULL AND c.status IN ('rejected', 'removed')"
       : 'c.status = $1'
     const rows = await q(
-      `SELECT c.id, c.story_id, c.parent_id, c.root_id, c.body, c.status, c.hold_reasons, c.report_count, c.created_at, c.edited_at, c.moderated_at, c.moderation_note, c.appeal, c.appealed_at,
+      `SELECT c.id::int AS id, c.story_id, c.parent_id::int AS parent_id, c.root_id::int AS root_id, c.body, c.status, c.hold_reasons, c.report_count, c.created_at, c.edited_at, c.moderated_at, c.moderation_note, c.appeal, c.appealed_at,
          s.slug AS story_slug, s.data->>'h' AS story_headline, s.tier AS story_tier,
-         r.id AS reader_id, r.display_name AS reader_name, r.email AS reader_email, r.status AS reader_status, r.trust AS reader_trust, r.approved_count, r.rejected_count,
+         r.id::int AS reader_id, r.display_name AS reader_name, r.email AS reader_email, r.status AS reader_status, r.trust AS reader_trust, r.approved_count, r.rejected_count,
          EXISTS (SELECT 1 FROM subscribers x WHERE x.email = r.email AND x.status = 'confirmed') AS reader_subscriber,
          u.name AS moderated_by_name,
          (SELECT p.body FROM comments p WHERE p.id = c.parent_id) AS parent_body,
@@ -48,7 +48,7 @@ export async function moderationRoutes(admin: FastifyInstance) {
 
   /** Approve, reject, remove or restore several at once. Reject and remove need a reason. */
   admin.post('/comments/bulk', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (req, reply) => {
-    const body = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), action: z.enum(['approve', 'reject', 'remove', 'restore']), note: z.string().trim().max(1000).optional() }).safeParse(req.body)
+    const body = z.object({ ids: z.array(z.coerce.number().int().positive()).min(1).max(100), action: z.enum(['approve', 'reject', 'remove', 'restore']), note: z.string().trim().max(1000).optional() }).safeParse(req.body)
     if (!body.success) return reply.code(400).send({ error: 'Tick at least one comment and choose what to do.' })
     const { ids, action } = body.data
     const note = body.data.note || null
@@ -65,7 +65,7 @@ export async function moderationRoutes(admin: FastifyInstance) {
     const like = search ? `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
     return {
       readers: await q(
-        `SELECT r.id, r.email, r.display_name, r.status, r.muted_until, r.trust, r.approved_count, r.rejected_count, r.created_at, r.last_seen_at, r.terms_version,
+        `SELECT r.id::int AS id, r.email, r.display_name, r.status, r.muted_until, r.trust, r.approved_count, r.rejected_count, r.created_at, r.last_seen_at, r.terms_version,
            EXISTS (SELECT 1 FROM subscribers x WHERE x.email = r.email AND x.status = 'confirmed') AS subscriber,
            (SELECT count(*) FROM comments c WHERE c.reader_id = r.id AND c.status = 'published') AS published,
            (SELECT count(*) FROM comments c WHERE c.reader_id = r.id AND c.status = 'pending') AS pending
