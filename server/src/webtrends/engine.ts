@@ -41,9 +41,9 @@ let leader: pg.PoolClient | null = null
 
 /* ---------- Words that must never appear ---------- */
 
-const ALWAYS_BLOCKED = /\b(porn\w*|xxx|xnxx|xvideos|xhamster|sex\s?(tape|video)s?|nude[s]?|onlyfans|escort[s]?|hentai|casino|betting tips|bet of the day)\b/i
+export const ALWAYS_BLOCKED = /\b(porn\w*|xxx|xnxx|xvideos|xhamster|sex\s?(tape|video)s?|nude[s]?|onlyfans|escort[s]?|hentai|casino|betting tips|bet of the day)\b/i
 /** Betting companies' own sites often appear as the "related headline" for football searches. The search term stays; their link does not. */
-const GAMBLING = /sportpesa|betfred|betika|betway|1xbet|bet365|betking|sportybet|odibets|mozzart|paddypower|williamhill|ladbrokes|draftkings|fanduel|\bbet\w*\.(com|co|ke|ng|za)/i
+export const GAMBLING = /sportpesa|betfred|betika|betway|1xbet|bet365|betking|sportybet|odibets|mozzart|paddypower|williamhill|ladbrokes|draftkings|fanduel|\bbet\w*\.(com|co|ke|ng|za)/i
 let blockedCache: { at: number; list: string[] } = { at: 0, list: [] }
 async function blockedTerms() {
   if (Date.now() - blockedCache.at > 30000) blockedCache = { at: Date.now(), list: (((await one<{ data: string[] }>("SELECT data FROM content WHERE key = 'webTrendsBlocked'"))?.data ?? []) as string[]).map((t) => t.toLowerCase()) }

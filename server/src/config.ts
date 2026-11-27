@@ -40,6 +40,18 @@
  *                         name with a way to reach you, e.g. "MirrorActu/1.0 (https://yourdomain)".
  *   WEB_TRENDS_BUDGET_GOOGLE / _GDELT / _WIKIMEDIA   most requests per day to each source
  *
+ * Reader accounts and comments (server/src/readers, server/src/comments)
+ *   COMMENTS              "off" hides comments everywhere and stops new ones            (on)
+ *   COMMENTS_POSTING      who may post: "readers" (any signed-in reader) or "subscribers"
+ *                         (only readers whose address confirmed the morning email)      (readers)
+ *   COMMENTS_TRUST_AFTER  approved comments before a reader's comments skip the queue   (3)
+ *   COMMENTS_TRUST_AFTER_SUBSCRIBER  the same, for a confirmed subscriber              (1)
+ *   COMMENTS_REPORTS_TO_HIDE  reports from different people that send a published
+ *                         comment back to the queue                                     (3)
+ *   READER_SESSION_DAYS   how long a reader stays signed in                             (90)
+ *   TERMS_VERSION         the version of the terms and community guidelines readers accept
+ *                         at sign-in, e.g. "2026-11-27". Change it when the text changes.
+ *
  * The 3D view
  *   SERVER_LOCATION       where the API runs, as "lat,lon,Label", e.g. "52.37,4.90,Amsterdam". On
  *                         Railway it is worked out from the region, so this is only needed elsewhere.
@@ -121,6 +133,14 @@ export const config = {
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',
   serverRegion: env.RAILWAY_REPLICA_REGION ?? '',
+  // Reader accounts and comments.
+  comments: !/^(off|false|0|no)$/i.test(env.COMMENTS ?? ''),
+  commentsPosting: (env.COMMENTS_POSTING === 'subscribers' ? 'subscribers' : 'readers') as 'readers' | 'subscribers',
+  commentsTrustAfter: int('COMMENTS_TRUST_AFTER', 3),
+  commentsTrustAfterSubscriber: int('COMMENTS_TRUST_AFTER_SUBSCRIBER', 1),
+  commentsReportsToHide: int('COMMENTS_REPORTS_TO_HIDE', 3),
+  readerSessionDays: int('READER_SESSION_DAYS', 90),
+  termsVersion: (env.TERMS_VERSION || '2026-11-27').trim().slice(0, 40),
   ratesUrl: env.RATES_URL || 'https://open.er-api.com/v6/latest/USD',
   adminOrigins: (env.ADMIN_ORIGIN ?? 'http://localhost:8081,http://localhost:5173').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
   adminGatewayKey: env.ADMIN_GATEWAY_KEY ?? '',

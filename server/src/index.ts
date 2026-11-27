@@ -4,6 +4,8 @@
  *   /api/v1/…            public: bootstrap, stories, trends, wire (and its live stream), forms
  *   /api/v1/auth/…       staff sign-in
  *   /api/v1/admin/…      the dashboard, signed-in staff only
+ *   /api/v1/account/…    reader accounts (sign-in by emailed link); comments live under
+ *                        /api/v1/stories/:key/comments and /api/v1/comments
  *
  * On start it waits for the database, applies migrations, loads first-run content, and creates
  * any staff accounts listed in ADMIN_EMAILS / EDITOR_EMAILS that do not exist yet.
@@ -25,6 +27,8 @@ import { listenForWire } from './wire'
 import { startWebTrends } from './webtrends/engine'
 import { listenToBus } from './bus'
 import { liveRoutes, startLive } from './live'
+import { readerRoutes } from './routes/readers'
+import { startCommentsHousekeeping } from './comments/service'
 
 checkConfig()
 startCache()
@@ -56,6 +60,8 @@ await app.register(async (api) => {
   await api.register(liveRoutes)
   await api.register(publicRoutes)
   await api.register(adminRoutes)
+  // Reader accounts and comments: public paths (/account, /stories/:key/comments, /comments).
+  await api.register(readerRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -66,6 +72,7 @@ await syncStaff()
 await listenForWire()
 await listenToBus()
 startLive()
+startCommentsHousekeeping()
 await startWebTrends()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
