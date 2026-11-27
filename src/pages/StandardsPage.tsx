@@ -92,6 +92,7 @@ const FRESH_LEGEND: [FreshState, string, string][] = [
 const MODULES: [string, string, FreshState, string][] = [
   ['The wire', 'MirrorActu desks', 'fresh', 'Each update shows the time it was filed'],
   ['Football and basketball', 'A licensed sports data provider, named beside each table', 'fresh', 'Shown only when a provider is connected, with the time it was fetched'],
+  ['TV listings', 'TVmaze (CC BY-SA 4.0), credited and linked beside the listings', 'fresh', 'Shown only when switched on and TVmaze has listings for your edition, with the time they were fetched'],
   ['Exchange rates', 'open.er-api.com', 'fresh', 'Refreshed twice a day. A built-in reference table stands in if it fails, and says so'],
   ['Commodities and markets', 'None connected', 'off', 'No figures are shown'],
   ['Global temperature', 'None connected', 'off', 'No figure is shown'],

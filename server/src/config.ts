@@ -53,6 +53,13 @@
  *   SPORT_BUDGET_APISPORTS_FOOTBALL / _BASKETBALL   most requests a day to each      (92)
  *   SPORT_SEASON_FOOTBALL / _BASKETBALL   force a season ("2026", "2026-2027"). Default: worked out from the date
  *
+ * TV listings (server/src/tv): "On TV tonight" in the Culture section, from TVmaze (no key).
+ * OFF by default. TVmaze's data is CC BY-SA 4.0, but whether its free API may be used on an
+ * ad-supported, commercial site is not clear (TVmaze sells a premium tier). The site owner must
+ * confirm TVmaze's terms for commercial use (https://www.tvmaze.com/api) before turning it on.
+ *   TV_LISTINGS           "on" fetches listings and shows them. Anything else: nothing fetched or shown
+ *   TV_COUNTRIES          editions to fetch, comma separated, e.g. "GB,US,ZA". Default: every edition
+ *
  * Reader accounts and comments (server/src/readers, server/src/comments)
  *   COMMENTS              "off" hides comments everywhere and stops new ones            (on)
  *   COMMENTS_POSTING      who may post: "readers" (any signed-in reader) or "subscribers"
@@ -166,6 +173,11 @@ export const config = {
       seasonBasketball: (env.SPORT_SEASON_BASKETBALL ?? '').trim(),
     }
   })(),
+  /** TV listings from TVmaze. Off unless TV_LISTINGS=on: confirm TVmaze's commercial-use terms first. */
+  tv: {
+    on: /^(on|true|1|yes)$/i.test((env.TV_LISTINGS ?? '').trim()),
+    countries: (env.TV_COUNTRIES ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)),
+  },
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',
   serverRegion: env.RAILWAY_REPLICA_REGION ?? '',

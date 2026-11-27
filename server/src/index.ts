@@ -5,6 +5,7 @@
  *   /api/v1/auth/…       staff sign-in
  *   /api/v1/admin/…      the dashboard, signed-in staff only
  *   /api/v1/sport        live sport, from stored data only (server/src/sport)
+ *   /api/v1/tv           TV listings, from stored data only (server/src/tv; off unless TV_LISTINGS=on)
  *   /api/v1/account/…    reader accounts (sign-in by emailed link); comments live under
  *                        /api/v1/stories/:key/comments and /api/v1/comments
  *
@@ -32,6 +33,9 @@ import { sportRoutes } from './sport/routes'
 import { startSport } from './sport/engine'
 import { readerRoutes } from './routes/readers'
 import { startCommentsHousekeeping } from './comments/service'
+// TV listings (server/src/tv), off unless TV_LISTINGS=on
+import { tvRoutes } from './tv/routes'
+import { startTv } from './tv/engine'
 
 checkConfig()
 startCache()
@@ -66,6 +70,8 @@ await app.register(async (api) => {
   await api.register(sportRoutes)
   // Reader accounts and comments: public paths (/account, /stories/:key/comments, /comments).
   await api.register(readerRoutes)
+  // TV listings: GET /tv?country=XX, from stored data only.
+  await api.register(tvRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -79,6 +85,7 @@ startLive()
 startCommentsHousekeeping()
 await startWebTrends()
 await startSport()
+await startTv()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
 setInterval(() => {

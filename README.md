@@ -647,6 +647,29 @@ provider. The scoreboard (`SportHub`) and the *Live data* tiles show when the da
 - **No key**: no sport data is shown, only "Live sports data is not connected yet". `npx tsx src/sport/check.ts`
   (in `server/`) checks the parsers offline. Dashboard status: `GET /api/v1/admin/sport`.
 
+## TV listings
+
+`server/src/tv/`, `src/live/tv.ts`, `src/components/tv/TvTonight.tsx`. **Off by default.** With `TV_LISTINGS=on`
+one background job (one API instance at a time) fetches today's and tomorrow's schedule from
+[TVmaze](https://www.tvmaze.com/api) (no key) for each country edition, broadcast and streaming, into Postgres
+(`tv_listings`). Readers are served from there (`GET /api/v1/tv?country=GB`, 10-minute cache) and never call TVmaze.
+The Culture section shows *On TV tonight*: programmes from 18:00 to 23:59 local time (news bulletins left out, each show
+once, at most 12), then a few of today's streaming releases. Each show links to its TVmaze page.
+
+| Setting | What it does |
+|---|---|
+| `TV_LISTINGS` | `on` fetches and shows listings. Anything else: nothing fetched, nothing shown |
+| `TV_COUNTRIES` | Editions to fetch, comma separated (default: every edition) |
+
+- **Licence**: TVmaze data is CC BY-SA 4.0; the block always says "TV data: TVmaze" with links. Whether the free API
+  may be used on an ad-supported site is not clear (TVmaze sells a premium tier): **confirm TVmaze's terms for
+  commercial use before switching it on.**
+- **Pace**: every row about every 6 hours, empty ones every 12, one request at a time 1.5 s apart (TVmaze allows
+  about 20 per 10 s). "Too many requests" pauses fetching; errors back off; stored listings are never wiped by a
+  failed or empty answer.
+- **Coverage** (checked November 2026): GB, US, DE and FR have listings (FR and DE only a few); ZA, NG and KE had none.
+  An edition with nothing is simply hidden. `npx tsx src/tv/check.ts` (in `server/`) checks the parser offline.
+
 ## Reader accounts and comments
 
 Every story has comments with one level of replies. Code: `server/src/readers/`, `server/src/comments/`,
