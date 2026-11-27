@@ -31,6 +31,9 @@ const MAX_PER_ADDRESS = 30
 
 /** What the public site may hear. Everything else is for staff. */
 const PUBLIC_TOPICS = new Set(['wire', 'trends', 'webtrends', 'content', 'sport'])
+// News leads (server/src/leads): 'leads' is staff only and must never be added above.
+const STAFF_ONLY_TOPICS = new Set(['leads'])
+for (const t of STAFF_ONLY_TOPICS) if (PUBLIC_TOPICS.has(t)) throw new Error(`Live topic "${t}" is staff only`)
 
 const send = (c: Client, message: unknown) => {
   if (c.socket.readyState === 1) c.socket.send(JSON.stringify(message))

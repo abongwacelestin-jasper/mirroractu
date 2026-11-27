@@ -65,6 +65,15 @@
  *   TERMS_VERSION         the version of the terms and community guidelines readers accept
  *                         at sign-in, e.g. "2026-11-27". Change it when the text changes.
  *
+ * News leads for editors (server/src/leads), from NewsData.io. Staff only: never shown to readers,
+ * never published, never copied into stories. Without NEWSDATA_API_KEY nothing is fetched and the
+ * dashboard's Leads page says "Not connected".
+ *   NEWSDATA_API_KEY      key from newsdata.io (the free plan is about 200 credits a day, delayed)
+ *   LEADS_BUDGET          most requests a day, kept under the plan's allowance           (150)
+ *   LEADS_COUNTRIES       ISO codes, comma separated                (the African editions)
+ *   LEADS_LANGUAGES       language codes, comma separated                             (en,fr)
+ *   LEADS_INTERVAL_MIN    minutes between rounds of queries, at least 5                 (30)
+ *
  * The 3D view
  *   SERVER_LOCATION       where the API runs, as "lat,lon,Label", e.g. "52.37,4.90,Amsterdam". On
  *                         Railway it is worked out from the region, so this is only needed elsewhere.
@@ -166,6 +175,15 @@ export const config = {
       seasonBasketball: (env.SPORT_SEASON_BASKETBALL ?? '').trim(),
     }
   })(),
+  /** News leads for the dashboard (server/src/leads). Not connected without a key. */
+  leads: {
+    apiKey: (env.NEWSDATA_API_KEY ?? '').trim(),
+    budget: int('LEADS_BUDGET', 150),
+    /** Empty means the African country editions (see leads/queries.ts). */
+    countries: (env.LEADS_COUNTRIES ?? '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z]{2}$/.test(s)),
+    languages: (env.LEADS_LANGUAGES || 'en,fr').split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z]{2,3}$/.test(s)).slice(0, 5),
+    intervalMin: int('LEADS_INTERVAL_MIN', 30, 5),
+  },
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',
   serverRegion: env.RAILWAY_REPLICA_REGION ?? '',

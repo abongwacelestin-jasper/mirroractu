@@ -672,6 +672,36 @@ Every story has comments with one level of replies. Code: `server/src/readers/`,
   `COMMENTS_TRUST_AFTER_SUBSCRIBER`, `COMMENTS_REPORTS_TO_HIDE`, `READER_SESSION_DAYS`, `TERMS_VERSION`.
   Keep `TERMS_VERSION` and `GUIDELINES_VERSION` in `src/pages/CommunityPage.tsx` in step.
 
+## News leads (dashboard)
+
+`server/src/leads/`, `src/admin/leads.tsx`. **Staff only.** Dashboard > Newsroom > *Leads* lists what other outlets
+are reporting in our countries, from NewsData.io, so editors can decide what to report themselves. Leads are never
+shown to readers, never published automatically and never copied into stories. The page says so at the top:
+*"Leads from other outlets. Check and report them yourself; do not copy their text."*
+
+- **Stored**: title, a description cut to 300 characters, source name and address, link, published time, countries,
+  categories and language. Never the article's text. The same article seen twice (by id or by link) is one lead.
+- **Editors**: filter by desk, country, status and words; *Follow up* (claims the lead), *Dismiss*, notes.
+  *Start a story* opens the new-story form with only the lead's link as the first source, and the suggested desk and
+  countries; never its title or text. Every change is in the audit log.
+- **Engine**: one API instance at a time. A round of queries every `LEADS_INTERVAL_MIN` minutes (countries in groups
+  of five, several category sets, in rotation), sized so the day stays inside `LEADS_BUDGET`. "Too many requests"
+  pauses it (doubling), "credits used up" until 00:00 UTC, a refused key for six hours. Dismissed and untouched leads
+  go after 14 days, followed ones 30 days after their last change. The page updates by itself (live topic `leads`).
+- **Routes** (behind the admin gateway and staff sign-in): `GET /api/v1/admin/leads?status=&desk=&country=&q=`,
+  `PATCH /api/v1/admin/leads/:id`, `POST /api/v1/admin/leads/refresh`, `GET /api/v1/admin/leads/status`.
+
+| Setting | What it does |
+|---|---|
+| `NEWSDATA_API_KEY` | Key from newsdata.io. Unset: the page says *Not connected* and nothing is fetched |
+| `LEADS_BUDGET` | Most requests a day (default 150, under the free plan's ~200 credits) |
+| `LEADS_COUNTRIES` | ISO codes, comma separated (default: the African editions) |
+| `LEADS_LANGUAGES` | Language codes (default `en,fr`) |
+| `LEADS_INTERVAL_MIN` | Minutes between rounds (default 30, at least 5) |
+
+The free plan is for development: articles are delayed by hours and commercial use needs a paid plan; check
+NewsData's terms before relying on it. `npx tsx src/leads/check.ts` (in `server/`) checks the parser offline.
+
 ## Real content only (demo mode)
 
 In production the site shows only what the newsroom publishes and what connected providers send. Nothing is invented:

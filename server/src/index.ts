@@ -32,6 +32,9 @@ import { sportRoutes } from './sport/routes'
 import { startSport } from './sport/engine'
 import { readerRoutes } from './routes/readers'
 import { startCommentsHousekeeping } from './comments/service'
+// News leads for editors
+import { leadsRoutes } from './leads/routes'
+import { startLeads } from './leads/engine'
 
 checkConfig()
 startCache()
@@ -66,6 +69,8 @@ await app.register(async (api) => {
   await api.register(sportRoutes)
   // Reader accounts and comments: public paths (/account, /stories/:key/comments, /comments).
   await api.register(readerRoutes)
+  // News leads for editors (server/src/leads): staff only, behind the admin gateway.
+  await api.register(leadsRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -79,6 +84,8 @@ startLive()
 startCommentsHousekeeping()
 await startWebTrends()
 await startSport()
+// News leads (server/src/leads)
+await startLeads()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
 setInterval(() => {
