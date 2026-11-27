@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { LayoutList } from 'lucide-react'
 import { Activity, BarChart3, Eye, EyeOff, ExternalLink, FileText, Globe2, Inbox, KeyRound, LogOut, Mail, Menu, MoreHorizontal, Orbit, Route, Plus, Radio, ScrollText, Send, ShieldCheck, Users } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -21,6 +22,7 @@ const Visits = React.lazy(() => import('./visits').then((m) => ({ default: m.Vis
 const Universe = React.lazy(() => import('./universe').then((m) => ({ default: m.Universe })))
 const Engagement = React.lazy(() => import('./engagement').then((m) => ({ default: m.Engagement })))
 import { Account, Audit, InboxView, Overview, Staff, Stories, Subscribers, Wire } from './views'
+import { Edition } from './edition'
 
 /**
  * The staff dashboard. In production it is its own website on its own address (see
@@ -50,10 +52,10 @@ type Ctx = { user: User; overview: OverviewData | null; corrections: Correction[
 const AdminContext = createContext<Ctx>(null as unknown as Ctx)
 export const useAdmin = () => useContext(AdminContext)
 
-type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | 'stories' | 'wire' | 'inbox' | 'subscribers' | 'email' | 'staff' | 'audit' | 'account'
+type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | 'stories' | 'edition' | 'wire' | 'inbox' | 'subscribers' | 'email' | 'staff' | 'audit' | 'account'
 type NavItem = { id: TabId; label: string; Icon: typeof BarChart3 }
 const NAV: { group: string; admin?: boolean; items: NavItem[] }[] = [
-  { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
+  { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
   { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
   { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
   { group: 'You', items: [{ id: 'account', label: 'Your account', Icon: KeyRound }] },
@@ -65,6 +67,7 @@ const TITLES: Record<TabId, [string, string]> = {
   universe: ['Live globe', 'Every request, from its country to the server, as it happens'],
   webtrends: ['Web trends', 'Outside sources, and the engine that fetches them'],
   stories: ['Stories', 'Write, edit and publish'],
+  edition: ['Edition', 'Front page, The Brief, dates, key figures and topics'],
   wire: ['Live wire', 'File updates to every open page'],
   inbox: ['Inbox', 'Corrections and enquiries from readers'],
   subscribers: ['Subscribers', 'Morning email sign-ups'],
@@ -267,6 +270,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               {current.id === 'universe' && <React.Suspense fallback={<div className="shimmer h-[520px] bg-paper-2" />}><Universe /></React.Suspense>}
               {current.id === 'webtrends' && <WebTrendsAdmin />}
               {current.id === 'stories' && <Stories />}
+              {current.id === 'edition' && <Edition />}
               {current.id === 'wire' && <Wire />}
               {current.id === 'inbox' && <InboxView />}
               {current.id === 'subscribers' && <Subscribers />}
@@ -373,7 +377,7 @@ function NowRail() {
 
   const services: [string, string, boolean][] = [
     ['API and database', overview ? 'Answering' : 'Checking…', !!overview],
-    ['Live wire stream', status === 'live' ? (source === 'api' ? 'Streaming' : 'Simulated') : 'Connecting…', status === 'live' && source === 'api'],
+    ['Live wire stream', status === 'live' ? (source === 'api' ? 'Streaming' : 'Simulated (sample)') : status === 'offline' ? 'Unavailable' : 'Connecting…', status === 'live' && source === 'api'],
     ['Email service', !overview ? 'Checking…' : overview.mail ? 'Connected' : 'Not connected', !!overview?.mail],
   ]
 

@@ -1,0 +1,69 @@
+import React, { useEffect } from 'react'
+
+import { EDITION } from '@/data'
+import { dismissBoot } from '@/lib/boot'
+import { Container } from '@/components/ui'
+
+const when = (iso?: string) => {
+  if (!iso) return ''
+  try {
+    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+  } catch {
+    return iso
+  }
+}
+
+/**
+ * A strip under the masthead that says when the edition on screen is not today's live one:
+ * the sample edition of demo mode, or the last edition this browser saved while the API is
+ * out of reach.
+ */
+export function EditionNotice() {
+  if (EDITION.source === 'sample') {
+    return (
+      <div role="note" className="border-b border-signal/40 bg-signal/15 text-ink">
+        <Container className="py-2 text-[13.5px]">
+          <b className="font-semibold">Sample data.</b> This is a demonstration edition for development and review. None of it is current news.
+        </Container>
+      </div>
+    )
+  }
+  if (EDITION.source === 'saved') {
+    return (
+      <div role="status" className="border-b border-rule bg-paper text-ink">
+        <Container className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-[13.5px]">
+          <span>
+            <b className="font-semibold">Offline.</b> You are reading the edition saved on this device{EDITION.savedAt ? `, last updated ${when(EDITION.savedAt)}` : ''}.
+          </span>
+          <button type="button" onClick={() => window.location.reload()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">
+            Try again
+          </button>
+        </Container>
+      </div>
+    )
+  }
+  return null
+}
+
+/** The whole page, when the API cannot be reached and this browser has no saved edition. */
+export function Unreachable() {
+  useEffect(() => dismissBoot(), [])
+  return (
+    <main className="flex min-h-[100dvh] items-center bg-white font-display text-ink">
+      <Container className="max-w-[640px] py-20">
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">MirrorActu</p>
+        <h1 className="mt-3 text-[clamp(32px,6vw,52px)] font-extrabold leading-none tracking-[-0.035em]">Can’t reach MirrorActu</h1>
+        <p className="mt-4 text-[17px] text-muted">
+          We could not load today’s edition. Check your connection, then try again. If the problem continues, our service may be down for a moment.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-7 rounded-full bg-ink px-6 py-3 text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-ink-2"
+        >
+          Retry
+        </button>
+      </Container>
+    </main>
+  )
+}

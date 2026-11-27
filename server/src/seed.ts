@@ -1,11 +1,16 @@
 /**
- * First-run content. If the stories table is empty, load the 15 November 2026 snapshot that
- * the website was built with, so the API serves a full edition from the first request.
- * It never overwrites: once there is content, the dashboard is the only way it changes.
+ * Sample content, for development and demonstrations only.
+ *
+ * With DEMO_CONTENT on (the default outside production, see config.ts) an empty database is
+ * filled with the sample edition the website was designed with, so there is something to work
+ * on. It never overwrites: once there is content, the dashboard is the only way it changes.
+ * Production never loads it.
+ *
+ * Older versions loaded the sample in production too. `purgeSample` removes what is left of
+ * it, and only what nobody has touched since: see the conditions there.
  */
 import * as snapshot from '../../src/data/snapshot'
 import { STORY_COUNTRIES } from '../../src/data/geo'
-import { TREND_TOPICS } from '../../src/data/trends'
 import { one, pool, q } from './db'
 import { slugify } from './slug'
 
@@ -24,6 +29,28 @@ const WIRE: [string, string, string, string, string][] = [
   ['Tech', 'tech', 'Blue Origin: next New Glenn launch now listed for 2027.', 's-space', 'confirmed'],
 ]
 
+const S = snapshot as any
+
+/** The edition data loaded with the sample. Categories and tiers are the site's structure, not sample news. */
+const sampleContent = (): Record<string, unknown> => ({
+  categories: S.CATS,
+  tiers: S.TIER,
+  viz: S.V,
+  agenda: S.AGENDA,
+  keyFigures: S.KEY,
+  epl: S.EPL,
+  nba: S.NBA,
+  searchTopics: S.TOPICS,
+  trendTopics: S.TREND_TOPICS,
+  brief: S.BRIEF,
+  frontPage: S.FRONT_PAGE,
+})
+
+/** Content keys that hold sample news (everything except the site's structure). `viz` is handled per story. */
+const SAMPLE_KEYS = ['agenda', 'keyFigures', 'epl', 'nba', 'searchTopics', 'trendTopics', 'brief', 'frontPage']
+const SAMPLE_IDS = (S.S as { id: string }[]).map((s) => s.id)
+const SAMPLE_WIRE = WIRE.map((w) => w[2])
+
 export async function seed() {
   const { n } = (await one<{ n: string }>('SELECT count(*) AS n FROM stories'))!
   if (Number(n) > 0) return
@@ -32,32 +59,21 @@ export async function seed() {
   try {
     await client.query('BEGIN')
     const used = new Set<string>()
-    for (const s of snapshot.S as any[]) {
+    for (const s of S.S as any[]) {
       let slug = slugify(s.h)
       if (used.has(slug)) slug = `${slug}-${s.id.replace(/^s-/, '')}`
       used.add(slug)
-      // The topic within a section lives in a separate table in the snapshot; fold it into the story.
-      const story = { ...s, sub: s.sub ?? (snapshot as any).SUB?.[s.id] ?? '', countries: STORY_COUNTRIES[s.id] ?? [] }
+      const story = { ...s, sub: s.sub ?? '', countries: STORY_COUNTRIES[s.id] ?? [] }
       await client.query('INSERT INTO stories (id, slug, data, cats, tier, story_date) VALUES ($1, $2, $3, $4, $5, $6)', [s.id, slug, JSON.stringify(story), s.cats, s.tier, s.d])
     }
-    const content: Record<string, unknown> = {
-      categories: snapshot.CATS,
-      tiers: snapshot.TIER,
-      viz: snapshot.V,
-      agenda: snapshot.AGENDA,
-      keyFigures: snapshot.KEY,
-      epl: snapshot.EPL,
-      nba: snapshot.NBA,
-      searchTopics: snapshot.TOPICS,
-      trendTopics: TREND_TOPICS,
-    }
-    for (const [key, data] of Object.entries(content)) await client.query('INSERT INTO content (key, data) VALUES ($1, $2)', [key, JSON.stringify(data)])
+    const content = sampleContent()
+    for (const [key, data] of Object.entries(content)) await client.query('INSERT INTO content (key, data) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [key, JSON.stringify(data)])
     const now = Date.now()
     for (const [i, [desk, cat, text, storyId, kind]] of WIRE.entries()) {
       await client.query('INSERT INTO wire_items (at, desk, cat, text, story_id, kind) VALUES ($1, $2, $3, $4, $5, $6)', [new Date(now - (WIRE.length - i) * 6 * 60000), desk, cat, text, storyId, kind])
     }
     await client.query('COMMIT')
-    console.log(`Seeded ${(snapshot.S as any[]).length} stories, ${Object.keys(content).length} content sets and ${WIRE.length} wire items`)
+    console.log(`Seeded the SAMPLE edition (DEMO_CONTENT): ${(S.S as any[]).length} stories, ${Object.keys(content).length} content sets and ${WIRE.length} wire items. Never use this on the live site.`)
   } catch (e) {
     await client.query('ROLLBACK')
     throw e
@@ -66,7 +82,50 @@ export async function seed() {
   }
 }
 
-/** The topic of each story within its section ("COP31", "Elections"…), where the snapshot lists it separately. */
+export type PurgeResult = { stories: string[]; storiesKept: string[]; wire: number; content: string[]; contentKept: string[]; viz: number }
+
+/**
+ * Remove the sample content an earlier version loaded, leaving everything a person has touched.
+ *
+ *   stories    a sample id, still at version 1 and never saved by anyone (updated_by is null).
+ *              Any edit, publish or unpublish in the dashboard raises the version and sets
+ *              updated_by, so a story an editor has worked on is kept.
+ *   wire       not filed by anyone (created_by is null) AND word for word one of the sample
+ *              items. Both, because created_by also becomes null when a staff account is deleted.
+ *   content    the sample edition keys (agenda, key figures, Brief, front page, topics, sport
+ *              tables) that have never been saved from the dashboard (no "content.updated" entry
+ *              in the audit log). Categories and tiers are the site's structure and stay.
+ *   viz        the graphics of the stories removed here; graphics of kept stories stay.
+ *
+ * `dryRun` works it all out inside a transaction and rolls it back, to show what would go.
+ */
+export async function purgeSample(dryRun = false): Promise<PurgeResult> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const stories = (await client.query<{ id: string }>('DELETE FROM stories WHERE id = ANY($1) AND version = 1 AND updated_by IS NULL RETURNING id', [SAMPLE_IDS])).rows.map((r) => r.id)
+    const storiesKept = (await client.query<{ id: string }>('SELECT id FROM stories WHERE id = ANY($1) ORDER BY id', [SAMPLE_IDS])).rows.map((r) => r.id)
+    const wire = (await client.query('DELETE FROM wire_items WHERE created_by IS NULL AND text = ANY($1) RETURNING id', [SAMPLE_WIRE])).rowCount ?? 0
+    const edited = "EXISTS (SELECT 1 FROM audit_log a WHERE a.action = 'content.updated' AND a.target = content.key)"
+    const content = (await client.query<{ key: string }>(`DELETE FROM content WHERE key = ANY($1) AND NOT ${edited} RETURNING key`, [SAMPLE_KEYS])).rows.map((r) => r.key)
+    const contentKept = (await client.query<{ key: string }>('SELECT key FROM content WHERE key = ANY($1) ORDER BY key', [SAMPLE_KEYS])).rows.map((r) => r.key)
+    let viz = 0
+    if (stories.length) {
+      const row = (await client.query<{ n: number }>("SELECT (SELECT count(*) FROM jsonb_object_keys(data) k WHERE k = ANY($1))::int AS n FROM content WHERE key = 'viz' AND jsonb_typeof(data) = 'object'", [stories])).rows[0]
+      viz = row?.n ?? 0
+      await client.query("UPDATE content SET data = data - $1::text[], updated_at = now() WHERE key = 'viz' AND jsonb_typeof(data) = 'object'", [stories])
+      await client.query("DELETE FROM content WHERE key = 'viz' AND data = '{}'::jsonb")
+    }
+    await client.query(dryRun ? 'ROLLBACK' : 'COMMIT')
+    return { stories, storiesKept, wire, content, contentKept, viz }
+  } catch (e) {
+    await client.query('ROLLBACK')
+    throw e
+  } finally {
+    client.release()
+  }
+}
+
 export async function storyCount() {
   return Number((await q<{ n: string }>('SELECT count(*) AS n FROM stories'))[0].n)
 }

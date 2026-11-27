@@ -1,10 +1,9 @@
 /**
- * Typed access to the MirrorActu story snapshot.
- * The raw records live in snapshot.ts (hand-compiled 15 Nov 2026); in production
- * this module is the seam to replace with CMS / API calls.
+ * The edition the site shows, typed. Every list starts empty and is filled before the first
+ * render from GET /api/v1/bootstrap (see main.tsx), so production only ever shows what the
+ * newsroom published. The bundled sample edition (snapshot.ts) is loaded only in demo mode
+ * (development, or a build with VITE_DEMO=true), and is labelled "Sample data" when shown.
  */
-import * as raw from '@/data/snapshot'
-
 export type CategoryId = 'world' | 'africa' | 'business' | 'tech' | 'climate' | 'health' | 'culture' | 'sport'
 export type Tier = 'low' | 'medium' | 'high'
 
@@ -36,6 +35,10 @@ export type Story = {
   sub: string
   /** ISO codes of the countries this story is about. Drives country and region trends. */
   countries?: string[]
+  /** From the API: the story's address, how many times it was edited, and when it last changed. */
+  slug?: string
+  version?: number
+  updatedAt?: string
 }
 
 export type VizSpec =
@@ -52,20 +55,56 @@ export type AgendaItem = [string, string, string, CategoryId[], string]
 /** [value, caption, storyId] */
 export type KeyFigure = [string, string, string]
 
-export const CATEGORIES: Category[] = raw.CATS as any
-export const TIERS: Record<Tier, [string, string]> = raw.TIER as any
-export const STORIES: Story[] = raw.S as any
-export const VIZ: Record<string, VizSpec> = raw.V as any
-export const SEARCH_TOPICS: [string, string][] = raw.TOPICS as any
-/** [club, won, drawn, lost, points] */
-export const EPL_TABLE: [string, number, number, number, number][] = raw.EPL as any
-/** [home, homeScore, awayScore, away] */
-export const NBA_RESULTS: [string, number, number, string][] = raw.NBA as any
-export const KEY_FIGURES: Record<CategoryId, KeyFigure[]> = raw.KEY as any
-export const AGENDA: AgendaItem[] = raw.AGENDA as any
+/* Site structure: the desks and the review tiers. These are part of the site, not news. */
+export const CATEGORIES: Category[] = [
+  { id: 'world', name: 'World', blurb: 'Elections, diplomacy and the decisions that cross borders.' },
+  { id: 'africa', name: 'Africa', blurb: 'Politics, trade and daily life across the continent.' },
+  { id: 'business', name: 'Business', blurb: 'Markets, companies and the cost of things.' },
+  { id: 'tech', name: 'Tech', blurb: 'AI, platforms and the systems behind them.' },
+  { id: 'climate', name: 'Climate', blurb: 'The science, the talks and the weather on the ground.' },
+  { id: 'health', name: 'Health', blurb: 'Outbreaks, medicines and public health decisions.' },
+  { id: 'culture', name: 'Culture', blurb: 'Film, screens and what audiences are choosing.' },
+  { id: 'sport', name: 'Sport', blurb: 'Tables, results and the week ahead.' },
+]
+export const TIERS: Record<Tier, [string, string]> = {
+  low: ['Low', 'Routine data. May publish automatically after checks.'],
+  medium: ['Medium', 'General news. An editor approves before publishing.'],
+  high: ['High', 'Sensitive subject. A named editor must sign off.'],
+}
 
-export const BRIEF_IDS = ['s-cop31', 's-agoa', 's-nz', 's-safrica', 's-asia', 's-fraud', 's-godzilla', 's-afcon']
-export const EDITION_DATE = 'Sunday 15 November 2026'
+/* The edition. Empty until hydrate() fills it. */
+export const STORIES: Story[] = []
+export const VIZ: Record<string, VizSpec> = {}
+export const SEARCH_TOPICS: [string, string][] = []
+/** [club, won, drawn, lost, points] */
+export const EPL_TABLE: [string, number, number, number, number][] = []
+/** [home, homeScore, awayScore, away] */
+export const NBA_RESULTS: [string, number, number, string][] = []
+const noFigures = (): Record<CategoryId, KeyFigure[]> => ({ world: [], africa: [], business: [], tech: [], climate: [], health: [], culture: [], sport: [] })
+export const KEY_FIGURES: Record<CategoryId, KeyFigure[]> = noFigures()
+export const AGENDA: AgendaItem[] = []
+/** The Brief: chosen by an editor (content key "brief"), otherwise the newest high and medium stories of the last 48 hours. */
+export const BRIEF_IDS: string[] = []
+/** The front page: lead story and the two beside it (content key "frontPage"), otherwise the newest. */
+export const FRONT_PAGE: { lead?: string; rail: string[] } = { rail: [] }
+
+/** Where the edition on screen came from. */
+export const EDITION: { source: 'api' | 'saved' | 'sample' | 'none'; savedAt?: string } = { source: 'none' }
+export const isSample = () => EDITION.source === 'sample'
+
+/** Today's date as the reader's edition shows it: "Friday 27 November 2026". */
+export const todayLabel = (d = new Date()) => {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d)
+  } catch {
+    return d.toDateString()
+  }
+}
+export const EDITION_DATE = todayLabel()
+
+/** The brief stops being worth showing below this many stories. */
+export const BRIEF_MIN = 3
+export const BRIEF_MAX = 8
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -121,45 +160,83 @@ indexSlugs()
 
 /** What GET /api/v1/bootstrap returns. */
 export type Edition = {
+  generatedAt?: string
   stories: Story[]
   categories?: Category[]
   tiers?: Record<Tier, [string, string]>
   viz?: Record<string, VizSpec>
   agenda?: AgendaItem[]
-  keyFigures?: Record<CategoryId, KeyFigure[]>
+  keyFigures?: Partial<Record<CategoryId, KeyFigure[]>>
   epl?: typeof EPL_TABLE
   nba?: typeof NBA_RESULTS
   searchTopics?: [string, string][]
+  /** Story ids for The Brief, in order */
+  brief?: string[]
+  /** The front page's lead story and the stories beside it */
+  frontPage?: { lead?: string; rail?: string[] }
 }
 
-const refill = <T,>(target: T[], source?: T[]) => {
-  if (!source) return
+const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
+const refill = <T,>(target: T[], source: T[]) => {
   target.length = 0
   target.push(...source)
 }
-const reassign = <T extends object>(target: T, source?: T) => {
-  if (!source) return
+const reassign = <T extends object>(target: T, source: T) => {
   for (const k of Object.keys(target)) delete (target as any)[k]
   Object.assign(target, source)
 }
 
+/** yyyy-mm-dd in the reader's own time zone. */
+export const localIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The newest high and medium stories of the last 48 hours: The Brief when no editor has chosen one. */
+function automaticBrief() {
+  const since = localIso(new Date(Date.now() - 48 * 3600_000))
+  return newestFirst(STORIES.filter((s) => s.tier !== 'low' && s.d >= since)).slice(0, BRIEF_MAX).map((s) => s.id)
+}
+
 /**
- * Replace the bundled snapshot with an edition from the API. It runs once, before the first
- * render, and changes the exported lists in place, so every page reads the live edition
- * without knowing where it came from. If the API is unreachable the snapshot stays.
+ * Put an edition on screen. It runs before the first render and changes the exported lists in
+ * place, so every page reads the edition without knowing where it came from. An empty edition
+ * is applied too: the pages then say there is nothing yet instead of showing anything invented.
  */
-export function hydrate(edition: Edition) {
-  if (!edition?.stories?.length) return
-  refill(STORIES, edition.stories)
-  refill(CATEGORIES, edition.categories)
-  refill(AGENDA, edition.agenda)
-  refill(EPL_TABLE, edition.epl)
-  refill(NBA_RESULTS, edition.nba)
-  refill(SEARCH_TOPICS, edition.searchTopics)
-  reassign(TIERS, edition.tiers)
-  reassign(VIZ, edition.viz)
-  reassign(KEY_FIGURES, edition.keyFigures)
+export function hydrate(edition: Edition, source: (typeof EDITION)['source'] = 'api', savedAt?: string) {
+  const known = new Set(CATEGORIES.map((c) => c.id))
+  refill(STORIES, list<Story>(edition?.stories).filter((s) => s && s.id && s.h && Array.isArray(s.cats) && s.cats.every((c) => known.has(c))))
+  const cats = list<Category>(edition?.categories).filter((c) => c && known.has(c.id) && c.name)
+  if (cats.length === CATEGORIES.length) refill(CATEGORIES, cats)
+  if (edition?.tiers && typeof edition.tiers === 'object') reassign(TIERS, { ...TIERS, ...edition.tiers })
+  reassign(VIZ, edition?.viz && typeof edition.viz === 'object' ? edition.viz : {})
+  refill(AGENDA, list<AgendaItem>(edition?.agenda).filter((a) => Array.isArray(a) && /^\d{4}-\d{2}-\d{2}$/.test(String(a[0])) && Array.isArray(a[3])))
+  refill(EPL_TABLE, list(edition?.epl))
+  refill(NBA_RESULTS, list(edition?.nba))
+  refill(SEARCH_TOPICS, list(edition?.searchTopics))
+  const figures = noFigures()
+  for (const c of known) figures[c] = list<KeyFigure>(edition?.keyFigures?.[c])
+  reassign(KEY_FIGURES, figures)
+  const ids = new Set(STORIES.map((s) => s.id))
+  const brief = list<string>(edition?.brief).filter((id) => ids.has(id))
+  refill(BRIEF_IDS, brief.length ? brief.slice(0, BRIEF_MAX) : automaticBrief())
+  FRONT_PAGE.lead = edition?.frontPage?.lead && ids.has(edition.frontPage.lead) ? edition.frontPage.lead : undefined
+  FRONT_PAGE.rail = list<string>(edition?.frontPage?.rail).filter((id) => ids.has(id) && id !== FRONT_PAGE.lead).slice(0, 2)
+  EDITION.source = source
+  EDITION.savedAt = savedAt
   indexSlugs()
+}
+
+/** Agenda dates from today on, soonest first. Past dates drop off by themselves. */
+export const upcomingAgenda = () => {
+  const today = localIso()
+  return AGENDA.filter((a) => a[0] >= today).sort((x, y) => x[0].localeCompare(y[0]))
+}
+
+/** The front page's lead story and the stories beside it: the editor's choice, else the newest. */
+export function frontPage() {
+  const newest = newestFirst(STORIES)
+  const lead = getStory(FRONT_PAGE.lead) ?? newest[0]
+  const chosen = FRONT_PAGE.rail.map(getStory).filter((s): s is Story => !!s && s.id !== lead?.id)
+  const rail = chosen.length ? chosen : newest.filter((s) => s.id !== lead?.id).slice(0, 2)
+  return { lead, rail }
 }
 
 export const storySlug = (id: string) => SLUG_BY_ID.get(id) ?? id

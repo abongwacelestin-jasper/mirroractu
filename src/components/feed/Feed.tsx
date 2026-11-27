@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { ButtonLink } from '@/components/ui'
-import { BRIEF_IDS, CATEGORIES, STORIES, Story, newestFirst, storyPath } from '@/data'
+import { BRIEF_IDS, BRIEF_MIN, CATEGORIES, STORIES, Story, newestFirst, storyPath } from '@/data'
 import { nearScore } from '@/data/countries'
 import { WIRE_KIND_LABEL, useWire } from '@/live/feed'
 import { useEdition } from '@/lib/edition'
@@ -141,7 +141,12 @@ export function Feed() {
               )}
             </React.Fragment>
           ))}
-          {more ? (
+          {list.length === 0 ? (
+            <div className="py-10 text-center">
+              <p className="font-serif text-[30px] leading-tight">No stories yet.</p>
+              <p className="mx-auto mt-2 max-w-[44ch] text-muted">Nothing has been published here yet. Stories appear as soon as editors publish them.</p>
+            </div>
+          ) : more ? (
             <div ref={sentinel} role="status" aria-label="Loading more stories">
               <FeedCardSkeleton />
               <FeedCardSkeleton />
@@ -149,10 +154,10 @@ export function Feed() {
           ) : (
             <div className="py-10 text-center">
               <p className="font-serif text-[30px] leading-tight">You are all caught up.</p>
-              <p className="mx-auto mt-2 max-w-[44ch] text-muted">That is every story in this feed. The wire keeps moving, and The Brief takes two minutes.</p>
+              <p className="mx-auto mt-2 max-w-[44ch] text-muted">That is every story in this feed. The wire keeps moving{BRIEF_IDS.length >= BRIEF_MIN ? ', and The Brief takes two minutes' : ''}.</p>
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                 <ButtonLink to="/live" size="sm">Watch the wire</ButtonLink>
-                <ButtonLink to="/brief" size="sm" variant="line">Read The Brief</ButtonLink>
+                {BRIEF_IDS.length >= BRIEF_MIN && <ButtonLink to="/brief" size="sm" variant="line">Read The Brief</ButtonLink>}
               </div>
             </div>
           )}

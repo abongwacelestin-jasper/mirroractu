@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { Modal } from '@/components/overlays/Modal'
 import { ButtonLink } from '@/components/ui'
 import { EDITION_DATE, storyPath } from '@/data'
-import { TREND_VIDEOS, formatSeconds } from '@/data/trends'
+import { formatSeconds, trendVideos } from '@/data/trends'
 import { levelTitle, useTrendLevels } from '@/live/trends'
 
 /** Centred popup with today's top five trends and the leading video. */
@@ -14,12 +14,13 @@ export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => v
   const levels = useTrendLevels()
   const level = levels[0]
   const trends = level.trends.slice(0, 5)
-  const video = TREND_VIDEOS[0]
+  const video = trendVideos()[0]
   return (
     <Modal open={open} onClose={onClose} title="Today’s trends" center className="sm:max-w-[560px]">
       <p className="flex items-center gap-2 text-[12.5px] font-semibold text-signal"><TrendingUp className="size-4" /> {EDITION_DATE}</p>
       <h2 className="mt-1 pr-8 text-[32px] font-extrabold leading-none tracking-[-0.035em]">{level.level === 'global' ? 'Today’s trends' : `Trending ${levelTitle(level).replace(/^In /, 'in ').replace(/^Across /, 'across ')}`}</h2>
       {levels.length > 1 && <p className="mt-1.5 text-[13.5px] text-muted">Your country first. The full page widens it to {levels.slice(1).map((l) => (l.level === 'global' ? 'the world' : l.name)).join(' and ')}.</p>}
+      {trends.length === 0 && <p className="mt-4 border-t border-rule pt-3 text-[15px] text-muted">No trends yet. They appear once stories are published on the subjects the newsroom is following.</p>}
       <ol className="mt-4">
         {trends.map((t, i) => (
           <motion.li
@@ -45,7 +46,7 @@ export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => v
         ))}
       </ol>
 
-      <Link to="/trends#video" onClick={onClose} className="group mt-2 grid grid-cols-[132px_minmax(0,1fr)] items-center gap-3.5 bg-ink p-2.5 text-white">
+      {video && <Link to="/trends#video" onClick={onClose} className="group mt-2 grid grid-cols-[132px_minmax(0,1fr)] items-center gap-3.5 bg-ink p-2.5 text-white">
         <span className="relative block aspect-video overflow-hidden">
           <img src={video.poster} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
           <span className="absolute inset-0 flex items-center justify-center"><span className="flex size-9 items-center justify-center rounded-full bg-signal text-ink"><Play className="ml-0.5 size-4" fill="currentColor" /></span></span>
@@ -55,7 +56,7 @@ export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => v
           <span className="block font-mono text-[10.5px] uppercase tracking-[0.12em] text-mirror">Trending video</span>
           <span className="mt-0.5 block text-[15px] font-semibold leading-snug">{video.title}</span>
         </span>
-      </Link>
+      </Link>}
 
       <div className="mt-5 flex flex-wrap items-center gap-4">
         <ButtonLink to="/trends" onClick={onClose}>See all trends</ButtonLink>

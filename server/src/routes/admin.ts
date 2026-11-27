@@ -18,6 +18,7 @@ import * as T from '../mail/templates'
 import { deliverability } from '../mail/check'
 import { engineStatus, refreshNow, resumeSource, setBlocked, setSourceEnabled, syncAll } from '../webtrends/engine'
 import { SOURCES } from '../webtrends/sources'
+import { purgeSample } from '../seed'
 
 const CATS = ['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport'] as const
 const line = z.string().trim().min(1).max(600)
@@ -40,6 +41,33 @@ const storyIn = z.object({
   countries: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)).max(12).default([]),
   published: z.boolean().default(true),
 })
+
+/* The edition-level content editors manage from the dashboard (Edition). One schema per key. */
+const storyRef = z.string().trim().max(120)
+const EDITION: Record<string, z.ZodType> = {
+  /** [yyyy-mm-dd, label shown, what happens, desks, story id or ""] */
+  agenda: z.array(z.tuple([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().trim().min(1).max(24), z.string().trim().min(3).max(200), z.array(z.enum(CATS)).min(1).max(3), storyRef.or(z.literal(''))])).max(100),
+  /** Up to four figures per desk: [value, caption, story id] */
+  keyFigures: z.object(Object.fromEntries(CATS.map((c) => [c, z.array(z.tuple([z.string().trim().min(1).max(24), z.string().trim().min(3).max(140), storyRef.or(z.literal(''))])).max(4).default([])]))),
+  /** Story ids for The Brief, in order */
+  brief: z.array(storyRef.min(1)).max(8),
+  /** The front page's lead story and the two beside it */
+  frontPage: z.object({ lead: storyRef.optional().or(z.literal('')), rail: z.array(storyRef.min(1)).max(2).default([]) }),
+  /** Subjects the newsroom is following, for Trends */
+  trendTopics: z.array(z.object({ id: z.string().trim().regex(/^[a-z0-9-]{2,40}$/), label: z.string().trim().min(2).max(60), query: z.string().trim().min(2).max(60), cat: z.enum(CATS), storyIds: z.array(storyRef.min(1)).max(12) })).max(20),
+  /** [label, search words] for "Happening now" */
+  searchTopics: z.array(z.tuple([z.string().trim().min(2).max(40), z.string().trim().min(2).max(60)])).max(12),
+}
+
+/** Every story id an edition value points at. */
+function storyIdsIn(key: string, v: any): string[] {
+  if (key === 'agenda') return v.map((a: any[]) => a[4]).filter(Boolean)
+  if (key === 'keyFigures') return Object.values(v).flatMap((list: any) => list.map((f: any[]) => f[2])).filter(Boolean)
+  if (key === 'brief') return v
+  if (key === 'frontPage') return [v.lead, ...v.rail].filter(Boolean)
+  if (key === 'trendTopics') return v.flatMap((t: any) => t.storyIds)
+  return []
+}
 
 const bad = (e: z.ZodError) => ({ error: 'Some fields need attention.', fields: e.issues.map((i) => ({ field: i.path.join('.'), problem: i.message })) })
 
@@ -621,6 +649,48 @@ export async function adminRoutes(app: FastifyInstance) {
       await q('DELETE FROM users WHERE id = $1', [id])
       await audit(userOf(req), 'user.deleted', String(id), { email: row.email, role: row.role })
       return { ok: true }
+    })
+
+    /* ---------- Edition: content editors manage ---------- */
+
+    admin.get('/content', async () => {
+      const rows = await q<{ key: string; data: unknown; updated_at: Date }>('SELECT key, data, updated_at FROM content WHERE key = ANY($1)', [Object.keys(EDITION)])
+      const stories = await q<{ id: string; h: string; d: string; tier: string; published: boolean }>("SELECT id, data->>'h' AS h, to_char(story_date, 'YYYY-MM-DD') AS d, tier, published FROM stories ORDER BY story_date DESC, id")
+      return { keys: Object.keys(EDITION), content: Object.fromEntries(rows.map((r) => [r.key, { data: r.data, updatedAt: r.updated_at }])), stories }
+    })
+
+    admin.put('/content/:key', async (req, reply) => {
+      const { key } = z.object({ key: z.string().max(40) }).parse(req.params)
+      const schema = EDITION[key]
+      if (!schema) return reply.code(404).send({ error: 'Editors cannot change that.' })
+      const body = schema.safeParse((req.body as any)?.data)
+      if (!body.success) return reply.code(400).send(bad(body.error as z.ZodError))
+      const ids = [...new Set(storyIdsIn(key, body.data))]
+      if (ids.length) {
+        const found = new Set((await q<{ id: string }>('SELECT id FROM stories WHERE id = ANY($1)', [ids])).map((r) => r.id))
+        const missing = ids.filter((id) => !found.has(id))
+        if (missing.length) return reply.code(400).send({ error: `No story with the id ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}.`, fields: missing.map((id) => ({ field: 'storyId', problem: `No story with the id ${id}` })) })
+      }
+      await q('INSERT INTO content (key, data, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()', [key, JSON.stringify(body.data)])
+      await bump('content')
+      await bump('trends')
+      // This entry is also how the sample purge knows a person has worked on this key.
+      await audit(userOf(req), 'content.updated', key, { items: Array.isArray(body.data) ? body.data.length : undefined })
+      return { ok: true }
+    })
+
+    /** What "Remove sample content" would remove, without removing it. */
+    admin.get('/demo/purge', { preHandler: requireUser('admin') }, async () => purgeSample(true))
+
+    /** Remove the sample content an earlier version loaded, except anything a person has touched. Administrators. */
+    admin.post('/demo/purge', { preHandler: requireUser('admin'), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
+      const body = z.object({ confirm: z.literal('REMOVE SAMPLE CONTENT') }).safeParse(req.body)
+      if (!body.success) return reply.code(400).send({ error: 'Type REMOVE SAMPLE CONTENT to confirm.' })
+      const result = await purgeSample(false)
+      await bump('content')
+      await bump('trends')
+      await audit(userOf(req), 'demo.purged', undefined, { stories: result.stories.length, storyIds: result.stories.slice(0, 60), storiesKept: result.storiesKept, wire: result.wire, content: result.content, contentKept: result.contentKept, viz: result.viz })
+      return result
     })
 
     /* ---------- Sync and reset ---------- */

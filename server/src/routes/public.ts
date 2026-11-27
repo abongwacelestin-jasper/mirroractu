@@ -18,16 +18,22 @@ import { searchWebTrends, webTrends } from '../webtrends/engine'
 import { publish } from '../bus'
 import { bodyHtml, feed, headHtml, newsSitemap, robotsTxt, sitemap } from '../seo'
 import { resendWebhook } from '../mail/webhook'
+import { config } from '../config'
 
 const email = z.string().trim().toLowerCase().email().max(254)
 const strict = { config: { rateLimit: { max: 8, timeWindow: '10 minutes' } } }
 
-/** Everything about one story the site needs, with its slug and version. */
-const storyOut = (r: any) => ({ ...r.data, id: r.id, slug: r.slug, version: r.version })
+/** Everything about one story the site needs, with its slug, version and when it last changed. */
+const storyOut = (r: any) => ({ ...r.data, id: r.id, slug: r.slug, version: r.version, updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at })
+
+/**
+ * The content keys that make up the edition, and the only ones readers are sent. Anything else
+ * in the table (dashboard settings, keys added later) stays private unless it is listed here.
+ */
+export const EDITION_KEYS = ['categories', 'tiers', 'viz', 'agenda', 'keyFigures', 'epl', 'nba', 'searchTopics', 'trendTopics', 'brief', 'frontPage'] as const
 
 export async function content() {
-  // Dashboard-only settings are kept in the same table; they are not part of the edition.
-  const rows = await q<{ key: string; data: unknown }>("SELECT key, data FROM content WHERE key NOT LIKE 'webTrends%'")
+  const rows = await q<{ key: string; data: unknown }>('SELECT key, data FROM content WHERE key = ANY($1)', [EDITION_KEYS as unknown as string[]])
   return Object.fromEntries(rows.map((r) => [r.key, r.data]))
 }
 
@@ -45,7 +51,7 @@ export async function publicRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'public, max-age=5')
     // Cached for half a minute, and dropped at once when an editor changes anything.
     return cached('content', 'bootstrap', 30, async () => {
-      const stories = (await q('SELECT id, slug, data, version FROM stories WHERE published ORDER BY story_date DESC, id')).map(storyOut)
+      const stories = (await q('SELECT id, slug, data, version, updated_at FROM stories WHERE published ORDER BY story_date DESC, id')).map(storyOut)
       return { generatedAt: new Date().toISOString(), stories, ...(await content()) }
     })
   })
@@ -53,7 +59,7 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/stories', async (req) => {
     const p = z.object({ desk: z.string().max(20).optional(), q: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query)
     const rows = await q(
-      `SELECT id, slug, data, version FROM stories
+      `SELECT id, slug, data, version, updated_at FROM stories
        WHERE published AND ($1::text IS NULL OR $1 = ANY(cats)) AND ($2::text IS NULL OR data::text ILIKE '%' || $2 || '%')
        ORDER BY story_date DESC, id LIMIT $3`,
       [p.desk ?? null, p.q?.trim() || null, p.limit]
@@ -63,7 +69,7 @@ export async function publicRoutes(app: FastifyInstance) {
 
   app.get('/stories/:key', async (req, reply) => {
     const { key } = z.object({ key: z.string().max(200) }).parse(req.params)
-    const row = await one('SELECT id, slug, data, version FROM stories WHERE published AND (slug = $1 OR id = $1)', [key])
+    const row = await one('SELECT id, slug, data, version, updated_at FROM stories WHERE published AND (slug = $1 OR id = $1)', [key])
     return row ? storyOut(row) : reply.code(404).send({ error: 'No story at this address.' })
   })
 
@@ -223,6 +229,8 @@ export async function publicRoutes(app: FastifyInstance) {
   })
 
   app.post('/enquiries', strict, async (req, reply) => {
+    // Advertiser offers are off until there are real advertisers (OFFERS_ENABLED).
+    if (!config.offersEnabled) return reply.code(404).send({ error: 'Not found.' })
     if (!sameOrigin(req)) return reply.code(403).send({ error: 'Request did not come from the MirrorActu site.' })
     const body = z.object({ email, advertiserId: z.string().max(80), offerId: z.string().max(80) }).safeParse(req.body)
     if (!body.success) return reply.code(400).send({ error: 'Enter an email address such as name@example.com.' })

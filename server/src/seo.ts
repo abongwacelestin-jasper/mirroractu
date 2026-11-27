@@ -16,6 +16,7 @@ import { MEDIA_LIST } from '../../src/data/media.generated'
 import { ADVERTISERS, OFFER_CATEGORIES } from '../../src/data/offers'
 import { DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
 import { cached } from './cache'
+import { config } from './config'
 import { one, q } from './db'
 import { siteUrl } from './mail/send'
 
@@ -193,7 +194,7 @@ async function describe(raw: string): Promise<Page> {
   }
 
   /* Offers: advertising */
-  if (first === 'offers') {
+  if (first === 'offers' && config.offersEnabled) {
     const all = ADVERTISERS.flatMap((a) => a.offers.map((o) => ({ a, o })))
     if (!second) {
       const seo = STATIC_PAGES['/offers']
@@ -213,6 +214,7 @@ async function describe(raw: string): Promise<Page> {
     const crumbs: Crumb[] = [['Home', '/'], ['Offers', '/offers'], [category.name, `/offers/${category.id}`], [found.o.title, path]]
     return { ...base, seo, image: { url: abs(found.o.image.src), alt: found.o.image.alt }, crumbs, jsonld: [webPage(seo, path), breadcrumbs(crumbs)], content: { h1: seo.title, lead: `Advertisement. ${found.o.detail}`, paras: [['About this offer', found.o.about], ['Conditions', found.o.terms]], lists: [['Included', found.o.includes], ['Good to know', found.o.goodToKnow]] } }
   }
+  if (first === 'offers') return notFound()
 
   /* Pages that are private to a reader or that repeat other pages */
   if (first === 'newsletter') return { ...base, seo: { title: 'Your morning email', description: 'Confirm or stop the MirrorActu morning email.', keywords: [], noindex: true }, crumbs: [], jsonld: [], content: { h1: 'Your morning email' } }
@@ -356,9 +358,10 @@ export const sitemap = () =>
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
       url('/', newest),
       ...cats.map((c) => url(`/${c.id}`, rows.find((r) => (r.data.cats ?? []).includes(c.id)) ? published(rows.find((r) => (r.data.cats ?? []).includes(c.id))!) : undefined)),
-      ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search').map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
-      ...OFFER_CATEGORIES.map((c) => url(`/offers/${c.id}`)),
-      ...ADVERTISERS.flatMap((a) => a.offers.map((o) => url(`/offers/${a.category}/${o.id}`, undefined, o.image))),
+      ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search' && (config.offersEnabled || p !== '/offers')).map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
+      // Advertiser offers only when they are switched on (OFFERS_ENABLED).
+      ...(config.offersEnabled ? OFFER_CATEGORIES.map((c) => url(`/offers/${c.id}`)) : []),
+      ...(config.offersEnabled ? ADVERTISERS.flatMap((a) => a.offers.map((o) => url(`/offers/${a.category}/${o.id}`, undefined, o.image))) : []),
       ...rows.map((r) => url(storyUrl(r), modified(r), storyImage(r))),
       '</urlset>',
       '',

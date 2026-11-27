@@ -4,12 +4,13 @@ import { Link } from 'react-router-dom'
 import { StoryMedia } from '@/components/story/StoryImage'
 import { ImageCard, Kicker } from '@/components/story/StoryParts'
 import { Container, Hl, PageHeader } from '@/components/ui'
-import { BRIEF_IDS, Story, getStory, storyPath } from '@/data'
+import { BRIEF_IDS, STORIES, Story, getStory, newestFirst, storyPath } from '@/data'
 import { useSavedStories } from '@/lib/store'
 
 export function SavedPage() {
   const [saved] = useSavedStories()
   const stories = saved.map(getStory).filter(Boolean) as Story[]
+  const suggestions = (BRIEF_IDS.length ? BRIEF_IDS.map(getStory).filter(Boolean) as Story[] : newestFirst(STORIES)).slice(0, 4)
   return (
     <>
       <PageHeader title="Saved" intro="Stories you keep are stored in this browser only." />
@@ -32,10 +33,12 @@ export function SavedPage() {
       ) : (
         <div className="border-t border-rule py-14 text-lg text-muted">
           <b className="mb-1.5 block text-2xl text-ink">Nothing saved yet</b>
-          Open any story and choose Save to keep it here. A few to start with:
-          <div className="mt-8 grid gap-x-6 gap-y-8 text-base text-ink sm:grid-cols-2 lg:grid-cols-4">
-            {(BRIEF_IDS.slice(0, 4).map(getStory).filter(Boolean) as Story[]).map((s) => <ImageCard key={s.id} story={s} />)}
-          </div>
+          Open any story and choose Save to keep it here.{suggestions.length > 0 && ' A few to start with:'}
+          {suggestions.length > 0 && (
+            <div className="mt-8 grid gap-x-6 gap-y-8 text-base text-ink sm:grid-cols-2 lg:grid-cols-4">
+              {suggestions.map((s) => <ImageCard key={s.id} story={s} />)}
+            </div>
+          )}
         </div>
       )}
       </Container>

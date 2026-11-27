@@ -24,6 +24,9 @@ x-app: &app
       VITE_ADSENSE_SLOT_INFEED: ${VITE_ADSENSE_SLOT_INFEED:-}
       VITE_IMA_AD_TAG: ${VITE_IMA_AD_TAG:-}
       VITE_GEO_ENDPOINT: ${VITE_GEO_ENDPOINT:-}
+      VITE_DEMO: ${VITE_DEMO:-}
+      VITE_HOUSE_ADS: ${VITE_HOUSE_ADS:-}
+      VITE_PARTNER_PROMO: ${VITE_PARTNER_PROMO:-}
   restart: unless-stopped
   # No container needs write access or extra privileges.
   read_only: true
@@ -119,7 +122,11 @@ services:
       LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
       EVENTS_RETENTION_DAYS: ${EVENTS_RETENTION_DAYS:-90}
-      SEED_CONTENT: ${SEED_CONTENT:-true}
+      # Sample content: loaded into an empty database only when NODE_ENV is not production,
+      # unless set here. Never set it to true on the live site. See server/.env.example.
+      DEMO_CONTENT: ${DEMO_CONTENT:-}
+      SEED_CONTENT: ${SEED_CONTENT:-}
+      OFFERS_ENABLED: ${OFFERS_ENABLED:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
     depends_on:
       db:

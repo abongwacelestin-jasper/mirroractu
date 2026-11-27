@@ -20,7 +20,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 
-# Optional build-time settings. Leave empty for house adverts only.
+# Optional build-time settings. Leave the AdSense ones empty for no adverts at all.
 ARG VITE_ADSENSE_CLIENT=""
 ARG VITE_ADSENSE_SLOT_LEADERBOARD=""
 ARG VITE_ADSENSE_SLOT_MPU=""
@@ -30,6 +30,11 @@ ARG VITE_IMA_AD_TAG=""
 ARG VITE_GEO_ENDPOINT=""
 # The public site's address, used by the dashboard for its "View the site" links.
 ARG VITE_SITE_URL=""
+# "true" only for a demonstration build: the sample edition, labelled "Sample data".
+ARG VITE_DEMO=""
+# "true" only with real, signed advertisers: house adverts and /offers. And the partner popup.
+ARG VITE_HOUSE_ADS=""
+ARG VITE_PARTNER_PROMO=""
 ENV VITE_ADSENSE_CLIENT=$VITE_ADSENSE_CLIENT \
     VITE_ADSENSE_SLOT_LEADERBOARD=$VITE_ADSENSE_SLOT_LEADERBOARD \
     VITE_ADSENSE_SLOT_MPU=$VITE_ADSENSE_SLOT_MPU \
@@ -37,7 +42,10 @@ ENV VITE_ADSENSE_CLIENT=$VITE_ADSENSE_CLIENT \
     VITE_ADSENSE_SLOT_INFEED=$VITE_ADSENSE_SLOT_INFEED \
     VITE_IMA_AD_TAG=$VITE_IMA_AD_TAG \
     VITE_GEO_ENDPOINT=$VITE_GEO_ENDPOINT \
-    VITE_SITE_URL=$VITE_SITE_URL
+    VITE_SITE_URL=$VITE_SITE_URL \
+    VITE_DEMO=$VITE_DEMO \
+    VITE_HOUSE_ADS=$VITE_HOUSE_ADS \
+    VITE_PARTNER_PROMO=$VITE_PARTNER_PROMO
 
 # Two separate builds from the same code: the public site contains no dashboard, and the
 # dashboard contains no public pages (see src/lib/target.ts).

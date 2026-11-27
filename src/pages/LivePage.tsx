@@ -6,7 +6,8 @@ import { LiveBadge, LiveWire } from '@/components/live/LiveFeed'
 import { LiveHub } from '@/components/live/LiveHub'
 import { StoryVideo } from '@/components/story/StoryImage'
 import { Container, PageHeader, TextLink } from '@/components/ui'
-import { storyPath } from '@/data'
+import { getStory, storyPath } from '@/data'
+import { DEMO } from '@/lib/demo'
 
 export function LivePage() {
   return (
@@ -23,21 +24,24 @@ export function LivePage() {
                 <LiveBadge dark note={false} />
                 <p className="mt-3 font-serif text-[26px] leading-[1.15]">Updates arrive here as desks file them.</p>
                 <p className="mt-3 text-[14.5px] text-mirror-light">
-                  This preview runs a simulated provider so you can see the live states. Production connects the licensed sports, markets and climate feeds.
+                  {DEMO
+                    ? 'Sample data: in development the wire and figures are simulated so the live states can be seen. None of it is real.'
+                    : 'Editors file each update in the newsroom and it reaches every open page at once. A feed that is not connected says so instead of showing figures.'}
                 </p>
               </div>
               <AdSlot format="mpu" slot={2} placement="the live data page, beside the wire" />
             </div>
           </div>
           <LiveHub />
-          <div className="mt-10 grid items-center gap-8 bg-ink p-7 text-white lg:grid-cols-12">
+          {/* Sample edition only: this block quotes a figure from the sample COP31 story. */}
+          {DEMO && getStory('s-cop31') && <div className="mt-10 grid items-center gap-8 bg-ink p-7 text-white lg:grid-cols-12">
             <div className="lg:col-span-4">
               <h2 className="font-serif text-[34px] font-normal leading-[1.05]">The long view</h2>
               <p className="mt-3 text-mirror-light">October 2026 was 1.75°C above the pre-industrial estimate. NASA’s map shows how the world got here, year by year since 1880.</p>
               <p className="mt-4"><TextLink to={storyPath('s-cop31')} className="text-white">Read the COP31 story</TextLink></p>
             </div>
             <StoryVideo storyId="s-cop31" dark className="lg:col-span-8" />
-          </div>
+          </div>}
           <p className="mt-6"><TextLink to="/how-we-work#live-data">How freshness labels work</TextLink></p>
           <AdSlot format="leaderboard" slot={1} placement="the foot of the live data page" className="mt-12" />
         </Container>

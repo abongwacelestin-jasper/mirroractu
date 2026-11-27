@@ -10,6 +10,7 @@ import { MonoDate, Pill } from '@/components/ui'
 import { CATEGORIES, categoryName, sectionPath, storyDate, storyPath } from '@/data'
 import { storyMedia } from '@/data/media'
 import { offerPath } from '@/data/offers'
+import { OFFERS } from '@/lib/features'
 import { TREND_TOPICS, formatSeconds } from '@/data/trends'
 import { DEFAULT_FILTERS, SearchFilters, SearchType, runSearch, searchPath, termsOf } from '@/lib/search'
 import { useStoredValue } from '@/lib/store'
@@ -17,7 +18,7 @@ import { WIRE_KIND_LABEL, useWire } from '@/live/feed'
 import { LiveResults, useLiveSearch } from '@/live/search'
 
 const TYPE_LABEL: Record<SearchType, string> = { all: 'All', stories: 'Stories', videos: 'Videos', photos: 'Photos', topics: 'Topics', dates: 'Dates', offers: 'Offers' }
-const TYPE_ORDER: SearchType[] = ['all', 'stories', 'videos', 'photos', 'topics', 'dates', 'offers']
+const TYPE_ORDER: SearchType[] = ['all', 'stories', 'videos', 'photos', 'topics', 'dates', ...(OFFERS ? (['offers'] as const) : [])]
 
 /** Wraps the parts of `text` that match the query in <mark>. */
 function Highlight({ text, terms }: { text: string; terms: string[] }) {

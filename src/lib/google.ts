@@ -1,6 +1,6 @@
 /**
- * Google advertising, switched on by environment variables. With none set the site shows its
- * placeholder adverts and never contacts Google.
+ * Google advertising, switched on by environment variables. With none set the site shows no
+ * adverts at all (house adverts only with VITE_HOUSE_ADS, see features.ts) and never contacts Google.
  *
  *   VITE_ADSENSE_CLIENT            your AdSense publisher id, e.g. ca-pub-1234567890123456
  *   VITE_ADSENSE_SLOT_LEADERBOARD  ad unit ids from the AdSense dashboard, one per format

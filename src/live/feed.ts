@@ -6,22 +6,27 @@
  *
  * The wire is a live stream from the MirrorActu API (GET /api/v1/wire/stream): editors file
  * updates in the dashboard and they reach every open page at once. If the API cannot be
- * reached, a simulated wire stands in so the page still works. Market quotes are not in the
- * API yet and drift locally.
+ * reached the wire says "Wire unavailable"; nothing is made up to fill it.
+ *
+ * There is no market data provider, so outside demo mode there are no quotes at all. In demo
+ * mode (development, or VITE_DEMO=true) a simulated wire and drifting sample quotes stand in,
+ * so the layouts can be worked on without an API.
  */
 import { siteSocket } from './socket'
 import { useMemo, useSyncExternalStore } from 'react'
 
 import type { CategoryId } from '@/data'
 import { apiOnline } from '@/lib/api'
+import { DEMO } from '@/lib/demo'
 
 export type WireKind = 'update' | 'confirmed' | 'result' | 'data'
 export type WireItem = { id: number; time: string; desk: string; cat: CategoryId; text: string; storyId?: string; kind: WireKind }
 export type Quote = { id: string; label: string; value: number; change: number; unit: string; digits: number; stale?: boolean; storyId?: string }
-export type LiveStatus = 'connecting' | 'live'
+export type LiveStatus = 'connecting' | 'live' | 'offline'
 
-type LiveState = { status: LiveStatus; items: WireItem[]; quotes: Quote[]; source: 'api' | 'simulated' }
+type LiveState = { status: LiveStatus; items: WireItem[]; quotes: Quote[]; source: 'api' | 'simulated' | 'none' }
 
+/** Demo mode only: the simulated wire. */
 const POOL: Omit<WireItem, 'id' | 'time'>[] = [
   { desk: 'Climate', cat: 'climate', text: 'COP31: finance working group resumes after overnight session in Antalya.', storyId: 's-cop31', kind: 'update' },
   { desk: 'Sport', cat: 'sport', text: 'CAF Women’s Champions League final kicks off in Suez.', storyId: 's-cafw', kind: 'update' },
@@ -45,7 +50,8 @@ const POOL: Omit<WireItem, 'id' | 'time'>[] = [
   { desk: 'Health', cat: 'health', text: 'Generic HIV prevention drug: approved price stays at $40 a year.', storyId: 's-hiv', kind: 'confirmed' },
 ]
 
-const BASE_QUOTES: Quote[] = [
+/** Demo mode only: sample quotes. They are not market data. */
+const SAMPLE_QUOTES: Quote[] = [
   { id: 'brent', label: 'Brent crude', value: 97.83, change: -17, unit: '$', digits: 2, stale: true, storyId: 's-oil' },
   { id: 'gold', label: 'Gold, oz', value: 4074, change: 4.5, unit: '$', digits: 0, stale: true, storyId: 's-oil' },
   { id: 'kospi', label: 'Kospi', value: 2391.4, change: -8.7, unit: '', digits: 1, storyId: 's-asia' },
@@ -62,7 +68,10 @@ const KEEP = 40
 const pad = (n: number) => String(n).padStart(2, '0')
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
-let state: LiveState = { status: 'connecting', items: [], quotes: BASE_QUOTES, source: 'simulated' }
+const BASE_QUOTES: Quote[] = DEMO ? SAMPLE_QUOTES : []
+const initial = (): LiveState => ({ status: 'connecting', items: [], quotes: BASE_QUOTES, source: DEMO ? 'simulated' : 'none' })
+
+let state: LiveState = initial()
 const listeners = new Set<() => void>()
 let timers: number[] = []
 let next = 0
@@ -86,8 +95,9 @@ let stream: EventSource | null = null
 type ApiWire = { id: number; at: string; desk: string; cat: CategoryId; text: string; storyId?: string; kind: WireKind }
 const fromApi = (w: ApiWire): WireItem => ({ id: w.id, time: clock(new Date(w.at)), desk: w.desk, cat: w.cat, text: w.text, storyId: w.storyId, kind: w.kind })
 
-/** Market quotes are not in the API yet, so they tick locally either way. */
+/** Demo mode only: sample quotes drift locally. There is no market data provider. */
 function tickQuotes() {
+  if (!DEMO) return
   timers.push(
     window.setInterval(() => {
       setQuotes(
@@ -101,8 +111,9 @@ function tickQuotes() {
   )
 }
 
-/** Stand-in wire, used only when the API cannot be reached. */
+/** The API cannot be reached. Demo mode simulates a wire; otherwise the wire says it is unavailable. */
 function simulate() {
+  if (!DEMO) return set({ status: 'offline', items: [], source: 'none' })
   timers.push(
     window.setTimeout(() => {
       const now = Date.now()
@@ -189,7 +200,7 @@ function disconnect() {
     window.clearInterval(t)
   })
   timers = []
-  state = { status: 'connecting', items: [], quotes: BASE_QUOTES, source: 'simulated' }
+  state = initial()
 }
 
 function subscribe(cb: () => void) {
@@ -205,7 +216,7 @@ const snapshot = () => state
 const useLive = () => useSyncExternalStore(subscribe, snapshot, snapshot)
 
 export const useLiveStatus = () => useLive().status
-/** 'api' when the wire is the real stream, 'simulated' when it is the stand-in. */
+/** 'api' when the wire is the real stream, 'simulated' when it is the demo stand-in, 'none' when unavailable. */
 export const useWireSource = () => useLive().source
 
 /** The wire, newest first. Narrow it to one desk or one story with `cat` / `storyId`. */
@@ -218,7 +229,7 @@ export function useWire({ max = 8, cat, storyId }: { max?: number; cat?: Categor
   return { items: list, status }
 }
 
-/** Market quotes. Stale quotes stay still and say so. */
+/** Market quotes: sample quotes in demo mode, none otherwise. Stale quotes stay still and say so. */
 export const useMarkets = () => useLive().quotes
 
 export const formatQuote = (q: Quote) =>

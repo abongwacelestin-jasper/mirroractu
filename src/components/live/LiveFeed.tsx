@@ -11,9 +11,10 @@ import { Container } from '@/components/ui'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 
-/** "Live" badge with a slow pulse. Reads "Connecting" until the feed answers. */
+/** "Live" badge with a slow pulse. Reads "Connecting" until the feed answers, "Offline" if it cannot. */
 export function LiveBadge({ dark = false, note = true }: { dark?: boolean; note?: boolean }) {
-  const live = useLiveStatus() === 'live'
+  const status = useLiveStatus()
+  const live = status === 'live'
   const simulated = useWireSource() === 'simulated'
   return (
     <span className={twMerge('flex items-center gap-2 text-[13px]', dark ? 'text-mirror' : 'text-muted')}>
@@ -21,8 +22,8 @@ export function LiveBadge({ dark = false, note = true }: { dark?: boolean; note?
         {live && <span className="absolute inset-0 rounded-full bg-signal opacity-60 motion-safe:animate-ping" />}
         <span className={twMerge('relative size-2.5 rounded-full', live ? 'bg-signal' : 'bg-faint')} />
       </span>
-      <b className={twMerge('font-semibold', dark ? 'text-white' : 'text-ink')}>{live ? 'Live' : 'Connecting'}</b>
-      {note && <span>{simulated ? 'Simulated wire: the API is offline' : 'Streaming from the newsroom'}</span>}
+      <b className={twMerge('font-semibold', dark ? 'text-white' : 'text-ink')}>{live ? 'Live' : status === 'offline' ? 'Offline' : 'Connecting'}</b>
+      {note && <span>{simulated ? 'Sample data: simulated wire for development' : status === 'offline' ? 'Wire unavailable' : 'Streaming from the newsroom'}</span>}
     </span>
   )
 }
@@ -72,9 +73,13 @@ export function LiveWire({
       </div>
       {status === 'connecting' ? (
         <WireSkeleton rows={Math.min(max, 4)} dark={dark} />
+      ) : status === 'offline' ? (
+        <p className={twMerge('border-t py-3 text-[14.5px]', dark ? 'border-rule-dark text-mirror' : 'border-rule text-muted')}>
+          Wire unavailable. We cannot reach the newsroom right now; updates will appear here when the connection returns.
+        </p>
       ) : items.length === 0 ? (
         <p className={twMerge('border-t py-3 text-[14.5px]', dark ? 'border-rule-dark text-mirror' : 'border-rule text-muted')}>
-          No live updates yet. New ones appear here as desks file them.
+          No updates yet. New ones appear here as desks file them.
         </p>
       ) : (
         <ol aria-live="polite">
@@ -109,10 +114,14 @@ export function LiveWire({
   )
 }
 
-/** Market and data ticker for the stage strip. Stale quotes say so instead of pretending to move. */
+/**
+ * Market and data ticker for the stage strip. Stale quotes say so instead of pretending to move.
+ * There is no market data provider yet, so outside demo mode there are no quotes and it renders nothing.
+ */
 export function MarketTicker() {
   const quotes = useMarkets()
   const connecting = useLiveStatus() === 'connecting'
+  if (!quotes.length) return null
   return (
     <div className="no-scrollbar flex overflow-x-auto">
       <div className="mr-7 flex flex-none items-center border-r border-rule-dark pr-7">
@@ -169,7 +178,9 @@ export function LiveBar() {
       <Container className="flex h-11 items-center gap-4">
         <LiveBadge dark note={false} />
         <div className="relative h-full min-w-0 flex-1 overflow-hidden" aria-live="off">
-          {status === 'connecting' || !w ? (
+          {status === 'offline' || (status === 'live' && !w) ? (
+            <p className="flex h-full items-center text-[14px] text-mirror">{status === 'offline' ? 'Wire unavailable.' : 'No updates yet.'}</p>
+          ) : status === 'connecting' || !w ? (
             <div role="status" aria-label="Connecting to the wire" className="flex h-full items-center gap-3">
               <Bone className="h-3 w-10 bg-ink" />
               <Bone className="h-3 w-full max-w-[420px] bg-ink" />

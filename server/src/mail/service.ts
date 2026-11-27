@@ -176,7 +176,7 @@ export async function sample(kind: TemplateId, who: { name: string }, assets?: s
   const s: T.Site = { site: siteUrl(), assets }
   const desk = deskUrl()
   const stories = await latestStories(5)
-  const storyTitle = stories[0]?.h ?? 'COP31 opens in Antalya'
+  const storyTitle = stories[0]?.h ?? 'An example story headline'
   const offer = offerFacts(ADVERTISERS[0].id, ADVERTISERS[0].offers[0].id)!
   const unsub = unsubscribeLink('sample-token')
   switch (kind) {

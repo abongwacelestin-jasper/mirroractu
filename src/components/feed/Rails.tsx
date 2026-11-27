@@ -6,7 +6,7 @@ import { twMerge } from 'tailwind-merge'
 import { AdSlot } from '@/components/ads/AdSlot'
 import { useToast } from '@/components/overlays/Toast'
 import { Hl, MonoDate, TextLink } from '@/components/ui'
-import { AGENDA, BRIEF_IDS, CATEGORIES, SEARCH_TOPICS, searchStories, sectionPath, storiesIn, storyPath } from '@/data'
+import { BRIEF_IDS, BRIEF_MIN, CATEGORIES, SEARCH_TOPICS, searchStories, sectionPath, storiesIn, storyPath, upcomingAgenda } from '@/data'
 import { useSiteActions } from '@/lib/actions'
 import { useFollowedSections, useReadStories, useSavedStories } from '@/lib/store'
 
@@ -83,17 +83,17 @@ export function YourRail() {
         </button>
       </section>
 
-      <RailBlock title="Today’s Brief">
+      {BRIEF_IDS.length >= BRIEF_MIN && <RailBlock title="Today’s Brief">
         <div role="progressbar" aria-valuemin={0} aria-valuemax={BRIEF_IDS.length} aria-valuenow={briefRead} aria-label="Brief stories read" className="flex gap-1">
           {BRIEF_IDS.map((id) => (
             <i key={id} className={twMerge('block h-1.5 flex-1', read.includes(id) ? 'bg-signal' : 'bg-paper-2')} />
           ))}
         </div>
         <p className="mt-2 text-[14px] text-muted">
-          {briefDone ? 'All eight read. You are up to date.' : briefRead ? `${briefRead} of ${BRIEF_IDS.length} read. ${BRIEF_IDS.length - briefRead} to go.` : 'Eight stories, about two minutes.'}
+          {briefDone ? `All ${BRIEF_IDS.length} read. You are up to date.` : briefRead ? `${briefRead} of ${BRIEF_IDS.length} read. ${BRIEF_IDS.length - briefRead} to go.` : `${BRIEF_IDS.length} stories, about two minutes.`}
         </p>
         <p className="mt-2"><TextLink to="/brief" className="text-[14.5px]">{briefRead && !briefDone ? 'Finish The Brief' : 'Read The Brief'}</TextLink></p>
-      </RailBlock>
+      </RailBlock>}
 
       <RailBlock title="Desks">
         <ul id="desks">
@@ -112,18 +112,18 @@ export function YourRail() {
   )
 }
 
-const TOPICS: [string, string][] = [...SEARCH_TOPICS, ['Elections', 'election'], ['AI', 'ai'], ['Box office', 'box office'], ['African football', 'caf']]
-
 /** Right rail: what is being followed most closely now, what is coming, and one advert. */
 export function HappeningRail() {
   const { openSearch, openTrends } = useSiteActions()
-  const topics = TOPICS.map(([label, q]) => [label, q, searchStories(q, 'all').length] as const)
+  // The editors' search topics (content key "searchTopics"), counted against the published stories.
+  const agenda = upcomingAgenda().slice(0, 5)
+  const topics = SEARCH_TOPICS.map(([label, q]) => [label, q, searchStories(q, 'all').length] as const)
     .filter(([, , n]) => n > 0)
     .slice(0, 7)
 
   return (
     <div className="space-y-8">
-      <RailBlock title="Happening now">
+      {topics.length > 0 && <RailBlock title="Happening now">
         <ul>
           {topics.map(([label, q, n], i) => (
             <li key={q} className="border-b border-rule">
@@ -139,15 +139,15 @@ export function HappeningRail() {
           <TextLink to="/trends">All trends</TextLink>
           <button type="button" onClick={openTrends} className="font-semibold text-muted hover:text-ink">Quick look</button>
         </p>
-      </RailBlock>
+      </RailBlock>}
 
       <AdSlot format="mpu" slot={1} placement="the front page, right-hand column" />
 
-      <RailBlock title="Coming up">
+      {agenda.length > 0 && <RailBlock title="Coming up">
         <ul>
-          {AGENDA.slice(0, 5).map(([, label, title, , id]) => (
+          {agenda.map(([, label, title, , id]) => (
             <li key={title} className="border-b border-rule">
-              <Link to={storyPath(id)} className="group grid grid-cols-[62px_1fr] items-baseline gap-3 py-2.5 text-[14.5px] leading-snug">
+              <Link to={id ? storyPath(id) : '/coming-up'} className="group grid grid-cols-[62px_1fr] items-baseline gap-3 py-2.5 text-[14.5px] leading-snug">
                 <MonoDate className="font-medium text-ink">{label}</MonoDate>
                 <Hl>{title}</Hl>
               </Link>
@@ -155,7 +155,7 @@ export function HappeningRail() {
           ))}
         </ul>
         <p className="mt-3"><TextLink to="/coming-up" className="text-[14.5px]">Full calendar</TextLink></p>
-      </RailBlock>
+      </RailBlock>}
 
       <section className="bg-paper p-5">
         <h2 className="font-serif text-[30px] font-normal leading-none tracking-[-0.01em]">Get it at 7am</h2>

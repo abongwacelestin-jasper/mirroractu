@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { AnimatedLogo } from '@/components/brand/AnimatedLogo'
 import { Button } from '@/components/ui'
-import { BRIEF_IDS } from '@/data'
+import { BRIEF_IDS, BRIEF_MIN } from '@/data'
 import { useSiteActions } from '@/lib/actions'
 import { useFollowedSections, useReadStories, useStoredValue } from '@/lib/store'
 
@@ -44,12 +44,12 @@ export function HousePromo({ enabled }: { enabled: boolean }) {
     setLastSeen(String(Date.now()))
   }
 
-  const briefLeft = BRIEF_IDS.filter((id) => !read.includes(id)).length
+  const briefLeft = BRIEF_IDS.length >= BRIEF_MIN ? BRIEF_IDS.filter((id) => !read.includes(id)).length : 0
   const promo =
     follows.length === 0
       ? { kicker: 'Make it yours', title: 'Follow the desks you care about.', body: 'Pick a few and your front page rebuilds around them. No account needed.', cta: 'Pick your desks', act: openWelcome }
       : briefLeft > 0 && newsletterSeen
-        ? { kicker: 'Two minutes', title: `${briefLeft} Brief ${briefLeft > 1 ? 'stories' : 'story'} left today.`, body: 'Eight stories, each in two lines: what happened and why it matters.', cta: 'Open The Brief', act: () => navigate('/brief') }
+        ? { kicker: 'Two minutes', title: `${briefLeft} Brief ${briefLeft > 1 ? 'stories' : 'story'} left today.`, body: `${BRIEF_IDS.length} stories, each in two lines: what happened and why it matters.`, cta: 'Open The Brief', act: () => navigate('/brief') }
         : { kicker: 'Every morning at 7', title: 'Today, reflected. In your inbox.', body: 'What happened, what is confirmed and what is still open. One email a day, free.', cta: 'Get the morning email', act: openNewsletter }
 
   const item = (i: number) => ({

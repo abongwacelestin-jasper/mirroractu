@@ -7,6 +7,7 @@ import { Feed } from '@/components/feed/Feed'
 import { NearYou } from '@/components/feed/NearYou'
 import { DeskStrip, HappeningRail, YourRail } from '@/components/feed/Rails'
 import { LiveWire, MarketTicker } from '@/components/live/LiveFeed'
+import { useMarkets } from '@/live/feed'
 import { LiveHub } from '@/components/live/LiveHub'
 import { StoryImage } from '@/components/story/StoryImage'
 import { Kicker, Ledger } from '@/components/story/StoryParts'
@@ -15,16 +16,12 @@ import { CountUp } from '@/components/ui/CountUp'
 import { StickyRail } from '@/components/ui/StickyRail'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
-import { CATEGORIES, EDITION_DATE, STORIES, getStory, newestFirst, sectionPath, storiesIn, storyPath } from '@/data'
-
-const LEAD = 's-cop31'
-const RAIL = ['s-agoa', 's-nz']
-// A named story if it is still published, otherwise the newest one.
-const story = (id: string) => getStory(id) ?? newestFirst(STORIES)[0]
-
+import { CATEGORIES, EDITION_DATE, STORIES, frontPage, sectionPath, storiesIn, storyPath } from '@/data'
 
 export function HomePage() {
-  const lead = story(LEAD)
+  // The lead and the stories beside it: the editor's choice (Edition, in the dashboard), otherwise the newest.
+  const { lead, rail } = frontPage()
+  const hasQuotes = useMarkets().length > 0
   const [country] = useEdition()
   const { openEdition } = useSiteActions()
   const totals = STORIES.reduce((t, s) => ({ ok: t.ok + s.ok.length, open: t.open + s.un.length }), { ok: 0, open: 0 })
@@ -50,6 +47,17 @@ export function HomePage() {
             </p>
           </div>
         </Container>
+        {!lead ? (
+          <Container className="grid gap-y-7 pb-10 pt-8 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
+            <div className="lg:col-span-7">
+              <h1 className="text-[clamp(30px,3.4vw,48px)] leading-none tracking-[-0.035em]">No stories yet</h1>
+              <p className="mt-4 max-w-[34em] font-serif text-[20px] leading-[1.25] text-mirror-light sm:text-[23px]">
+                The newsroom has not published anything in this edition yet. Stories appear here as soon as editors publish them.
+              </p>
+            </div>
+            <LiveWire dark max={3} className="border-t border-rule-dark pt-5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" />
+          </Container>
+        ) : (
         <Container className="grid gap-y-7 pb-8 pt-6 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
           <div className="min-w-0 lg:col-span-5">
             <Kicker story={lead} dark className="text-sm" />
@@ -74,7 +82,7 @@ export function HomePage() {
           </div>
           <aside aria-label="Also leading" className="min-w-0 lg:col-span-3 lg:border-l lg:border-rule-dark lg:pl-8">
             <p className="mb-1.5 text-sm text-mirror">Also leading today</p>
-            {RAIL.map(getStory).filter((s) => !!s).map((s, i) => (
+            {rail.map((s, i) => (
               <Link key={s.id} to={storyPath(s.id)} className={`group grid grid-cols-[116px_minmax(0,1fr)] items-start gap-x-3.5 py-4 lg:block lg:py-5 ${i === 0 ? 'pt-2.5' : 'border-t border-rule-dark'}`}>
                 <StoryImage story={s} caption={false} ratio="aspect-[4/3] lg:aspect-[2/1]" className="lg:mb-3.5" />
                 <div>
@@ -86,11 +94,14 @@ export function HomePage() {
             <LiveWire dark max={3} className="hidden border-t border-rule-dark pt-5 lg:block" />
           </aside>
         </Container>
-        <div className="border-t border-rule-dark">
-          <Container>
-            <MarketTicker />
-          </Container>
-        </div>
+        )}
+        {hasQuotes && (
+          <div className="border-t border-rule-dark">
+            <Container>
+              <MarketTicker />
+            </Container>
+          </div>
+        )}
       </section>
 
       <Container className="pt-5 lg:pt-8">
@@ -125,6 +136,17 @@ export function HomePage() {
           <ul className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
             {CATEGORIES.map((c) => {
               const list = storiesIn(c.id)
+              if (!list.length) {
+                return (
+                  <li data-reveal key={c.id} className="flex min-w-0 flex-col">
+                    <Link to={sectionPath(c.id)} className="group border-t border-ink pt-3">
+                      <span className="text-[40px] font-extrabold leading-[0.95] tracking-[-0.04em] transition-colors duration-150 group-hover:text-signal">{c.name}</span>
+                    </Link>
+                    <p className="mb-4 mt-2 text-[15px] text-muted">{c.blurb}</p>
+                    <p className="mt-auto border-t border-rule pt-3.5 text-[15px] text-muted">No stories yet.</p>
+                  </li>
+                )
+              }
               return (
                 <li data-reveal key={c.id} className="flex min-w-0 flex-col">
                   <Link to={storyPath(list[0].id)} className="group block">

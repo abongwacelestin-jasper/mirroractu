@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 
 /** What the "About this advert" modal needs to know about a slot. */
-export type AdInfo = { sponsor: string; format: string; size: string; placement: string; onHide?: () => void }
+export type AdInfo = { sponsor: string; sample?: boolean; format: string; size: string; placement: string; onHide?: () => void }
 
 /**
  * Site-wide popups any component can open. Layout owns the modals and provides these;

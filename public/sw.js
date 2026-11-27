@@ -16,7 +16,8 @@ const BUILD = '__BUILD_ID__'
 const SHELL = `ma-shell-${BUILD}`
 const ASSETS = `ma-assets-${BUILD}`
 const MEDIA = 'ma-media-v1'
-const DATA = 'ma-data-v1'
+// v2: editions cached before demo content was removed from production must not come back offline.
+const DATA = 'ma-data-v2'
 const KEEP = [SHELL, ASSETS, MEDIA, DATA]
 const PRECACHE = ['/', '/offline.html', '/brand/mark.svg', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png']
 const MEDIA_MAX = 80

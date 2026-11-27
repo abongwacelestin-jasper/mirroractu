@@ -60,7 +60,7 @@ await app.register(async (api) => {
 
 await waitForDb()
 await migrate()
-if (config.seedContent) await seed()
+if (config.demoContent) await seed()
 await backfillCountries()
 await syncStaff()
 await listenForWire()

@@ -4,7 +4,7 @@
  * and how active it is on the wire. It is our coverage, not audience numbers: there is no
  * analytics behind this yet.
  */
-import type { CategoryId } from './index'
+import { getStory, type CategoryId } from './index'
 import type { Video } from './media'
 
 export type TrendTopic = {
@@ -17,23 +17,13 @@ export type TrendTopic = {
   storyIds: string[]
 }
 
-export const TREND_TOPICS: TrendTopic[] = [
-  { id: 'cop31', label: 'COP31', query: 'cop31', cat: 'climate', storyIds: ['s-cop31', 's-fossil', 's-adapt', 's-kigali'] },
-  { id: 'ai', label: 'AI money and rules', query: 'ai', cat: 'tech', storyIds: ['s-fraud', 's-openai', 's-euai', 's-wyoming', 's-potential', 's-asia'] },
-  { id: 'elections', label: 'Elections', query: 'election', cat: 'world', storyIds: ['s-nz', 's-safrica', 's-abyei'] },
-  { id: 'agoa', label: 'AGOA and trade', query: 'agoa', cat: 'africa', storyIds: ['s-agoa'] },
-  { id: 'box-office', label: 'Box office', query: 'box office', cat: 'culture', storyIds: ['s-godzilla', 's-ramayana', 's-cat', 's-hunger', 's-holiday'] },
-  { id: 'african-football', label: 'African football', query: 'caf', cat: 'sport', storyIds: ['s-afcon', 's-cafw', 's-caf'] },
-  { id: 'health', label: 'Health emergencies', query: 'who', cat: 'health', storyIds: ['s-cholera', 's-hiv', 's-food', 's-sudan'] },
-  { id: 'markets', label: 'Oil and markets', query: 'oil', cat: 'business', storyIds: ['s-oil', 's-asia', 's-briefs', 's-ms'] },
-  { id: 'space', label: 'Space launches', query: 'blue origin', cat: 'tech', storyIds: ['s-space'] },
-  { id: 'leagues', label: 'Premier League and NBA', query: 'premier league', cat: 'sport', storyIds: ['s-epl', 's-nba'] },
-]
+/** The subjects being followed. Set by editors (content key "trendTopics"); empty until the edition loads. */
+export const TREND_TOPICS: TrendTopic[] = []
 
 /** Replace the bundled topics with the ones from the API. */
 export function hydrateTopics(topics?: TrendTopic[]) {
-  if (!topics?.length) return
   TREND_TOPICS.length = 0
+  if (!Array.isArray(topics)) return
   TREND_TOPICS.push(...topics)
 }
 
@@ -115,5 +105,8 @@ export const TREND_VIDEOS: TrendVideo[] = [
     page: commons('Cinemeccanica_projector_Victoria_9_running.webm'),
   },
 ]
+
+/** The videos whose story is in the edition. A video is never shown beside a story that is not there. */
+export const trendVideos = () => TREND_VIDEOS.filter((v) => !!getStory(v.storyId))
 
 export const formatSeconds = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
