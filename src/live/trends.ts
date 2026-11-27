@@ -84,7 +84,7 @@ export function useTrendLevels(): TrendLevel[] {
 
   return useMemo(() => {
     const withStories = <T extends TrendTopic>(t: T) => ({ ...t, stories: t.storyIds.map(getStory).filter(Boolean) as Story[] })
-    if (remote) return remote.map((l) => ({ ...l, trends: l.trends.map(withStories).filter((t) => t.stories.length > 0) }))
+    if (remote?.length) return remote.map((l) => ({ ...l, trends: l.trends.map(withStories).filter((t) => t.stories.length > 0) }))
 
     const base = [...TREND_TOPICS].sort((a, b) => b.storyIds.length - a.storyIds.length).map((t) => t.id)
     const trends = TREND_TOPICS.map((t) => {

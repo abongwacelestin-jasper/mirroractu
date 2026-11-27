@@ -86,7 +86,10 @@
  *   LOGIN_LOCK_MINUTES    how long it stays locked                            (15)
  *   RATE_LIMIT_PER_MINUTE requests allowed per address per minute             (300)
  *   EVENTS_RETENTION_DAYS how long readership events are kept                 (90)
- *   SEED_CONTENT          "false" starts with an empty site instead of the snapshot  (true)
+ *   DEMO_CONTENT          "true" loads the sample edition into an empty database. Never on the live
+ *                         site. Old name SEED_CONTENT still honoured.  (true, false in production)
+ *   OFFERS_ENABLED        "true" accepts advertiser enquiries and lists /offers in the sitemap. Only
+ *                         with real advertisers.                         (true, false in production)
  *   LOG_LEVEL             fatal | error | warn | info | debug                 (info in production, warn otherwise)
  */
 const env = process.env
@@ -190,7 +193,10 @@ export const config = {
   loginLockMinutes: int('LOGIN_LOCK_MINUTES', 15),
   rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', 300, 10),
   eventsRetentionDays: int('EVENTS_RETENTION_DAYS', 90),
-  seedContent: flag('SEED_CONTENT', true),
+  /** Sample content: never in production unless asked for. SEED_CONTENT is the old name. */
+  demoContent: flag('DEMO_CONTENT', flag('SEED_CONTENT', !production)),
+  /** Advertiser offers and enquiries: off in production until there are real advertisers. */
+  offersEnabled: flag('OFFERS_ENABLED', !production),
   logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
 }
 

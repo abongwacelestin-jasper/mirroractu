@@ -7,6 +7,8 @@ import { ADVERTISERS, Advertiser, offersPath } from '@/data/offers'
 import { AdInfo, useSiteActions } from '@/lib/actions'
 import { ADSENSE_CLIENT, ADSENSE_SLOTS, loadAdSense, requestAdSenseFill } from '@/lib/google'
 import { useConsent } from '@/lib/consent'
+import { HOUSE_ADS } from '@/lib/features'
+import { DEMO } from '@/lib/demo'
 import { Bone } from '@/components/loading/Loading'
 import { Modal } from '@/components/overlays/Modal'
 import { Button, TextLink } from '@/components/ui'
@@ -19,9 +21,10 @@ import { Button, TextLink } from '@/components/ui'
  *  - each slot has an "About this advert" button (who paid, why you see it, how to hide it);
  *  - the space is reserved before the creative loads, so the page never jumps.
  *
- * The creatives come from data/offers.ts (placeholder advertisers) and link to that
- * advertiser's offers page. To go live, replace the body of `Creative` with the ad-server
- * render for `format` and keep the frame around it.
+ * A slot is filled by Google AdSense when it is configured (lib/google.ts) and the reader
+ * allowed advertising by Google. Otherwise it renders nothing at all: no placeholder creative.
+ * House adverts from data/offers.ts appear only with VITE_HOUSE_ADS=true (real, signed
+ * advertisers) or in demo mode, where data/offers.ts holds sample advertisers.
  */
 export type AdFormat = 'leaderboard' | 'mpu' | 'infeed' | 'halfpage'
 
@@ -96,6 +99,9 @@ export function AdSlot({
     return () => window.clearTimeout(t)
   }, [near])
 
+  // No ad server and no house adverts: the slot takes no space.
+  if (!google && !HOUSE_ADS) return null
+
   if (hidden) {
     return (
       <aside aria-label="Advertisement, hidden" className={twMerge('w-full border border-dashed border-rule px-4 py-3 text-[13px] text-muted', className)}>
@@ -116,7 +122,7 @@ export function AdSlot({
         </span>
         <button
           type="button"
-          onClick={() => openAdInfo({ sponsor: google ? 'An advertiser chosen by Google' : ad.name, format: spec.name, size: spec.size, placement, onHide: () => setHidden(true) })}
+          onClick={() => openAdInfo({ sponsor: google ? 'An advertiser chosen by Google' : ad.name, sample: !google && DEMO, format: spec.name, size: spec.size, placement, onHide: () => setHidden(true) })}
           className="ml-auto flex flex-none items-center gap-1.5 whitespace-nowrap text-[12.5px] font-semibold text-muted transition-colors duration-150 hover:text-ink"
         >
           <span aria-hidden="true" className="flex size-4 items-center justify-center rounded-full border border-current font-serif text-[11px] italic leading-none">i</span>
@@ -156,7 +162,7 @@ function GoogleAd({ format, personalised, fallback }: { format: AdFormat; person
       .then(() => requestAdSenseFill(personalised))
       .catch(() => setBlocked(true))
   }, [personalised])
-  if (blocked) return <>{fallback}</>
+  if (blocked) return HOUSE_ADS ? <>{fallback}</> : null
   return (
     <div className={twMerge('w-full overflow-hidden', AD_FORMATS[format].minH)}>
       <ins
@@ -224,7 +230,7 @@ export function AdInfoModal({ ad, onClose }: { ad: AdInfo | null; onClose: () =>
                   ? 'It was booked for this part of the site. You allowed advertising by Google, so Google may also choose adverts for you.'
                   : 'It was booked for this part of the site. It is not based on you: advertising by Google is off.',
               ],
-              ['Status', 'Placeholder advertiser. The ad server is not connected in this preview.'],
+              ...(info.sample ? [['Status', 'Sample advertiser, shown in demo mode only. This is not a real advert.']] : []),
             ].map(([k, v]) => (
               <React.Fragment key={k}>
                 <dt className="border-t border-rule py-2.5 text-muted">{k}</dt>
@@ -270,7 +276,7 @@ export function AdInfoModal({ ad, onClose }: { ad: AdInfo | null; onClose: () =>
  * scrolled a screen, and stays closed for the visit once dismissed.
  */
 export function AnchorAd({ enabled }: { enabled: boolean }) {
-  const ad = CREATIVES[1]
+  const ad = CREATIVES[1 % CREATIVES.length]
   const { openAdInfo } = useSiteActions()
   const [closed, setClosed] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -308,7 +314,7 @@ export function AnchorAd({ enabled }: { enabled: boolean }) {
           </Link>
           <button
             type="button"
-            onClick={() => openAdInfo({ sponsor: ad.name, format: 'Anchor', size: '320 × 50', placement: 'the bottom edge of the screen, phones and tablets', onHide: () => setClosed(true) })}
+            onClick={() => openAdInfo({ sponsor: ad.name, sample: DEMO, format: 'Anchor', size: '320 × 50', placement: 'the bottom edge of the screen, phones and tablets', onHide: () => setClosed(true) })}
             aria-label="About this advert"
             className="flex w-9 flex-none items-center justify-center font-serif text-[15px] italic opacity-80 hover:opacity-100"
           >

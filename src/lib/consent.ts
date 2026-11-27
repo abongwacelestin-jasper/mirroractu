@@ -13,7 +13,7 @@
  * What each purpose gates:
  *   measurement   readership counting, sent to our own API with no IP address kept: stories and
  *                 pages opened, clicks, the site a reader arrived from, and searches (src/lib/track.ts)
- *   ads           Google AdSense and Google video adverts. Denied: house adverts only, no Google.
+ *   ads           Google AdSense and Google video adverts. Denied: no Google adverts (house adverts only, if switched on).
  *   translation   Google Translate, which receives the page text
  */
 import { useStoredValue } from '@/lib/store'
@@ -30,7 +30,7 @@ const KEY = 'ma-consent'
 
 export const PURPOSES: { id: Purpose; name: string; about: string }[] = [
   { id: 'measurement', name: 'Readership measurement', about: 'Counts which pages and stories are opened and for how long, what is pressed, which site you arrived from, what is searched for, and the kind of device (such as “phone, Android, Chrome”), so editors know what is useful. The pages of one visit are linked to each other by a random code that ends when you close the tab. It is not linked to you, to your other visits or to an IP address, which is not stored.' },
-  { id: 'ads', name: 'Advertising by Google', about: 'Lets Google choose and measure adverts, including video adverts. If you deny it you still see adverts, but only our own, with no tracking.' },
+  { id: 'ads', name: 'Advertising by Google', about: 'Lets Google choose and measure adverts, including video adverts. If you deny it, Google shows you no adverts and nothing is shared with Google for advertising.' },
   { id: 'translation', name: 'Translation by Google', about: 'Needed to read MirrorActu in another language, including the one we offer for your country. The page text is sent to Google Translate.' },
 ]
 

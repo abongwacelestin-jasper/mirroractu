@@ -349,7 +349,8 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `LOGIN_LOCK_MINUTES` | No | `15` | Length of the lock |
 | `RATE_LIMIT_PER_MINUTE` | No | `300` | Requests per address per minute |
 | `EVENTS_RETENTION_DAYS` | No | `90` | How long readership events are kept |
-| `SEED_CONTENT` | No | `true` | `false` starts with an empty site instead of the 38 sample stories |
+| `DEMO_CONTENT` | No | `false` in production | `true` loads the sample stories into an empty database. Never on the live site. (`SEED_CONTENT` is the old name and still works.) |
+| `OFFERS_ENABLED` | No | `false` in production | `true` accepts advertiser enquiries and lists `/offers` in the sitemap. Only with real advertisers |
 | `LOG_LEVEL` | No | `info` | `fatal`, `error`, `warn`, `info`, `debug` |
 
 ### `web`
@@ -360,6 +361,9 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `VITE_ADSENSE_CLIENT`, `VITE_ADSENSE_SLOT_LEADERBOARD`, `VITE_ADSENSE_SLOT_MPU`, `VITE_ADSENSE_SLOT_HALFPAGE`, `VITE_ADSENSE_SLOT_INFEED` | No | Google display adverts |
 | `VITE_IMA_AD_TAG` | No | Google video advert tag |
 | `VITE_GEO_ENDPOINT` | No | Country lookup URL |
+| `VITE_HOUSE_ADS` | No | `true` shows house adverts and the `/offers` pages. Only with real, signed advertisers in `src/data/offers.ts` |
+| `VITE_PARTNER_PROMO` | No | `true` shows the partner popup (`src/data/partner.ts`). Only for a real partnership |
+| `VITE_DEMO` | No | `true` builds a demonstration site with the sample edition, labelled "Sample data". Never for the live site |
 
 The `VITE_…` values are used while building, so changing one rebuilds the service.
 

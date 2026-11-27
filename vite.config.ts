@@ -26,17 +26,25 @@ const stampServiceWorker = () => {
 // plays the part of the dashboard's web server and adds the key to the requests it forwards.
 const gatewayKey = loadEnv('development', process.cwd(), '').ADMIN_GATEWAY_KEY ?? ''
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), stampServiceWorker()],
-  // When this copy of the site was built or started. Shown in the dashboard so it is easy to
-  // tell which version a browser is showing.
-  define: { __BUILD_STAMP__: JSON.stringify(new Date().toISOString()) },
-  server: {
-    // In development the API runs on port 4000 (docker compose up db api). In production nginx does this.
-    proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: false, ws: true, headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined } },
-  },
-  resolve: {
-    // `@/components/...` means `src/components/...`
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-  },
+export default defineConfig(({ command, mode }) => {
+  // Demo mode (src/lib/demo.ts): the dev server, or a build with VITE_DEMO=true. Any other build
+  // swaps the sample edition for an empty module, so no sample story can end up in the bundle.
+  const demo = command === 'serve' || loadEnv(mode, process.cwd(), 'VITE_').VITE_DEMO === 'true' || process.env.VITE_DEMO === 'true'
+  return {
+    plugins: [react(), tailwindcss(), stampServiceWorker()],
+    // When this copy of the site was built or started. Shown in the dashboard so it is easy to
+    // tell which version a browser is showing.
+    define: { __BUILD_STAMP__: JSON.stringify(new Date().toISOString()) },
+    server: {
+      // In development the API runs on port 4000 (docker compose up db api). In production nginx does this.
+      proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: false, ws: true, headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined } },
+    },
+    resolve: {
+      // `@/components/...` means `src/components/...`
+      alias: [
+        ...(demo ? [] : [{ find: /^@\/data\/snapshot$/, replacement: fileURLToPath(new URL('./src/data/snapshot.empty.ts', import.meta.url)) }]),
+        { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+      ],
+    },
+  }
 })

@@ -4,7 +4,7 @@
  *
  * Detection (lib/edition.ts) picks the country; `storiesNear` does the curation. When a CMS is
  * connected, send the country code with the request (e.g. `/api/stories?country=RW`) and let the
- * server curate; the functions here are the client-side stand-in over the story snapshot.
+ * server curate; the functions here are the client-side stand-in over the edition already loaded.
  */
 import { Country, STORY_COUNTRIES, getCountry } from './geo'
 import { STORIES, Story, newestFirst } from './index'

@@ -17,14 +17,16 @@ When hosting the build, serve `index.html` for unknown paths so deep links such 
 ## The backend
 
 The site has its own API and database. `server/` is a Node (Fastify) API backed by Postgres; the website loads
-its edition from it at start-up and falls back to the bundled snapshot if it cannot be reached.
+its edition from it at start-up. In production nothing is invented: an empty database shows empty pages that say
+so, and if the API cannot be reached the site shows the last edition saved in the browser, or "Can't reach
+MirrorActu". In development (or a build with `VITE_DEMO=true`) a sample edition stands in, labelled "Sample data".
 
 ```
 docker compose up -d db api      # database + API on http://localhost:4000
 npm run dev                      # the site on :5173, with /api forwarded to the API
 ```
 
-The first start creates the tables, loads the 15 November 2026 snapshot, and creates the first administrator
+The first start creates the tables, loads the sample edition when not in production (`DEMO_CONTENT`), and creates the first administrator
 from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The dashboard is at **`/admin`**.
 
 ### Getting in
@@ -175,7 +177,7 @@ src/
   admin/                   the staff dashboard at /admin
   data/
     index.ts               typed data access and helpers: the seam to swap for a CMS / API
-    snapshot.ts            the 15 Nov 2026 story snapshot
+    snapshot.ts            the sample edition (demo mode only; production builds swap in snapshot.empty.ts)
     trends.ts              trending subjects and trending videos
     countries.ts           editions, time-zone map, which countries each story is about
     offers.ts              advertisers and their offers, by category (flights, stays, events, banking)

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { useSiteActions } from '@/lib/actions'
 import { TARGET } from '@/lib/target'
+import { OFFERS } from '@/lib/features'
 import { ApiError, api } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 import { CATEGORIES, sectionPath } from '@/data'
@@ -57,7 +58,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
             <li><FootLink to="/coming-up">Coming up</FootLink></li>
             <li><FootLink to="/live">Live data</FootLink></li>
             <li><FootLink to="/saved">Saved stories</FootLink></li>
-            <li><FootLink to="/offers">Offers (advertising)</FootLink></li>
+            {OFFERS && <li><FootLink to="/offers">Offers (advertising)</FootLink></li>}
             <li><button type="button" onClick={() => onSearch()} className="hover:text-white">Search</button></li>
           </Column>
           <Column title="Trust">
@@ -84,7 +85,6 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
         <div className="flex flex-col items-start justify-between gap-x-10 gap-y-5 border-t border-rule-dark py-[22px] text-sm sm:flex-row sm:flex-wrap sm:items-center">
           <dl className="flex flex-col gap-x-10 gap-y-3 sm:flex-row sm:flex-wrap">
             <div><dt className="text-[12.5px] text-faint">Edition</dt><dd><button type="button" onClick={openEdition} className="text-white underline decoration-signal decoration-2 underline-offset-4">{country.name}. Change edition or language</button></dd></div>
-            <div><dt className="text-[12.5px] text-faint">Status</dt><dd className="text-white">Preview, compiled 15 November 2026</dd></div>
             <div><dt className="text-[12.5px] text-faint">Website</dt><dd className="text-white">mirroractu.net</dd></div>
           </dl>
           <button

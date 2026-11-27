@@ -12,7 +12,7 @@ import { VideoPlayer } from '@/components/media/VideoPlayer'
 import { StoryImage } from '@/components/story/StoryImage'
 import { Container, Hl, PageHeader, TextLink } from '@/components/ui'
 import { EDITION_DATE, categoryName, getStory, storyPath } from '@/data'
-import { TREND_VIDEOS, formatSeconds } from '@/data/trends'
+import { formatSeconds, trendVideos } from '@/data/trends'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
 import { Trend, TrendLevel, levelTitle, useTrendLevels } from '@/live/trends'
@@ -82,6 +82,12 @@ export function TrendsPage() {
                 : 'No measured readers here yet, so this is ranked by our coverage and the wire.'}
             </p>
           </div>
+          {!top && (
+            <p className="border-t-2 border-ink py-6 text-lg text-muted">
+              <b className="mb-1.5 block text-2xl text-ink">No trends yet</b>
+              Trends appear once there are published stories on the subjects the newsroom is following.
+            </p>
+          )}
           {top && <TopTrend key={level.level} trend={top} place={level.level === 'global' ? undefined : level.name} />}
           <ol className="mt-8 border-t-2 border-ink">
             {rest.map((t) => <TrendRow key={`${level.level}-${t.id}`} trend={t} place={level.level === 'global' ? undefined : level.name} />)}
@@ -196,13 +202,15 @@ function TrendRow({ trend, place }: { trend: Trend; place?: string }) {
 export function VideoTrends() {
   // /trends?v=new-glenn-launch#video opens on that video.
   const [params] = useSearchParams()
-  const wanted = TREND_VIDEOS.findIndex((v) => v.id === params.get('v'))
+  const videos = trendVideos()
+  const wanted = videos.findIndex((v) => v.id === params.get('v'))
   const [current, setCurrent] = useState(Math.max(0, wanted))
   const [started, setStarted] = useState(false)
   useEffect(() => {
     if (wanted >= 0) setCurrent(wanted)
   }, [wanted])
-  const video = TREND_VIDEOS[current]
+  const video = videos[current] ?? videos[0]
+  if (!video) return null
   const story = getStory(video.storyId)
 
   return (
@@ -210,7 +218,7 @@ export function VideoTrends() {
       <Container>
         <div className="mb-7 flex items-end justify-between gap-5 border-t-2 border-white pt-4">
           <h2 className="text-[34px] font-extrabold tracking-[-0.035em]">Video trends</h2>
-          <p className="hidden text-[13.5px] text-mirror sm:block">{TREND_VIDEOS.length} videos · public domain and Creative Commons footage</p>
+          <p className="hidden text-[13.5px] text-mirror sm:block">{videos.length} {videos.length === 1 ? 'video' : 'videos'} · public domain and Creative Commons footage</p>
         </div>
         <div className="grid gap-x-8 gap-y-8 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-8">
@@ -224,7 +232,7 @@ export function VideoTrends() {
             )}
           </div>
           <ol className="min-w-0 lg:col-span-4">
-            {TREND_VIDEOS.map((v, i) => (
+            {videos.map((v, i) => (
               <li key={v.id} className="border-t border-rule-dark first:border-t-0 lg:first:border-t">
                 <button
                   type="button"

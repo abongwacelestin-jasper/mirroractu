@@ -429,4 +429,20 @@ const AGENDA = [
 const TOPICS = [['COP31','cop31'],['AGOA','agoa'],['New Zealand vote','new zealand'],['Oil price','oil'],['Premier League','premier league'],['AI fraud','fraud']];
 const EPL = [['Arsenal',9,0,1,27],['Brighton',7,1,2,22],['Man City',7,0,3,21],['Liverpool',5,3,2,18],['Chelsea',5,1,4,16],['Everton',4,4,2,16]];
 const NBA = [['San Antonio',123,85,'Golden State'],['LA Clippers',113,112,'Oklahoma City'],['Memphis',142,111,'New Orleans'],['Miami',133,121,'Cleveland']];
-export { CATS, TIER, S, V, TOPICS, EPL, NBA, KEY, AGENDA }
+/* The sample front page, Brief and followed subjects. */
+const FRONT_PAGE = { lead: 's-cop31', rail: ['s-agoa', 's-nz'] };
+const BRIEF = ['s-cop31', 's-agoa', 's-nz', 's-safrica', 's-asia', 's-fraud', 's-godzilla', 's-afcon'];
+const TREND_TOPICS = [
+  { id: 'cop31', label: 'COP31', query: 'cop31', cat: 'climate', storyIds: ['s-cop31', 's-fossil', 's-adapt', 's-kigali'] },
+  { id: 'ai', label: 'AI money and rules', query: 'ai', cat: 'tech', storyIds: ['s-fraud', 's-openai', 's-euai', 's-wyoming', 's-potential', 's-asia'] },
+  { id: 'elections', label: 'Elections', query: 'election', cat: 'world', storyIds: ['s-nz', 's-safrica', 's-abyei'] },
+  { id: 'agoa', label: 'AGOA and trade', query: 'agoa', cat: 'africa', storyIds: ['s-agoa'] },
+  { id: 'box-office', label: 'Box office', query: 'box office', cat: 'culture', storyIds: ['s-godzilla', 's-ramayana', 's-cat', 's-hunger', 's-holiday'] },
+  { id: 'african-football', label: 'African football', query: 'caf', cat: 'sport', storyIds: ['s-afcon', 's-cafw', 's-caf'] },
+  { id: 'health', label: 'Health emergencies', query: 'who', cat: 'health', storyIds: ['s-cholera', 's-hiv', 's-food', 's-sudan'] },
+  { id: 'markets', label: 'Oil and markets', query: 'oil', cat: 'business', storyIds: ['s-oil', 's-asia', 's-briefs', 's-ms'] },
+  { id: 'space', label: 'Space launches', query: 'blue origin', cat: 'tech', storyIds: ['s-space'] },
+  { id: 'leagues', label: 'Premier League and NBA', query: 'premier league', cat: 'sport', storyIds: ['s-epl', 's-nba'] },
+]
+
+export { CATS, TIER, S, V, TOPICS, EPL, NBA, KEY, AGENDA, FRONT_PAGE, BRIEF, TREND_TOPICS }

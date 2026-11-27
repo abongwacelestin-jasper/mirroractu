@@ -7,6 +7,7 @@ import { Freshness } from '@/components/live/LiveHub'
 import { CountUp } from '@/components/ui/CountUp'
 import { Button, ButtonLink, Container, Hl, PageHeader, TextLink } from '@/components/ui'
 import { useSiteActions } from '@/lib/actions'
+import { HOUSE_ADS } from '@/lib/features'
 import { STORIES, Story, Tier, newestFirst, storyPath } from '@/data'
 
 /* ---------- Content ---------- */
@@ -67,7 +68,7 @@ const AD_RULES = [
   'Paid items inside story lists are tagged “Sponsored” and framed differently from stories.',
   'Sponsors cannot buy coverage, see stories before they publish or change what is reported.',
   'Adverts never appear inside the Confirmed and Still open lists, in search results or in the live wire.',
-  'This page and the legal page carry no advertising. The example below is a specimen.',
+  HOUSE_ADS ? 'This page and the legal page carry no advertising. The example below is a specimen.' : 'This page and the legal page carry no advertising.',
 ]
 
 type FreshState = 'fresh' | 'stale' | 'off'
@@ -78,7 +79,7 @@ const ETHICS: [string, string][] = [
   ['Your data stays with you', 'Saved stories, likes, reading history and your edition live in your browser. You can download or erase them.'],
   ['Google only with permission', 'Google adverts and Google Translate load only if you allow them. Otherwise you see our own adverts and the English original.'],
   ['Machine translation is labelled', 'A translated page says so, credits Google, and offers the English original in one tap.'],
-  ['No invented numbers', 'Trends are ranked by our coverage, not by tracking readers. We show no like or view counts we cannot stand behind.'],
+  ['No invented numbers', 'Trends are ranked by our coverage and, only for readers who allowed measurement, what is being opened. We show no like or view counts we cannot stand behind.'],
   ['Pictures are what they say', 'Photographs are labelled as file photos, with the photographer and licence.'],
   ['Motion is optional', 'Animation switches off if your device asks for reduced motion.'],
 ]
@@ -89,12 +90,11 @@ const FRESH_LEGEND: [FreshState, string, string][] = [
   ['off', 'No provider', 'No licensed provider is connected, so no figure is shown at all.'],
 ]
 const MODULES: [string, string, FreshState, string][] = [
-  ['Premier League table', 'Sports data feed', 'fresh', 'Snapshot from 15 November'],
-  ['NBA results', 'Sports data feed', 'fresh', 'Final scores from 13 November'],
-  ['Global temperature', 'Copernicus, via RMetS', 'fresh', 'Monthly, published 5 November'],
-  ['Commodities', 'Fair Value briefing', 'stale', 'Last updated 6 November'],
-  ['Exchange rates', 'None yet', 'off', 'Waiting on provider sign-off'],
-  ['The wire', 'Simulated in this preview', 'off', 'Desk feeds connect at launch'],
+  ['The wire', 'MirrorActu desks', 'fresh', 'Each update shows the time it was filed'],
+  ['Football and basketball', 'A licensed sports data provider, named beside each table', 'fresh', 'Shown only when a provider is connected, with the time it was fetched'],
+  ['Exchange rates', 'open.er-api.com', 'fresh', 'Refreshed twice a day. A built-in reference table stands in if it fails, and says so'],
+  ['Commodities and markets', 'None connected', 'off', 'No figures are shown'],
+  ['Global temperature', 'None connected', 'off', 'No figure is shown'],
 ]
 
 const FAQ: [string, string][] = [
@@ -106,16 +106,16 @@ const FAQ: [string, string][] = [
   ['Will stories stay online?', 'MirrorActu keeps its own reporting as a lasting archive with stable links. Licensed material is kept only as long as the provider’s terms allow.'],
   ['Why do some figures carry a stale warning?', 'Each data module has a freshness window. When a provider misses it, the figure stays visible with its age so nobody mistakes it for current.'],
   ['Where are my saved stories kept?', 'In your browser only. Saved stories, followed sections and text size are not sent to a server.'],
-  ['Is this the finished site?', 'No. This is a preview edition. Privacy notice, terms and contact routes still need legal review, and the feeds are not connected.'],
+  ['Is anything here a sample or a placeholder?', 'No. Every story is published by our editors and every figure comes from a named provider. Where a provider is not connected, the page says so instead of showing a number.'],
 ]
 
-const NOT_CONNECTED: [string, string][] = [
-  ['Morning email', 'Sign-up opens at launch. Nothing you type is sent or stored.'],
-  ['Corrections desk', 'The form validates but does not send yet.'],
-  ['Live feeds', 'The wire and market quotes run on a simulated provider.'],
-  ['Exchange rates', 'No licensed provider approved yet.'],
-  ['Ad server', 'Adverts shown are placeholder creatives.'],
-  ['Legal pages', 'Privacy, terms and contact are pending legal review.'],
+/** What is and is not connected. Each part also says so on screen where it appears. */
+const STATUS: [string, string, FreshState][] = [
+  ['Morning email', 'You are subscribed only after you confirm from the email we send. Every edition has a one-click unsubscribe.', 'fresh'],
+  ['Corrections desk', 'Reports go straight to the newsroom. Leave an email address if you would like an answer.', 'fresh'],
+  ['The wire', 'Filed by our desks and delivered to every open page as it happens.', 'fresh'],
+  ['Markets, commodities, climate figures', 'No provider is connected, so none are shown.', 'off'],
+  ['Advertising', 'Adverts appear only from a connected ad network and are always labelled. There are no placeholder adverts.', 'fresh'],
 ]
 
 /* ---------- Figures drawn from the stories on the site ---------- */
@@ -133,7 +133,8 @@ function useFigures() {
     open: count((s) => s.un.length),
     citations,
     linked: count((s) => s.src.filter((x) => x[2]).length),
-    perStory: (citations / all.length).toFixed(1),
+    perStory: all.length ? (citations / all.length).toFixed(1) : '0',
+    edited: all.filter((s) => (s.version ?? 1) > 1).length,
     multi: all.filter((s) => s.src.length > 1).length,
     roles: [...roles.entries()].sort((a, b) => b[1] - a[1]),
     tiers: { low: byTier('low'), medium: byTier('medium'), high: byTier('high') },
@@ -333,8 +334,8 @@ export function StandardsPage() {
             </ol>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4 bg-paper px-5 py-4">
               <p className="text-[15px]">
-                <b className="font-semibold">Corrections so far: none.</b>{' '}
-                <span className="text-muted">All {f.stories} stories are at version 1 in this preview edition.</span>
+                <b className="font-semibold">Every story shows its version.</b>{' '}
+                <span className="text-muted">{f.edited ? `${f.edited} of ${f.stories} stories have been edited since they were first published.` : 'No story has been edited since it was first published.'}</span>
               </p>
               <Button size="sm" onClick={() => openCorrection()}>Report a correction</Button>
             </div>
@@ -367,8 +368,8 @@ export function StandardsPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mb-2 mt-7 text-[13.5px] font-semibold">Specimen: what every advert looks like</p>
-            <AdSlot format="leaderboard" slot={0} placement="How we work, as a specimen" />
+            {HOUSE_ADS && <p className="mb-2 mt-7 text-[13.5px] font-semibold">Specimen: what every advert looks like</p>}
+            {HOUSE_ADS && <AdSlot format="leaderboard" slot={0} placement="How we work, as a specimen" />}
           </Block>
 
           <Block n={8} id="live-data" title="Live data and freshness" lede="Every figure names its provider and says how old it is. Old data is flagged, never hidden.">
@@ -420,11 +421,11 @@ export function StandardsPage() {
             <Faq items={FAQ} />
           </Block>
 
-          <Block n={11} id="status" title="Status and contact" lede="This is a preview edition. These parts are not connected yet, and each one says so on screen where it appears.">
+          <Block n={11} id="status" title="Status and contact" lede="What is connected today. A part that is not connected says so on screen where it would appear.">
             <dl className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-              {NOT_CONNECTED.map(([t, d]) => (
+              {STATUS.map(([t, d, state]) => (
                 <div key={t} className="border-t border-rule py-3">
-                  <dt><Freshness state="off"><b className="font-semibold text-ink">{t}</b></Freshness></dt>
+                  <dt><Freshness state={state}><b className="font-semibold text-ink">{t}</b></Freshness></dt>
                   <dd className="mt-1 text-[14.5px] text-muted">{d}</dd>
                 </div>
               ))}

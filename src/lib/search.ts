@@ -2,14 +2,15 @@
  * Site search. One index over everything a reader might look for: stories, photographs,
  * videos, trending subjects, desks, upcoming dates and advertiser offers.
  *
- * It runs in the browser over the story snapshot, so results are instant as you type. When a
+ * It runs in the browser over the edition already loaded, so results are instant as you type. When a
  * search service is connected, keep `SearchFilters` and `SearchResults` and have `runSearch`
  * call it; the search panel only depends on these types.
  */
-import { AGENDA, AgendaItem, CATEGORIES, Category, CategoryId, STORIES, Story } from '@/data'
+import { AgendaItem, CATEGORIES, Category, CategoryId, STORIES, Story, upcomingAgenda } from '@/data'
+import { OFFERS } from '@/lib/features'
 import { storyMedia } from '@/data/media'
 import { ADVERTISERS, Advertiser, Offer } from '@/data/offers'
-import { TREND_TOPICS, TREND_VIDEOS, TrendTopic, TrendVideo } from '@/data/trends'
+import { TREND_TOPICS, TrendTopic, TrendVideo, trendVideos } from '@/data/trends'
 
 export type SearchType = 'all' | 'stories' | 'videos' | 'photos' | 'topics' | 'dates' | 'offers'
 export type SearchSort = 'relevance' | 'newest' | 'oldest'
@@ -99,15 +100,16 @@ export function runSearch(query: string, f: SearchFilters): SearchResults {
 
   const matchedIds = new Set(stories.map((x) => x.story.id))
   const photos = stories.map((x) => x.story).filter((s) => storyMedia(s.id))
-  const videos = TREND_VIDEOS.filter((v) => (terms.length ? has(`${v.title} ${v.alt}`, terms) || matchedIds.has(v.storyId) : true)).filter(
+  const videos = trendVideos().filter((v) => (terms.length ? has(`${v.title} ${v.alt}`, terms) || matchedIds.has(v.storyId) : true)).filter(
     (v) => f.desk === 'all' || STORIES.find((s) => s.id === v.storyId)?.cats.includes(f.desk)
   )
   const topics = TREND_TOPICS.filter((t) => f.desk === 'all' || t.cat === f.desk).filter((t) => !terms.length || has(`${t.label} ${t.query}`, terms) || matchedIds.has(t.storyIds[0]))
   const desks = terms.length ? CATEGORIES.filter((c) => has(`${c.name} ${c.blurb}`, terms)) : []
-  const dates = AGENDA.filter((a) => inDesk(a[3]) && (terms.length ? has(`${a[1]} ${a[2]}`, terms) || matchedIds.has(a[4]) : true)).filter(
+  const dates = upcomingAgenda().filter((a) => inDesk(a[3]) && (terms.length ? has(`${a[1]} ${a[2]}`, terms) || matchedIds.has(a[4]) : true)).filter(
     (a) => (!f.from || a[0] >= f.from) && (!f.to || a[0] <= f.to)
   )
-  const offers = terms.length
+  // Advertiser offers are searched only when the offers pages are switched on (lib/features.ts).
+  const offers = OFFERS && terms.length
     ? ADVERTISERS.flatMap((advertiser) => advertiser.offers.map((offer) => ({ advertiser, offer }))).filter(({ advertiser, offer }) =>
         has(`${advertiser.name} ${advertiser.category} ${advertiser.line} ${offer.title} ${offer.detail}`, terms)
       )

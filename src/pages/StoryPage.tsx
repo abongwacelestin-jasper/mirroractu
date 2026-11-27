@@ -90,7 +90,7 @@ export function StoryPage() {
           <span className="font-semibold">{story.desk.split(' · ')[0]}</span>
           <span>{story.dl ? `Reported ${story.dl}` : `Source date ${formatDate(story.d, true)}`}</span>
           <span>{minutes} min read</span>
-          <span>Compiled 15 Nov 2026 from {story.src.length} {story.src.length > 1 ? 'sources' : 'source'}</span>
+          <span>{story.updatedAt ? `Updated ${formatDate(story.updatedAt.slice(0, 10), true)}` : 'Compiled'} from {story.src.length} {story.src.length > 1 ? 'sources' : 'source'}</span>
           <span className="flex w-full items-center justify-between gap-2 lg:ml-auto lg:w-auto">
             <span role="group" aria-label="Text size" className="inline-flex overflow-hidden rounded-full border border-ink">
               {(['m', 'l'] as const).map((s) => (
@@ -198,8 +198,7 @@ export function StoryPage() {
               <dl className="grid grid-cols-[auto_1fr] gap-x-[18px] gap-y-[9px] pt-2 text-[14.5px]">
                 <dt className="text-muted">Topic</dt><dd>{story.sub}</dd>
                 <dt className="text-muted">Risk tier</dt><dd><b className="font-semibold">{tierName}</b>. {tierRule}</dd>
-                <dt className="text-muted">Version</dt><dd>1, with no corrections</dd>
-                <dt className="text-muted">Sign-off</dt><dd>None yet. This is a preview edition.</dd>
+                <dt className="text-muted">Version</dt><dd>{(story.version ?? 1) > 1 ? `${story.version}, edited since it was first published` : '1, as first published'}</dd>
               </dl>
             </SideBlock>
             {liveUpdates && (

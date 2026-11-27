@@ -27,6 +27,8 @@ import { HousePromo } from '@/components/overlays/HousePromo'
 import { TrendsModal } from '@/components/overlays/TrendsModal'
 import { SearchDialog } from '@/components/layout/SearchDialog'
 import { ToastProvider } from '@/components/overlays/Toast'
+import { EditionNotice } from '@/components/layout/EditionNotice'
+import { HOUSE_ADS, PARTNER_PROMO } from '@/lib/features'
 
 /**
  * SPLASH_MS: how long the React splash stays up where index.html has not already drawn one.
@@ -156,6 +158,7 @@ export function Layout() {
           <Masthead onSearch={() => actions.openSearch()} onSubscribe={actions.openNewsletter} />
           <AppStatusBars />
           <LiveBar />
+          <EditionNotice />
           <TranslationBar />
           <SearchDialog
             open={search.open}
@@ -203,11 +206,11 @@ export function Layout() {
           <AdInfoModal ad={adInfo} onClose={() => setAdInfo(null)} />
           <CorrectionModal open={correction.open} storyTitle={correction.storyTitle} onClose={() => setCorrection((c) => ({ ...c, open: false }))} />
           {preview === 'live' && <ConsentModal settingsOpen={cookieSettings} onSettings={setCookieSettings} />}
-          <AnchorAd enabled={popupsAllowed && !isAdFree(pathname)} />
+          <AnchorAd enabled={HOUSE_ADS && popupsAllowed && !isAdFree(pathname)} />
           <LiveAlert enabled={popupsAllowed} />
           <HousePromo enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
           <LanguageOffer enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
-          <PartnerPromo enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends && !isAdFree(pathname)} />
+          <PartnerPromo enabled={PARTNER_PROMO && popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends && !isAdFree(pathname)} />
           <InstallPrompt enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
           <TabBar />
         </div>

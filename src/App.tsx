@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 
 import { Layout } from '@/components/layout/Layout'
 import { PreviewContext, PreviewState } from '@/lib/preview'
+import { OFFERS } from '@/lib/features'
 // The front page ships in the main bundle; every other page is loaded when first visited.
 import { HomePage } from '@/pages/HomePage'
 
@@ -71,9 +72,10 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="account" element={<AccountPage />} />
           <Route path="account/:action" element={<AccountPage />} />
           <Route path="community" element={<CommunityPage />} />
-          <Route path="offers" element={<OffersPage />} />
-          <Route path="offers/:category" element={<OffersPage />} />
-          <Route path="offers/:category/:offerId" element={<OfferPage />} />
+          {/* Advertiser offers only when switched on (VITE_HOUSE_ADS, see lib/features.ts). */}
+          {OFFERS && <Route path="offers" element={<OffersPage />} />}
+          {OFFERS && <Route path="offers/:category" element={<OffersPage />} />}
+          {OFFERS && <Route path="offers/:category/:offerId" element={<OfferPage />} />}
           <Route path=":sectionId" element={<SectionPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

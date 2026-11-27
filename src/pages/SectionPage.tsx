@@ -10,7 +10,8 @@ import { Commodities, Freshness, LeagueTable } from '@/components/live/LiveHub'
 import { StoryCard } from '@/components/story/StoryParts'
 import { CountUp } from '@/components/ui/CountUp'
 import { Button, Container, Hl, MonoDate, PageHeader, Pill, TextLink } from '@/components/ui'
-import { AGENDA, EPL_TABLE, KEY_FIGURES, Tier, getCategory, storiesIn, storyDate, storyPath } from '@/data'
+import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
+import { DEMO } from '@/lib/demo'
 import { useFollowedSections } from '@/lib/store'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
@@ -39,7 +40,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   const [lead, ...second] = featured
   const more = list.filter((s) => !featured.includes(s))
 
-  const agenda = AGENDA.filter((a) => a[3].includes(id))
+  const agenda = upcomingAgenda().filter((a) => a[3].includes(id))
+  const figures = KEY_FIGURES[id] ?? []
   const sources = [...new Set(all.flatMap((s) => s.src.map((x) => x[1].split(',')[0])))]
   const mix = (['high', 'medium', 'low'] as Tier[]).map((t) => [t, all.filter((s) => s.tier === t).length] as const).filter(([, n]) => n)
 
@@ -81,11 +83,12 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       />
       <Container>
 
+      {figures.length > 0 && (
       <div className="grid grid-cols-2 gap-x-4 border-b border-b-rule sm:grid-cols-4">
-        {KEY_FIGURES[id].map(([value, caption, storyId]) => (
+        {figures.map(([value, caption, storyId]) => (
           <Link
             key={value + caption}
-            to={storyPath(storyId)}
+            to={storyId ? storyPath(storyId) : sectionPath(id)}
             className="group block border-b border-rule pb-4 pt-4 sm:border-b-0 lg:mr-6 lg:border-r lg:pb-6 lg:pr-6 lg:pt-[22px] lg:last:mr-0 lg:last:border-r-0"
           >
             <b className="block text-[28px] font-extrabold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-150 group-hover:text-signal lg:text-[40px]">
@@ -95,6 +98,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           </Link>
         ))}
       </div>
+      )}
 
       {id === 'sport' && <SportHub />}
 
@@ -122,6 +126,12 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
       <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
         <div className="min-w-0 lg:col-span-8">
+          {!lead && (
+            <div className="border-t-2 border-ink pt-4">
+              <h2 className="text-[24px]">No stories yet</h2>
+              <p className="mt-2 max-w-[48ch] text-[16px] text-muted">Nothing has been published on the {cat.name} desk yet. Stories appear here as soon as editors publish them.</p>
+            </div>
+          )}
           {lead && <StoryCard story={lead} size="xl" withViz />}
           {second.length > 0 && (
             <div className="mt-10 grid gap-8 border-t border-rule pt-9 sm:grid-cols-2">
@@ -158,7 +168,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               <ul>
                 {agenda.map(([, label, title, , storyId]) => (
                   <li key={title} className="border-b border-rule">
-                    <Link to={storyPath(storyId)} className="group grid grid-cols-[78px_1fr] items-baseline gap-3.5 py-[13px] text-[15.5px] leading-[1.35]">
+                    <Link to={storyId ? storyPath(storyId) : '/coming-up'} className="group grid grid-cols-[78px_1fr] items-baseline gap-3.5 py-[13px] text-[15.5px] leading-[1.35]">
                       <MonoDate className="font-medium text-ink">{label}</MonoDate>
                       <Hl>{title}</Hl>
                     </Link>
@@ -168,15 +178,16 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </SideBlock>
           )}
 
-          {id === 'business' && (
-            <SideBlock title="Commodities">
+          {/* Sample figures, demo mode only: there is no commodities or temperature feed yet. */}
+          {DEMO && id === 'business' && (
+            <SideBlock title="Commodities (sample data)">
               <div className="mb-3.5 mt-2.5"><Freshness state="stale">Stale: last updated 6 November</Freshness></div>
               <Commodities compact />
               <p className="mt-3.5"><TextLink to="/live">All live data</TextLink></p>
             </SideBlock>
           )}
-          {id === 'climate' && (
-            <SideBlock title="Global temperature">
+          {DEMO && id === 'climate' && (
+            <SideBlock title="Global temperature (sample data)">
               <div className="mt-2.5 text-[60px] font-extrabold leading-[0.95] tracking-[-0.045em]"><CountUp value={'+1.75°C'} /></div>
               <p className="mt-1.5 text-[14.5px] text-muted">October 2026 against the pre-industrial estimate. Copernicus, via RMetS.</p>
             </SideBlock>
@@ -190,6 +201,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
 
+          {mix.length > 0 && (
           <SideBlock title="How this desk publishes">
             <div role="img" aria-label="Share of stories by risk tier" className="mb-2.5 mt-3.5 flex h-2.5 gap-0.5 text-ink">
               {mix.map(([t, n]) => (
@@ -204,12 +216,15 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               {mix.map(([t, n]) => `${n} ${t} risk`).join(', ')}. High-risk stories need a named editor before they publish.
             </p>
           </SideBlock>
+          )}
 
+          {sources.length > 0 && (
           <SideBlock title="Sources used here">
             <ul className="pt-2 text-[14.5px] text-muted">
               {sources.map((s) => <li key={s} className="py-1">{s}</li>)}
             </ul>
           </SideBlock>
+          )}
         </aside>
       </div>
       <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />

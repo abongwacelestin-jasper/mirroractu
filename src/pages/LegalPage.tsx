@@ -6,15 +6,84 @@ import { STORIES, storyPath } from '@/data'
 import { MEDIA } from '@/data/media'
 import { ADVERTISERS, AIRLINES, FLIGHT_GALLERY, offerPath, offersPath } from '@/data/offers'
 import { useSiteActions } from '@/lib/actions'
+import { OFFERS } from '@/lib/features'
 import { eraseStoredData, storedData } from '@/lib/store'
-import { SimpleTable } from '@/pages/StandardsPage'
 
-const ROWS = [
-  ['Privacy', 'What reader data is collected and why', 'Draft pending legal review'],
-  ['Terms of use', 'Rules for using the site and its content', 'Draft pending legal review'],
-  ['Cookies', 'Consent choices for analytics and advertising', 'To be written with the consent tool'],
-  ['Accessibility', 'The standard the site meets and how to report a barrier', 'After the accessibility audit'],
-  ['Contact', 'Newsroom, corrections and advertising addresses', 'Published at launch'],
+/*
+ * The legal page. Everything said here about what is collected is true of the code as it
+ * stands. Details only the publisher can supply are left as visible placeholders in square
+ * brackets (see <Fill>): fill each one in before launch, and have the whole page reviewed.
+ */
+
+/** A detail the publisher must supply. Shown highlighted so it cannot be missed. */
+function Fill({ children }: { children: string }) {
+  return <mark className="bg-signal/25 px-1 font-semibold text-ink">[{children}]</mark>
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-24 border-t-2 border-ink pt-4 [&+&]:mt-12">
+      <h2 className="text-[26px] tracking-[-0.02em]">{title}</h2>
+      <div className="mt-3 space-y-3 text-[16px] leading-relaxed [&_li]:mt-1.5 [&_ul]:list-disc [&_ul]:pl-5">{children}</div>
+    </section>
+  )
+}
+
+type Row = { what: string; data: React.ReactNode; why: string; basis: string; kept: React.ReactNode }
+
+const ROWS: Row[] = [
+  {
+    what: 'Morning email',
+    data: 'Your email address, the country edition and language you signed up from, where on the site you signed up, and when you confirmed or unsubscribed. We also log each email we send you (address, subject, whether it was delivered).',
+    why: 'To send the newsletter you asked for, and to stop sending if an address bounces or reports spam.',
+    basis: 'Your consent, given when you confirm from the email we send. Withdraw it at any time with the unsubscribe link in every edition.',
+    kept: 'Until you unsubscribe. An address never confirmed is deleted after 30 days. After you unsubscribe the address is kept, marked as unsubscribed, so it is never emailed again; ask us to remove it completely. The email log is kept 90 days.',
+  },
+  {
+    what: 'Corrections',
+    data: 'What you tell us, the story it is about, and your email address if you choose to give one.',
+    why: 'To check and correct our reporting, and to reply to you if you asked.',
+    basis: 'Our legitimate interest in accurate reporting.',
+    kept: <>For <Fill>retention period for correction reports</Fill>, then deleted.</>,
+  },
+  ...(OFFERS
+    ? [
+        {
+          what: 'Advertiser enquiries',
+          data: 'Your email address and the offer you asked about.',
+          why: 'To pass your enquiry on and confirm we received it.',
+          basis: 'Your request (steps you asked us to take).',
+          kept: <>For <Fill>retention period for enquiries</Fill>, then deleted.</>,
+        },
+      ]
+    : []),
+  {
+    what: 'Reader account and comments',
+    data: 'Your email address, the display name you choose, the comments you post and when, your confirmation that you are 18 or over and that you accepted the terms and community guidelines (which version, and when), reports you make, and moderation decisions about your comments. A one-way hash of your IP address is stored with each comment.',
+    why: 'To let you sign in and comment, to moderate comments, and to prevent spam and abuse. The IP hash lets moderators link abusive comments without storing the address itself.',
+    basis: 'The agreement you accept when you create an account (the terms), and our legitimate interest in keeping the comments safe. Some moderation records are kept to meet legal duties about illegal content.',
+    kept: 'Until you delete your account. The IP hash is erased after 90 days. Sign-in links expire after 15 minutes and sign-in sessions after 90 days. When you delete a comment its text is removed within 30 days.',
+  },
+  {
+    what: 'Readership measurement (only if you allow it)',
+    data: 'Pages and stories opened and for how long, what is pressed, what is searched for, the site you came from (its name only), your country and language, and the kind of device (such as “phone, Android, Chrome”). The pages of one visit are linked by a random code. Readers are counted with a code that changes every day and cannot be turned back into an IP address.',
+    why: 'So editors know which stories are useful, and to rank Trends.',
+    basis: 'Your consent, through Cookie settings. Withdraw it at any time.',
+    kept: '90 days, then deleted.',
+  },
+  {
+    what: 'Delivering the site',
+    data: 'Your IP address and browser details, as every website receives them.',
+    why: 'To send you the pages, keep the service secure and limit abuse (for example too many requests from one address).',
+    basis: 'Our legitimate interest in running a secure website.',
+    kept: <>Not written to our database. Server logs are kept for <Fill>log retention period</Fill>.</>,
+  },
+]
+
+const PROCESSORS: [string, React.ReactNode][] = [
+  ['Resend (resend.com)', 'Sends our emails: the morning edition, confirmations, sign-in links and replies about corrections.'],
+  [ 'Hosting', <><Fill>hosting provider name and location</Fill> runs our servers and database.</>],
+  ['Google, only if you allow it', 'Google AdSense chooses and measures adverts (Cookie settings: Advertising by Google). Google Translate receives the page text when you read in another language (Cookie settings: Translation by Google).'],
 ]
 
 export function LegalPage() {
@@ -23,39 +92,115 @@ export function LegalPage() {
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
   }, [hash])
-  const flightPictures = [...AIRLINES.map((a) => ({ key: a.id, to: '/offers/flights#airlines', label: a.name, m: a.image })), ...FLIGHT_GALLERY.map((m) => ({ key: m.src, to: '/offers/flights#airlines', label: m.alt, m }))]
   const pictures = STORIES.filter((s) => MEDIA[s.id]).map((s) => ({ key: s.id, to: storyPath(s.id), label: s.h, m: MEDIA[s.id] }))
-  // Pictures on the advertiser offers pages, without repeating one already listed.
-  const seen = new Set(pictures.map((p) => p.m.src))
-  for (const a of ADVERTISERS) {
-    for (const x of [{ key: a.id, to: offersPath(a.category), label: a.name, m: a.image }, ...a.offers.map((o) => ({ key: o.id, to: offerPath(a, o), label: o.title, m: o.image }))]) {
-      if (!seen.has(x.m.src)) {
-        seen.add(x.m.src)
-        pictures.push(x)
+  if (OFFERS) {
+    // Pictures on the advertiser offers pages, without repeating one already listed.
+    const flightPictures = [...AIRLINES.map((a) => ({ key: a.id, to: '/offers/flights#airlines', label: a.name, m: a.image })), ...FLIGHT_GALLERY.map((m) => ({ key: m.src, to: '/offers/flights#airlines', label: m.alt, m }))]
+    const seen = new Set(pictures.map((p) => p.m.src))
+    for (const a of ADVERTISERS) {
+      for (const x of [{ key: a.id, to: offersPath(a.category), label: a.name, m: a.image }, ...a.offers.map((o) => ({ key: o.id, to: offerPath(a, o), label: o.title, m: o.image }))]) {
+        if (!seen.has(x.m.src)) {
+          seen.add(x.m.src)
+          pictures.push(x)
+        }
       }
     }
+    pictures.push(...flightPictures)
   }
-  pictures.push(...flightPictures)
 
   return (
     <>
-      <PageHeader title="Legal and contact" intro="These pages are being prepared for launch. Here is where each one stands." />
+      <PageHeader title="Legal and contact" intro="Who publishes MirrorActu, what we collect about readers and why, your rights, and how to reach us." />
       <Container className="grid gap-x-10 gap-y-10 pb-14 pt-6 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
-          <SimpleTable head={['Page', 'What it will cover', 'Status']} rows={ROWS} />
-          <p className="mt-7 text-lg text-muted">
-            In this preview nothing you type is sent or stored on a server. Saved stories, followed sections, reading history and text size stay in your browser.
-          </p>
+          <Section id="publisher" title="Who publishes MirrorActu">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15.5px]">
+              <dt className="text-muted">Publisher</dt><dd><Fill>Company legal name</Fill></dd>
+              <dt className="text-muted">Registered address</dt><dd><Fill>Registered address</Fill></dd>
+              <dt className="text-muted">Registration</dt><dd><Fill>Company registration number and register</Fill></dd>
+              <dt className="text-muted">Responsible editor</dt><dd><Fill>Name of the editor responsible for publication</Fill></dd>
+              <dt className="text-muted">Hosting</dt><dd><Fill>Hosting provider name and address</Fill></dd>
+            </dl>
+          </Section>
+
+          <Section id="privacy" title="Privacy notice">
+            <p>
+              <Fill>Company legal name</Fill> is responsible (the “controller”) for the personal data described here. Questions and requests about your data go to{' '}
+              <Fill>privacy contact email</Fill>.
+            </p>
+            <p>
+              Reading MirrorActu needs no account, and nothing optional runs before you choose in Cookie settings. What follows is everything we collect, why, and for how long.
+            </p>
+            <div className="!mt-5 space-y-5">
+              {ROWS.map((r) => (
+                <div key={r.what} className="border-t border-rule pt-3">
+                  <h3 className="text-[18px] font-semibold tracking-[-0.01em]">{r.what}</h3>
+                  <dl className="mt-2 grid gap-x-5 gap-y-1.5 text-[15px] sm:grid-cols-[120px_1fr]">
+                    <dt className="text-muted">What</dt><dd>{r.data}</dd>
+                    <dt className="text-muted">Why</dt><dd>{r.why}</dd>
+                    <dt className="text-muted">Legal basis</dt><dd>{r.basis}</dd>
+                    <dt className="text-muted">How long</dt><dd>{r.kept}</dd>
+                  </dl>
+                </div>
+              ))}
+            </div>
+            <h3 className="!mt-8 text-[18px] font-semibold">In your browser</h3>
+            <p>
+              Your preferences (saved stories, followed desks, edition, text size, your privacy choice and the like) are kept in your own browser, not on our servers; they are listed under{' '}
+              <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>. If you sign in to comment, a cookie keeps you signed in.
+              The site also keeps a copy of the last edition it loaded, so it can still be read offline.
+            </p>
+            <h3 className="!mt-8 text-[18px] font-semibold">Who else handles it</h3>
+            <ul>
+              {PROCESSORS.map(([name, text]) => (
+                <li key={name}><b className="font-semibold">{name}</b>: {text}</li>
+              ))}
+            </ul>
+            <p>We do not sell personal data. Some of these services may process data outside your country: <Fill>countries of transfer and the safeguards used, such as standard contractual clauses</Fill>.</p>
+            <h3 className="!mt-8 text-[18px] font-semibold">Age</h3>
+            <p>Reader accounts and comments are only for people aged 18 or over. You confirm your age when you create an account.</p>
+            <h3 className="!mt-8 text-[18px] font-semibold">Your rights</h3>
+            <p>You can ask to see, correct, export or delete your personal data, object to or restrict how we use it, and withdraw consent at any time. Most of this you can do yourself:</p>
+            <ul>
+              <li>Reader account: change your display name, download a copy of your profile and comments, or delete your account on <TextLink to="/account">your account page</TextLink>.</li>
+              <li>Morning email: the unsubscribe link at the foot of every edition.</li>
+              <li>Readership measurement, Google adverts and translation: <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>.</li>
+              <li>Anything in your browser: <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>, below.</li>
+              <li>Anything else, including corrections you sent: write to <Fill>privacy contact email</Fill>. We answer within one month.</li>
+            </ul>
+            <p>You also have the right to complain to a data protection authority: <Fill>name and website of the supervisory authority</Fill>.</p>
+            <p className="text-[14px] text-muted">Last updated <Fill>date this notice was last reviewed</Fill>.</p>
+          </Section>
+
+          <Section id="terms" title="Terms of use">
+            <p><Fill>Terms of use, to be supplied by the publisher after legal review</Fill></p>
+            <p>
+              Comments must follow the <TextLink to="/community">community guidelines</TextLink>. Comments are from readers and are not verified by MirrorActu.
+            </p>
+          </Section>
+
+          <Section id="contact" title="Contact">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15.5px]">
+              <dt className="text-muted">Newsroom</dt><dd><Fill>newsroom email</Fill></dd>
+              <dt className="text-muted">Corrections</dt><dd><button type="button" onClick={() => openCorrection()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Report a correction</button></dd>
+              <dt className="text-muted">Privacy</dt><dd><Fill>privacy contact email</Fill></dd>
+              <dt className="text-muted">Advertising</dt><dd><Fill>advertising email</Fill></dd>
+              <dt className="text-muted">Post</dt><dd><Fill>postal address</Fill></dd>
+            </dl>
+          </Section>
         </div>
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Things you can do now</h2>
-          <ul className="mt-1 text-[15.5px]">
-            <li className="border-b border-rule py-3"><button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Change cookie settings</button><span className="mt-0.5 block text-sm text-muted">Readership measurement and advertising, on or off.</span></li>
-            <li className="border-b border-rule py-3"><button type="button" onClick={() => openCorrection()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Report a correction</button><span className="mt-0.5 block text-sm text-muted">An editor checks every report against the sources.</span></li>
-            <li className="border-b border-rule py-3"><TextLink to="/how-we-work">Read how we work</TextLink><span className="mt-0.5 block text-sm text-muted">Sources, sign-off, AI, corrections and advertising.</span></li>
-            <li className="border-b border-rule py-3"><a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">See or erase your data</a><span className="mt-0.5 block text-sm text-muted">Everything this site keeps is in your browser.</span></li>
-            <li className="py-3"><a href="#credits" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Picture credits</a><span className="mt-0.5 block text-sm text-muted">Who made each photograph, and its licence.</span></li>
-          </ul>
+          <div className="lg:sticky lg:top-[92px]">
+            <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Things you can do now</h2>
+            <ul className="mt-1 text-[15.5px]">
+              <li className="border-b border-rule py-3"><button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Change cookie settings</button><span className="mt-0.5 block text-sm text-muted">Readership measurement, Google adverts and translation, on or off.</span></li>
+              <li className="border-b border-rule py-3"><TextLink to="/account">Your reader account</TextLink><span className="mt-0.5 block text-sm text-muted">Export or delete your profile and comments.</span></li>
+              <li className="border-b border-rule py-3"><button type="button" onClick={() => openCorrection()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Report a correction</button><span className="mt-0.5 block text-sm text-muted">An editor checks every report against the sources.</span></li>
+              <li className="border-b border-rule py-3"><TextLink to="/how-we-work">Read how we work</TextLink><span className="mt-0.5 block text-sm text-muted">Sources, sign-off, AI, corrections and advertising.</span></li>
+              <li className="border-b border-rule py-3"><a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">See or erase your browser data</a><span className="mt-0.5 block text-sm text-muted">What this site keeps in your browser.</span></li>
+              <li className="py-3"><a href="#credits" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Picture credits</a><span className="mt-0.5 block text-sm text-muted">Who made each photograph, and its licence.</span></li>
+            </ul>
+          </div>
         </aside>
       </Container>
 
@@ -65,9 +210,10 @@ export function LegalPage() {
         <Container>
           <h2 className="text-[28px]">Picture credits</h2>
           <p className="mt-2 max-w-[70ch] text-muted">
-            Photographs on MirrorActu, including those on advertiser offers, are file photos from Wikimedia Commons, used under the licence shown.
+            Photographs on MirrorActu{OFFERS ? ', including those on advertiser offers,' : ''} are file photos from Wikimedia Commons, used under the licence shown.
             They illustrate a subject and were not taken at the events reported. Each links to its original, where the full licence terms are given.
           </p>
+          {pictures.length === 0 && <p className="mt-6 text-muted">No photographs are in use at the moment.</p>}
           <ul className="mt-7 grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
             {pictures.map(({ key, to, label, m }) => {
               return (
@@ -106,13 +252,14 @@ const LABELS: Record<string, string> = {
   'ma-promo-seen': 'MirrorActu promo last shown',
   'ma-alerts-muted': 'Live alerts muted',
   'ma-lang-pref': 'Language you chose',
+  'ma-edition': 'Last edition loaded, for reading offline',
 }
 
 const describe = (value: string) => {
   try {
     const v = JSON.parse(value)
     if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? 'item' : 'items'}`
-    if (v && typeof v === 'object' && 'at' in v) return `Chosen ${new Date(v.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+    if (v && typeof v === 'object' && 'at' in v) return `${'edition' in v ? 'Saved' : 'Chosen'} ${new Date(v.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
   } catch {
     /* plain text */
   }
@@ -120,8 +267,8 @@ const describe = (value: string) => {
 }
 
 /**
- * The reader's data, in the open: what this site keeps in their browser, a copy to download,
- * and one button to erase it all. Nothing here is on a server, so there is nothing else to ask for.
+ * What this site keeps in the reader's browser, in the open: a copy to download, and one
+ * button to erase it all. Data on our servers is covered by the privacy notice above.
  */
 function YourData() {
   const [data, setData] = useState(storedData)
@@ -143,7 +290,7 @@ function YourData() {
         <div className="lg:col-span-4">
           <h2 className="text-[28px]">Your data</h2>
           <p className="mt-2 text-muted">
-            MirrorActu has no accounts and keeps nothing about you on a server. Your choices live in this browser, listed here. You can take a copy or erase them.
+            Your choices on this site live in this browser, listed here. You can take a copy or erase them. Your newsletter subscription and reader account are kept on our servers: see the privacy notice above.
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button type="button" onClick={download} disabled={!keys.length} className="rounded-full border-2 border-ink px-4 py-2 text-[14.5px] font-semibold transition-colors hover:bg-paper disabled:opacity-40">Download a copy</button>

@@ -1,2 +1,5 @@
-/** Demo mode: development, or a build with VITE_DEMO=true. Only then may snapshot content appear, always labelled "Sample data". */
+/**
+ * Demo mode: the bundled sample edition, sample sport and other stand-ins are shown only in
+ * development or when the site is built with VITE_DEMO=true. Production shows real data only.
+ */
 export const DEMO = import.meta.env.DEV || import.meta.env.VITE_DEMO === 'true'
