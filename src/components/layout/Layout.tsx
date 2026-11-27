@@ -24,6 +24,7 @@ import { EditionModal, LanguageOffer, TranslationBar } from '@/components/overla
 import { PartnerPromo } from '@/components/overlays/PartnerPromo'
 import { AppStatusBars, InstallPrompt } from '@/components/overlays/AppPrompts'
 import { HousePromo } from '@/components/overlays/HousePromo'
+import { useReader } from '@/lib/reader'
 import { TrendsModal } from '@/components/overlays/TrendsModal'
 import { SearchDialog } from '@/components/layout/SearchDialog'
 import { ToastProvider } from '@/components/overlays/Toast'
@@ -52,7 +53,11 @@ const isAdFree = (path: string) => AD_FREE.includes(path) || path.startsWith('/o
 export function Layout() {
   const preview = usePreviewState()
   usePageMeta()
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
+  const { reader } = useReader()
+  // No pop-ups in the way of someone who came to comment: signed-in readers, the account and
+  // guidelines pages, and a story opened at its comments (the sign-in link lands there).
+  const quiet = !!reader || pathname.startsWith('/account') || pathname === '/community' || hash === '#comments'
   const [search, setSearch] = useState<{ open: boolean; query: string }>({ open: false, query: '' })
   const [booting, setBooting] = useState(() => !hasBootSplash())
   const [routeLoading, setRouteLoading] = useState(false)
@@ -115,17 +120,18 @@ export function Layout() {
   // is made, so two popups never stack.
   // Popups queue: cookie choice first, then the welcome, then (much later) our own promo.
   useEffect(() => {
-    if (welcomeSeen || !consent || preview !== 'live') return
+    // Choosing desks shapes the front page, so it is offered there, not over a story being read.
+    if (welcomeSeen || !consent || preview !== 'live' || quiet || pathname !== '/') return
     const t = window.setTimeout(() => setWelcome(true), WELCOME_AFTER_MS)
     return () => window.clearTimeout(t)
-  }, [welcomeSeen, consent, preview])
+  }, [welcomeSeen, consent, preview, quiet, pathname])
 
   useEffect(() => {
     const rested = Date.now() - Number(trendsSeen) > DAY_MS
-    if (!welcomeSeen || welcome || !consent || !rested || preview !== 'live' || pathname === '/trends') return
+    if (!welcomeSeen || welcome || !consent || !rested || preview !== 'live' || pathname === '/trends' || quiet) return
     const t = window.setTimeout(() => setTrends(true), TRENDS_AFTER_MS)
     return () => window.clearTimeout(t)
-  }, [welcomeSeen, welcome, consent, trendsSeen, preview, pathname])
+  }, [welcomeSeen, welcome, consent, trendsSeen, preview, pathname, quiet])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -144,6 +150,8 @@ export function Layout() {
   const showSkeleton = preview === 'skeleton' || (preview === 'live' && routeLoading)
   const skeleton = <PageSkeleton kind={skeletonFor(pathname)} />
   const popupsAllowed = preview === 'live' && consent
+  /** Promotions and offers that rise over the page: never while the reader is commenting (see quiet). */
+  const promptsAllowed = popupsAllowed && !quiet
 
   return (
     <ToastProvider>
@@ -208,10 +216,10 @@ export function Layout() {
           {preview === 'live' && <ConsentModal settingsOpen={cookieSettings} onSettings={setCookieSettings} />}
           <AnchorAd enabled={HOUSE_ADS && popupsAllowed && !isAdFree(pathname)} />
           <LiveAlert enabled={popupsAllowed} />
-          <HousePromo enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
-          <LanguageOffer enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
-          <PartnerPromo enabled={PARTNER_PROMO && popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends && !isAdFree(pathname)} />
-          <InstallPrompt enabled={popupsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
+          <HousePromo enabled={promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
+          <LanguageOffer enabled={promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
+          <PartnerPromo enabled={PARTNER_PROMO && promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends && !isAdFree(pathname)} />
+          <InstallPrompt enabled={promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
           <TabBar />
         </div>
       </SiteActionsContext.Provider>

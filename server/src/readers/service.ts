@@ -1,6 +1,8 @@
 /**
  * Reader accounts: asking for a sign-in link, using it, the display name, export and deletion.
  */
+import { randomInt } from 'node:crypto'
+
 import { bump } from '../cache'
 import { config } from '../config'
 import { one, q } from '../db'
@@ -11,6 +13,9 @@ import { checkText } from '../comments/filter'
 import { READER_COLUMNS, newSecret, sha256, toReader } from './session'
 
 const TOKEN_MINUTES = 15
+/** Wrong codes allowed for one email before it stops working. */
+const CODE_TRIES = 5
+const codeHash = (email: string, code: string) => sha256(`${email}:${code}`)
 
 /** Only a path on this site, so the link cannot send a reader anywhere else. */
 export const safeNext = (next?: string) => (next && /^\/(?![/\\])[\w\-./?=&#%]*$/.test(next) && next.length <= 200 && !next.startsWith('/account/verify') ? next : '/')
@@ -23,8 +28,9 @@ export async function requestSignIn(email: string, o: { next?: string; subscribe
   const recent = await one("SELECT 1 FROM reader_tokens WHERE email = $1 AND created_at > now() - interval '2 minutes'", [email])
   if (recent) return
   const token = newSecret()
-  await q('INSERT INTO reader_tokens (token_hash, email, next_path, terms_version, expires_at) VALUES ($1, $2, $3, $4, $5)', [sha256(token), email, safeNext(o.next), config.termsVersion, new Date(Date.now() + TOKEN_MINUTES * 60000)])
-  sendLater({ to: email, kind: 'reader.signin', mail: T.readerSignIn({ site: siteUrl() }, { url: `${siteUrl()}/account/verify?t=${token}`, minutes: TOKEN_MINUTES }) })
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  await q('INSERT INTO reader_tokens (token_hash, email, next_path, terms_version, expires_at, code_hash) VALUES ($1, $2, $3, $4, $5, $6)', [sha256(token), email, safeNext(o.next), config.termsVersion, new Date(Date.now() + TOKEN_MINUTES * 60000), codeHash(email, code)])
+  sendLater({ to: email, kind: 'reader.signin', mail: T.readerSignIn({ site: siteUrl() }, { url: `${siteUrl()}/account/verify?t=${token}`, code, minutes: TOKEN_MINUTES }) })
   // The morning email has its own double opt-in: this only sends its confirmation email.
   if (o.subscribe) await requestSubscription(email, { source: 'account', lang: o.lang })
 }
@@ -39,6 +45,33 @@ export async function verifySignIn(token: string) {
     [sha256(token)]
   )
   if (!t) return null
+  return finishSignIn(t)
+}
+
+/**
+ * The reader typed the code from the email where they asked for it (their email app may open
+ * links in a browser of its own). Only the newest unused code for the address counts, and it
+ * stops working after a few wrong tries.
+ */
+export async function verifySignInCode(email: string, code: string) {
+  const t = await one<{ token_hash: string; code_hash: string | null; code_attempts: number }>(
+    'SELECT token_hash, code_hash, code_attempts FROM reader_tokens WHERE email = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1',
+    [email]
+  )
+  if (!t?.code_hash || t.code_attempts >= CODE_TRIES) return null
+  if (t.code_hash !== codeHash(email, code)) {
+    await q('UPDATE reader_tokens SET code_attempts = code_attempts + 1 WHERE token_hash = $1', [t.token_hash])
+    return null
+  }
+  const used = await one<{ email: string; next_path: string | null; terms_version: string | null; created_at: Date }>(
+    'UPDATE reader_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL RETURNING email, next_path, terms_version, created_at',
+    [t.token_hash]
+  )
+  return used ? finishSignIn(used) : null
+}
+
+/** Create the account the first time, and record the terms version and the 18+ declaration. */
+async function finishSignIn(t: { email: string; next_path: string | null; terms_version: string | null; created_at: Date }) {
   const row = await one(
     `INSERT INTO readers AS r (email, terms_version, terms_accepted_at, age_confirmed_at, last_seen_at) VALUES ($1, $2, $3, $3, now())
      ON CONFLICT (email) DO UPDATE SET last_seen_at = now(),

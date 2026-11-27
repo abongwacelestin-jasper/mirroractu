@@ -208,7 +208,7 @@ export async function sample(kind: TemplateId, who: { name: string }, assets?: s
     case 'staff.password':
       return T.passwordChanged(s, desk, { name: who.name, at: new Date() })
     case 'reader.signin':
-      return T.readerSignIn(s, { url: `${siteUrl()}/account/verify?t=sample-token`, minutes: 15 })
+      return T.readerSignIn(s, { url: `${siteUrl()}/account/verify?t=sample-token`, code: '482913', minutes: 15 })
     case 'comment.removed':
       return T.commentModerated(s, { outcome: 'removed', reason: 'The comment named a private person and gave their home address.', excerpt: 'An example comment…', storyTitle, storyUrl: siteUrl(), appealUrl: `${siteUrl()}/account?appeal=1`, canAppeal: true })
     case 'comment.restored':

@@ -19,7 +19,7 @@ import { config } from '../config'
 import { one, q } from '../db'
 import { checkComment } from '../comments/filter'
 import { EDIT_MINUTES, commentsChanged, counts, holdReasons, ipHash, mine, ownOut, postingLimit, report, storyByKey, thread, tidy } from '../comments/service'
-import { cleanName, deleteAccount, exportAccount, nameProblem, requestSignIn, verifySignIn } from '../readers/service'
+import { cleanName, deleteAccount, exportAccount, nameProblem, requestSignIn, verifySignIn, verifySignInCode } from '../readers/service'
 import { type Reader, currentReader, endReaderSession, isMuted, startReaderSession } from '../readers/session'
 
 const email = z.string().trim().toLowerCase().email().max(254)
@@ -77,6 +77,17 @@ export async function readerRoutes(app: FastifyInstance) {
     const p = z.object({ token: z.string().min(20).max(100) }).safeParse(req.body)
     const done = p.success ? await verifySignIn(p.data.token) : null
     if (!done) return reply.code(404).send({ error: 'This sign-in link has expired or was already used. Ask for a new one.' })
+    await startReaderSession(reply, done.readerId, req.headers['user-agent'])
+    return { ok: true, next: done.next }
+  })
+
+  /** The 6-digit code from the sign-in email, typed where the reader asked for it. */
+  app.post('/account/verify-code', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    priv(reply)
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    const p = z.object({ email, code: z.string().trim().regex(/^\d{6}$/) }).safeParse(req.body)
+    const done = p.success ? await verifySignInCode(p.data.email, p.data.code) : null
+    if (!done) return reply.code(400).send({ error: 'That code is not right, or it has expired. Check the newest email, or ask for a new one.' })
     await startReaderSession(reply, done.readerId, req.headers['user-agent'])
     return { ok: true, next: done.next }
   })

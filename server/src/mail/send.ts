@@ -51,7 +51,8 @@ async function resend(path: string, body: unknown): Promise<{ ok: true; data: an
 function notConfigured(m: Outgoing) {
   if (!config.production) {
     const link = m.mail.text.match(/https?:\/\/\S+/)?.[0]
-    console.log(`Mail not sent (RESEND_API_KEY is not set): ${m.kind} to ${m.to}: "${m.mail.subject}"${link ? `\n  first link: ${link}` : ''}`)
+    const code = m.mail.text.match(/code[^:\n]*: (\d{6})/)?.[1]
+    console.log(`Mail not sent (RESEND_API_KEY is not set): ${m.kind} to ${m.to}: "${m.mail.subject}"${link ? `\n  first link: ${link}` : ''}${code ? `\n  code: ${code}` : ''}`)
   }
   return record(m, 'not_configured')
 }

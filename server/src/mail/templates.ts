@@ -511,7 +511,7 @@ export const sectionName = (cat: string | undefined) => cap(cat ?? 'news')
 /* ---------- Reader accounts and comments ---------- */
 
 /** The sign-in link. Sent whatever the state of the account, so the form gives nothing away. */
-export function readerSignIn(s: Site, o: { url: string; minutes: number }): Mail {
+export function readerSignIn(s: Site, o: { url: string; code?: string; minutes: number }): Mail {
   const why = 'You are getting this because this address was entered to sign in to MirrorActu. If that was not you, ignore this email: nobody can sign in without the link.'
   return {
     subject: 'Your MirrorActu sign-in link',
@@ -525,6 +525,10 @@ export function readerSignIn(s: Site, o: { url: string; minutes: number }): Mail
         h1('Here is your sign-in link.') +
         p('Press the button to sign in to MirrorActu on this device. There is no password to remember.') +
         button(o.url, 'Sign in to MirrorActu', 'signal') +
+        (o.code
+          ? p(`Or type this code where you asked to sign in:`) +
+            `<p style="margin:0 0 18px;font:700 32px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:0.18em;color:${C.ink};">${esc(o.code)}</p>`
+          : '') +
         facts([
           ['Works for', `${o.minutes} minutes, once.`],
           ['First time here?', 'Signing in creates your reader account. You can export or delete it at any time from your account page.'],
@@ -532,7 +536,7 @@ export function readerSignIn(s: Site, o: { url: string; minutes: number }): Mail
         small(`If the button does not work, copy this address into your browser:<br><span style="word-break:break-all;color:${C.ink};">${esc(o.url)}</span>`) +
         small('Never forward this email: the link signs in whoever opens it.'),
     }),
-    text: plain(['Here is your sign-in link.', '', `Open this link to sign in to MirrorActu. It works once, for ${o.minutes} minutes:`, o.url, '', 'Never forward this email: the link signs in whoever opens it.'], why),
+    text: plain(['Here is your sign-in link.', '', `Open this link to sign in to MirrorActu. It works once, for ${o.minutes} minutes:`, o.url, ...(o.code ? ['', `Or type this code where you asked to sign in: ${o.code}`] : []), '', 'Never forward this email: the link and the code sign in whoever uses them.'], why),
   }
 }
 

@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom'
 import { Modal } from '@/components/overlays/Modal'
 import { buttonClass } from '@/components/ui'
 import { ApiError, api } from '@/lib/api'
+import { currentReader, refreshReader } from '@/lib/reader'
+import { useToast } from '@/components/overlays/Toast'
 import { currentLanguage } from '@/lib/translate'
 
 /**
@@ -18,6 +20,10 @@ export function SignInDialog({ open, onClose, next, reason }: { open: boolean; o
   const [subscribe, setSubscribe] = useState(false)
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
   const [message, setMessage] = useState('')
+  const [code, setCode] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [codeMessage, setCodeMessage] = useState('')
+  const toast = useToast()
 
   const close = () => {
     onClose()
@@ -25,6 +31,8 @@ export function SignInDialog({ open, onClose, next, reason }: { open: boolean; o
     window.setTimeout(() => {
       setState('idle')
       setMessage('')
+      setCode('')
+      setCodeMessage('')
     }, 300)
   }
 
@@ -35,10 +43,49 @@ export function SignInDialog({ open, onClose, next, reason }: { open: boolean; o
           <p className="pop flex size-12 items-center justify-center rounded-full bg-ink text-white"><MailCheck className="size-6" /></p>
           <h2 className="mt-4 pr-8 text-[26px] font-extrabold tracking-[-0.03em]">Check your email</h2>
           <p className="mt-2 text-[16px] text-muted">
-            If <b className="text-ink" translate="no">{email}</b> can receive email, a sign-in link is on its way. It works once, for 15 minutes. Open it on this device.
+            If <b className="text-ink" translate="no">{email}</b> can receive email, a sign-in link and a 6-digit code are on their way. Both work once, for 15 minutes.
           </p>
-          <p className="mt-3 text-[14px] text-muted">Nothing after a few minutes? Look in your spam folder, or ask again in two minutes.</p>
-          <button type="button" onClick={close} className={buttonClass({ size: 'sm', className: 'mt-5' })}>Done</button>
+          {/* The code signs in this browser even when the email app opens links in a browser of its own. */}
+          <form
+            noValidate
+            className="mt-5 border-t border-rule pt-4"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const c = code.replace(/\D/g, '')
+              if (c.length !== 6) return setCodeMessage('The code has 6 digits.')
+              setChecking(true)
+              setCodeMessage('')
+              try {
+                await api('/account/verify-code', { body: { email: email.trim(), code: c } })
+                await refreshReader()
+                const name = currentReader()?.displayName
+                toast(name ? `Signed in as ${name}.` : "You're signed in. Choose a display name to start commenting.", undefined, 6000)
+                close()
+              } catch (err) {
+                setCodeMessage(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+              } finally {
+                setChecking(false)
+              }
+            }}
+          >
+            <label htmlFor="ma-signin-code" className="block text-sm font-semibold">Type the code from the email</label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="ma-signin-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={7}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="123456"
+                className="w-[9.5em] border border-ink/35 bg-white px-3 py-2.5 font-mono text-[18px] tracking-[0.2em]"
+              />
+              <button type="submit" disabled={checking} className={buttonClass({ className: 'disabled:opacity-60' })}>{checking ? 'Checking…' : 'Sign in'}</button>
+            </div>
+            <p role="status" className="mt-2 min-h-5 text-sm text-signal">{codeMessage}</p>
+          </form>
+          <p className="mt-1 text-[14px] text-muted">Or press the button in the email. If your email app opens it in its own browser, use the code here instead. Nothing after a few minutes? Look in your spam folder, or ask again in two minutes.</p>
+          <button type="button" onClick={close} className={buttonClass({ size: 'sm', variant: 'line', className: 'mt-4' })}>Close</button>
         </div>
       ) : (
         <form
