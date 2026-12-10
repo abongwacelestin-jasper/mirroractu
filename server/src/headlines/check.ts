@@ -285,6 +285,9 @@ assert.deepEqual(searchTerms("x' | !y & (z) :* <-> cop31"), ['cop31'])
 assert.deepEqual(searchTerms("rob'); DROP TABLE x; --"), ['rob', 'drop', 'table'])
 assert.equal(tsQueryText(['kenya', 'oil']), "'kenya' & 'oil':*")
 assert.equal(tsQueryText(['g', '7']), "'g' & '7'")
+// Modifier letters that unaccent turns into ' or : (ʼ ʹ ʻ ˈ ː, and ŉ, which NFKC makes ʼn) split words; nothing quote-like reaches the tsquery.
+assert.deepEqual(searchTerms('\u0149 kenya\u02BCs \u02B9oil\u02D0'), ['kenya', 'oil'])
+assert.equal(tsQueryText(["ke'nya", 'o\\il']), "'kenya' & 'oil':*")
 assert.ok(searchTerms('a b c d e f g h i j k l').length <= 8)
 assert.ok(!/['&|!:()<>\\]/.test(searchTerms(`'"&|!:()<>\\ test`).join('')))
 

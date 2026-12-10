@@ -1,12 +1,22 @@
+# Never sent to the image build: dependencies (installed fresh), earlier builds, git, local
+# settings and secrets, and Claude's working copies.
 node_modules
 server/node_modules
 server/dist
 dist
+dist-*
 .git
 .gitignore
+.claude
 .DS_Store
-.env.local
-.env.production
+*.log
+# Every local settings file. Production settings come from the host's variables, never a file.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
 *.md
 Dockerfile
 docker-compose.yml

@@ -7,8 +7,9 @@
 import assert from 'node:assert/strict'
 
 import { bibEscape, bibtex, coins, cslJson, dateParts, formatStyle, highwireDate, parseName, ris, type Work } from '../../../src/lib/cite'
-import { nextReaction, publisherAnswer, trendMatches, voterId } from './details'
-import { LIMITS, META_FIELDS, type MetaRow, betterDescription, countWords, isPrivateIp, metaColumns, parseMeta, robotsAllows, robotsRules, safeLookup, urlAllowed } from './publisher'
+import { COUNTED_VOTER, nextReaction, publisherAnswer, reactionOrigin, trendMatches, voterId } from './details'
+import { publicItem } from './lists'
+import { LIMITS, META_FIELDS, type MetaRow, betterDescription, countWords, isPrivateIp, metaColumns, parseMeta, robotsAllows, robotsRules, ruleMatches, safeGet, safeLookup, stripTags, urlAllowed } from './publisher'
 import { acceptSummary, namesIn, pickEntities } from './wiki'
 
 export async function checkDetails(): Promise<string> {
@@ -214,6 +215,52 @@ Disallow: /world/secret
   assert.equal(csl[0].issued, undefined)
   assert.deepEqual(JSON.parse(cslJson(base))[0].issued, { 'date-parts': [[2026, 12, 10]] })
   assert.ok(coins(base).startsWith('ctx_ver=Z39.88-2004&') && coins(base).includes('rft.au=Jane%20Doe') && coins(base).includes('rft_id=https%3A%2F%2Fwww.standardmedia.co.ke%2Ffloods'))
+
+
+  /* ---------- Security: hostile pages, links and votes (regression) ---------- */
+  {
+    // Patterns that once backtracked for minutes on 1.5 MB of hostile HTML must finish at once.
+    const timed = (label: string, fn: () => unknown, ms = 1500) => {
+      const t = Date.now()
+      fn()
+      assert.ok(Date.now() - t < ms, `${label} took ${Date.now() - t} ms`)
+    }
+    const big = 1_400_000
+    timed('unclosed <meta', () => parseMeta('<html><head>' + '<meta a'.repeat(big / 7), 'https://x.example/a'))
+    timed('one huge meta attribute', () => parseMeta('<html><head><meta ' + 'a'.repeat(big) + '></head>', 'https://x.example/a'))
+    timed('unclosed <script', () => parseMeta('<script '.repeat(big / 8), 'https://x.example/a'))
+    timed('scripts with no end', () => parseMeta('<script type="application/ld+json">{'.repeat(big / 36), 'https://x.example/a'))
+    timed('unclosed <article', () => parseMeta('<article>'.repeat(big / 9), 'https://x.example/a'))
+    timed('many "<"', () => countWords('<'.repeat(big) + ' words here'))
+    timed('spaces in an author', () => parseMeta(`<head><script type="application/ld+json">${JSON.stringify({ '@type': 'NewsArticle', author: 'a' + ' '.repeat(big / 2) + 'b' })}</script></head>`, 'https://x.example/a'))
+    timed('robots wildcards', () => robotsAllows([{ allow: false, path: '/' + '*a'.repeat(40) + 'b' }], '/' + 'a'.repeat(4000)))
+    // The rewritten pieces still mean what they meant.
+    for (const t of ['a <b>c</b> d', 'x < y', '<<a>>', 'no tags', 'a <b c="d>e">f', '<unclosed']) assert.equal(stripTags(t), t.replace(/<[^>]*>/g, ' '), t)
+    assert.ok(ruleMatches('/private', '/private/x') && !ruleMatches('/private', '/public'))
+    assert.ok(ruleMatches('/*.pdf$', '/a/b.pdf') && !ruleMatches('/*.pdf$', '/a/b.pdf?x=1'))
+    assert.ok(ruleMatches('/a*b*c', '/a-x-b-y-c-z') && !ruleMatches('/a*b*c', '/a-x-c-b'))
+    assert.ok(ruleMatches('*', '/anything') && ruleMatches('/', '/'))
+    assert.ok(!robotsAllows([{ allow: false, path: '/news/*/print' }], '/news/2026/print') && robotsAllows([{ allow: false, path: '/news/*/print' }], '/news/2026/web'))
+    const ld = parseMeta(`<head><SCRIPT data-x="1" TYPE="application/ld+json">${JSON.stringify({ '@type': 'NewsArticle', author: { '@type': 'Person', name: 'Ama Owusu' } })}</SCRIPT><script>var x = "<script>"</script></head>`, 'https://x.example/a')
+    assert.deepEqual(ld.authors, ['Ama Owusu'], 'JSON-LD still read, in any case')
+    // A page that never answers its headers past the deadline is dropped (no network needed: an address that refuses).
+    await assert.rejects(safeGet('http://127.0.0.1/'), /not allowed/)
+    await assert.rejects(safeGet('http://[::ffff:7f00:1]/'), /not allowed/)
+    await assert.rejects(safeGet('file:///etc/passwd'), /not allowed/)
+    // An outlet's address is shown as a link: http(s) only.
+    assert.equal(publicItem({ title: 't', url: 'https://a.example/x', source: { name: 'A', url: 'javascript:alert(1)' } }, false).source.url, null)
+    assert.equal(publicItem({ title: 't', url: 'https://a.example/x', source: { name: 'A', url: 'https://a.example' } }, false).source.url, 'https://a.example')
+    // Anonymous votes: one origin per network (an IPv6 /64) and day; never the address itself.
+    const o = reactionOrigin('203.0.113.9', '2026-12-10')
+    assert.match(o, /^[a-f0-9]{24}$/)
+    assert.ok(!o.includes('203'))
+    assert.equal(reactionOrigin('::ffff:203.0.113.9', '2026-12-10'), o, 'an IPv4 address seen as IPv6 is the same origin')
+    assert.notEqual(reactionOrigin('203.0.113.10', '2026-12-10'), o)
+    assert.notEqual(reactionOrigin('203.0.113.9', '2026-12-11'), o, 'a new origin each day')
+    assert.equal(reactionOrigin('2001:db8:1:2:aaaa::1', '2026-12-10'), reactionOrigin('2001:db8:1:2:bbbb::9', '2026-12-10'), 'one /64 is one origin')
+    assert.notEqual(reactionOrigin('2001:db8:1:2::1', '2026-12-10'), reactionOrigin('2001:db8:1:3::1', '2026-12-10'))
+    assert.ok(COUNTED_VOTER.includes("'r:%'") && COUNTED_VOTER.includes('origin'), 'readers count each; anonymous votes by origin')
+  }
 
   return 'metadata, address guard, robots.txt, Wikipedia names, trends, reactions and citations'
 }

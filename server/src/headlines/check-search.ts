@@ -144,5 +144,62 @@ assert.equal(leaked.length, 0)
 const cols = (await q<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_name = 'search_queries'")).map((c) => c.column_name).sort()
 assert.deepEqual(cols, ['day', 'query', 'searches', 'sessions'], 'no column that could hold who searched')
 
+// Letters that unaccent turns into quotes once made to_tsquery fail (a 500 for the reader).
+for (const odd of ['\u0149', 'kenya\u02BC', '\u02B9\u02BB\u02BC\u02BD\u02C8\u02D0 nairobi', `${tag}\u02BC`]) {
+  const a = await S.search({ q: odd })
+  assert.ok(Array.isArray(a.items), odd)
+}
+
+// Reactions: device ids are the caller's own word, so anonymous votes count once per origin (regression).
+{
+  const D = await import('./details')
+  const item = id(1)
+  const here = D.reactionOrigin('198.51.100.7')
+  for (let i = 0; i < 12; i++) await D.setReaction(item, D.voterId(null, `fake-device-${run}-${i}`.padEnd(16, 'x'))!, 1, here)
+  assert.deepEqual(await D.reactionCounts(item), { up: 1, down: 0 }, 'a dozen made-up devices on one address are one like')
+  await D.setReaction(item, D.voterId(null, `other-device-${run}`.padEnd(16, 'x'))!, 1, D.reactionOrigin('198.51.100.8'))
+  await D.setReaction(item, 'r:987654', 1, here)
+  assert.deepEqual(await D.reactionCounts(item), { up: 3, down: 0 }, 'another address and a signed-in reader count')
+  await D.setReaction(item, D.voterId(null, `down-device-${run}`.padEnd(16, 'x'))!, -1, here)
+  assert.deepEqual(await D.reactionCounts(item), { up: 3, down: 1 })
+  await q('INSERT INTO headline_reactions (item_id, voter, value) VALUES ($1, $2, 1)', [item, D.voterId(null, `legacy-device-${run}`.padEnd(16, 'x'))])
+  assert.equal((await D.reactionCounts(item)).up, 4, 'votes from before origins count one each')
+  const stored = await q("SELECT origin FROM headline_reactions WHERE item_id = $1 AND voter = 'r:987654'", [item])
+  assert.equal(stored[0].origin, null, 'a signed-in reader has no origin stored')
+  const liked = await D.mostLiked(5)
+  assert.ok(Array.isArray(liked.items))
+}
+
+// SEO fragments (seo.ts): an address in other letter case must not be cached as the real page's
+// answer, and an editor's source link that is not http(s) never becomes a link (regression).
+{
+  const SEO = await import('../seo')
+  const slug = `sec-${run}-story`
+  await q(
+    `INSERT INTO stories (id, slug, data, cats, tier, story_date) VALUES ($1, $1, $2, '{world}', 'low', current_date)`,
+    [slug, JSON.stringify({ h: 'A </script><script>alert(1)</script> headline', st: 'Short <b>text</b>', what: 'What', why: 'Why', ok: [], un: [], cats: ['world'], src: [['Agency', 'Label', 'javascript:alert(1)'], ['Agency', 'Real', 'https://src.example/a']] })]
+  )
+  const wrongCase = await SEO.headHtml(`/story/${slug.toUpperCase()}`)
+  assert.ok(wrongCase.includes('noindex'), 'the upper-case address is not a page')
+  const head = await SEO.headHtml(`/story/${slug}`)
+  assert.ok(!head.includes('content="noindex'), 'the real page is not served the not-found answer cached for another case')
+  assert.ok(head.includes('A &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; headline'), 'titles escaped in tags')
+  assert.ok(!/<\/script><script>alert/i.test(head), 'nothing closes the JSON-LD script early')
+  assert.ok(!head.includes('javascript:') && head.includes('https://src.example/a'), 'only http(s) sources in isBasedOn')
+  const bodyHtml = await SEO.bodyHtml(`/story/${slug}`)
+  assert.ok(!bodyHtml.includes('<b>') && !bodyHtml.includes('href="javascript'), 'body escaped')
+  assert.equal(SEO.webLink('javascript:alert(1)'), false)
+  assert.equal(SEO.webLink('//evil.example'), false)
+  assert.equal(SEO.webLink('/story/x'), true)
+  await q('DELETE FROM stories WHERE id = $1', [slug])
+}
+
+// The in-memory cache has a ceiling, however many new keys callers make (regression).
+{
+  const C = await import('../cache')
+  for (let i = 0; i < C.MEMORY_MAX + 500; i++) await C.cached('check', `flood:${run}:${i}`, 600, async () => i)
+  assert.ok(C.memorySize() <= C.MEMORY_MAX, `memory cache holds ${C.memorySize()}`)
+}
+
 await pool.end()
 console.log(`Search check passed (unaccent ${has.has('unaccent') ? 'on' : 'off'}, pg_trgm ${has.has('pg_trgm') ? 'on' : 'off'}).`)

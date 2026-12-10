@@ -104,7 +104,7 @@ async function lookup(name: string): Promise<Background | null> {
       const s: any = await res.json()
       if (acceptSummary(name, s)) {
         const extract = s.extract.length > EXTRACT_MAX ? s.extract.slice(0, EXTRACT_MAX - 1).replace(/\s+\S*$/, '') + '…' : s.extract
-        const url = typeof s.content_urls?.desktop?.page === 'string' ? s.content_urls.desktop.page : `https://en.wikipedia.org/wiki/${encodeURIComponent(s.title.replace(/ /g, '_'))}`
+        const url = typeof s.content_urls?.desktop?.page === 'string' && /^https:\/\/[a-z-]+\.wikipedia\.org\//.test(s.content_urls.desktop.page) ? s.content_urls.desktop.page : `https://en.wikipedia.org/wiki/${encodeURIComponent(s.title.replace(/ /g, '_'))}`
         found = { title: String(s.title).slice(0, 200), extract, description: typeof s.description === 'string' ? s.description.slice(0, 200) : null, url, licence: LICENCE }
       }
     } else if (res.status >= 500 || res.status === 429) {

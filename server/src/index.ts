@@ -51,34 +51,91 @@ import { startHeadlines } from './headlines/engine'
 checkConfig()
 startCache()
 
+/**
+ * A request's address as it may be written to the log: the path, and the names of its query
+ * parameters but never their values. Search words (?q=), the one-time links in emails
+ * (?t=, ?token=, ?code=) and anything else a reader typed stay out of the logs.
+ */
+export function logUrl(url: string) {
+  const at = url.indexOf('?')
+  if (at < 0) return url
+  const names = url
+    .slice(at + 1)
+    .split('&')
+    .map((pair) => pair.split('=')[0])
+    .filter((name) => /^[A-Za-z0-9_.[\]-]{1,40}$/.test(name))
+  return `${url.slice(0, at)}${names.length ? '?' + names.map((n) => `${n}=…`).join('&') : ''}`
+}
+
+/**
+ * Who a request counts against in the rate limits: its address, with an IPv6 address cut to its
+ * /64 network (one home or phone usually owns a whole /64 and could otherwise use a new address
+ * for every request). IPv4 addresses written as IPv6 (::ffff:1.2.3.4) count as IPv4.
+ */
+export function rateKey(ip: string) {
+  const v4 = ip.match(/^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i)
+  if (v4) return v4[1]
+  if (!ip.includes(':')) return ip
+  const [head, tail = ''] = ip.toLowerCase().split('::')
+  const left = head ? head.split(':') : []
+  const right = ip.includes('::') && tail ? tail.split(':') : []
+  const groups = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left
+  return groups.slice(0, 4).map((g) => g || '0').join(':') + '::/64'
+}
+
 const app = Fastify({
   logger: {
     level: config.logLevel,
-    redact: ['req.headers.cookie', 'req.headers.authorization'],
+    redact: { paths: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-admin-gateway-key"]', 'res.headers["set-cookie"]'], censor: '[redacted]' },
     serializers: {
-      // What readers search for never reaches the logs: the query string of search requests is dropped.
+      // Query strings never reach the logs (see logUrl), nor do headers: no cookies, keys or tokens.
       req: (req) => ({
         method: req.method,
-        url: /\/search\b/.test(req.url) ? req.url.split('?')[0] : req.url,
+        url: logUrl(req.url),
         host: req.host,
         remoteAddress: req.ip,
       }),
     },
   },
-  // Behind nginx / a platform proxy: take the reader's address from X-Forwarded-For.
-  trustProxy: true,
+  // The API is reached through the site's or the dashboard's web server (deploy/nginx.*.conf.template)
+  // over the private network, and that server replaces X-Forwarded-For with the one address it worked
+  // out for the caller. So X-Forwarded-For is believed only from a private address (TRUST_PROXY in
+  // config.ts), and only its last entry: whatever a caller writes in front of it never counts, and a
+  // caller that reaches the API some other way is taken at its own address.
+  trustProxy: config.trustProxy,
   bodyLimit: 64 * 1024,
+  // Slow or stalled callers are cut off rather than holding a connection open.
+  requestTimeout: 30_000,
 })
 
 await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, crossOriginResourcePolicy: { policy: 'same-site' } })
 await app.register(cookie)
 // With Redis the limits are shared by every API instance. If Redis is down, requests are let through.
-await app.register(rateLimit, { max: config.rateLimitPerMinute, timeWindow: '1 minute', redis: redisClient() ?? undefined, skipOnError: true, nameSpace: 'ma:rate:' })
+// Counted per address (rateKey: an IPv6 address by its /64); route limits use the same key.
+await app.register(rateLimit, { max: config.rateLimitPerMinute, timeWindow: '1 minute', redis: redisClient() ?? undefined, skipOnError: true, nameSpace: 'ma:rate:', keyGenerator: (req) => rateKey(req.ip) })
+
+// Answers are private unless a route says otherwise: anything without its own Cache-Control is
+// never stored by a browser, Cloudflare or any other cache, and nothing that sets a cookie is.
+app.addHook('onSend', async (_req, reply, payload) => {
+  if (reply.getHeader('set-cookie')) reply.header('Cache-Control', 'private, no-store')
+  else if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-store')
+  return payload
+})
+
+// One answer for every address that does not exist, the same as the dashboard's routes give when
+// a request did not come through the dashboard, so neither can be told apart from the other.
+app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'Not found.' }))
 
 // Never leak stack traces or SQL to a caller.
 app.setErrorHandler((err: any, req, reply) => {
   if (err instanceof ZodError) return reply.code(400).send({ error: 'Bad request.' })
-  if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.statusCode === 429 ? 'Too many requests. Wait a minute and try again.' : err.message })
+  // Fastify's own 4xx errors (bad JSON, body too large, wrong content type) have plain messages; any
+  // other error is described in general terms so nothing internal (SQL, paths) reaches the caller.
+  const status = Number(err.statusCode)
+  if (status >= 400 && status < 500) {
+    const message = status === 429 ? 'Too many requests. Wait a minute and try again.' : status === 413 ? 'That is too large.' : typeof err.code === 'string' && err.code.startsWith('FST_') ? err.message : 'Bad request.'
+    return reply.code(status).send({ error: message })
+  }
   req.log.error(err)
   return reply.code(500).send({ error: 'Something went wrong on our side.' })
 })

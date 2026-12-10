@@ -26,6 +26,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g,
 const xml = (s: unknown) => esc(s).replace(/'/g, '&apos;')
 /** JSON that is safe inside a <script> tag. */
 const json = (o: unknown) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '')
+/** An address that may be a link: http(s), or a path on this site. Anything else (javascript:, data:) is not. */
+export const webLink = (u: unknown): u is string => typeof u === 'string' && (/^https?:\/\//i.test(u) || /^\/(?![/\\])/.test(u))
 const abs = (path: string) => (/^https?:/.test(path) ? path : siteUrl() + path)
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -207,7 +209,7 @@ async function describe(raw: string): Promise<Page> {
           author: { '@type': 'Organization', name: `${SITE_NAME} ${d.desk ?? 'newsroom'}`, url: abs('/how-we-work') },
           publisher: organization(),
           ...((d.countries ?? []).length ? { about: d.countries.map((c: string) => ({ '@type': 'Country', name: getCountry(c).name })) } : {}),
-          ...((d.src ?? []).some((s: string[]) => s[2]) ? { isBasedOn: d.src.filter((s: string[]) => s[2]).map((s: string[]) => s[2]) } : {}),
+          ...((d.src ?? []).some((s: string[]) => webLink(s[2])) ? { isBasedOn: d.src.filter((s: string[]) => webLink(s[2])).map((s: string[]) => s[2]) } : {}),
         },
         breadcrumbs(crumbs),
       ],
@@ -310,7 +312,11 @@ async function describe(raw: string): Promise<Page> {
 }
 
 const page = (raw: string) => {
-  const key = raw.split('?')[0].toLowerCase().slice(0, 300) + (raw.endsWith('?c') ? '?c' : raw.includes('?') ? '?' : '')
+  // The key is the address exactly as asked (not lower-cased): /story/MY-SLUG, which is not a page,
+  // must not be cached as the answer for /story/my-slug (a "not found, noindex" served for the real story).
+  const path = raw.split('?')[0]
+  if (path.length > 300) return cached('content', 'seo:<too-long>', 120, () => describe('/__too_long__'))
+  const key = path + (raw.endsWith('?c') ? '?c' : raw.includes('?') ? '?' : '')
   return cached('content', `seo:${key}`, 120, () => describe(raw))
 }
 
@@ -394,7 +400,7 @@ export async function headHtml(raw: string): Promise<string> {
 export async function bodyHtml(raw: string): Promise<string> {
   const p = await page(raw)
   const c = p.content
-  const a = (l: Link) => `<li><a href="${esc(l.url)}">${esc(l.h)}</a>${l.note ? `: ${esc(l.note)}` : ''}</li>`
+  const a = (l: Link) => `<li>${webLink(l.url) ? `<a href="${esc(l.url)}">${esc(l.h)}</a>` : esc(l.h)}${l.note ? `: ${esc(l.note)}` : ''}</li>`
   return [
     '<noscript>',
     '<div style="max-width:760px;margin:0 auto;padding:32px 20px;background:#fff;color:#0e1424;font:17px/1.6 system-ui,sans-serif">',

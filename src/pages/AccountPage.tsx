@@ -13,6 +13,7 @@ import { NameForm, OwnComment, timeAgo } from '@/components/comments/Comments'
 import { SignInDialog } from '@/components/comments/SignInDialog'
 import { Button, ButtonLink, Container, PageHeader, TextLink, buttonClass } from '@/components/ui'
 import { ApiError, api } from '@/lib/api'
+import { takeSignInToken } from '@/lib/signinToken'
 import { currentReader, refreshReader, signOut, updateReader, useReader } from '@/lib/reader'
 import { useToast } from '@/components/overlays/Toast'
 import { useSiteActions } from '@/lib/actions'
@@ -38,7 +39,7 @@ function Verify() {
     if (started.current) return
     started.current = true
     const url = new URL(location.href)
-    const token = url.searchParams.get('t') ?? ''
+    const token = takeSignInToken() ?? url.searchParams.get('t') ?? ''
     url.searchParams.delete('t')
     history.replaceState(history.state, '', url.pathname + url.search + url.hash)
     if (!token) return setFailed('This link is incomplete. Open it again from the email, or ask for a new one.')

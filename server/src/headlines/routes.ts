@@ -27,12 +27,12 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
-import { audit, requireUser, sameOrigin, throughAdminGateway, userOf, visitorHash } from '../auth'
+import { audit, requireUser, sameOrigin, throughAdminGateway, userOf } from '../auth'
 import { bump, cached } from '../cache'
 import { q } from '../db'
 import { currentReader } from '../readers/session'
 import { countryFromHeaders } from '../trends'
-import { REPORT_REASONS, headlineDetails, mostLiked, myReaction, reactionCounts, reportItem, setReaction, voterId } from './details'
+import { REPORT_REASONS, headlineDetails, mostLiked, myReaction, reactionCounts, reactionOrigin, reportItem, setReaction, voterId } from './details'
 import { detailsUsage } from './publisher'
 import { ANSWER_MAX, deskTops, headlineItem, headlines, headlinesStatus, searchHeadlines } from './engine'
 
@@ -122,7 +122,8 @@ export async function headlinesRoutes(app: FastifyInstance) {
     if (!voter) return reply.code(400).send({ error: 'This browser could not be recognised. Allow site storage and try again.' })
     const known = await q('SELECT 1 FROM headline_items WHERE id = $1', [id])
     if (!known.length) return reply.code(404).send({ error: 'Not found.' })
-    const answer = await setReaction(id, voter, p.data.value)
+    // Not signed in: the device id is the browser's own word, so the vote counts once per origin (details.ts).
+    const answer = await setReaction(id, voter, p.data.value, reader ? null : reactionOrigin(req.ip))
     await bump('reactions')
     return answer
   })
@@ -141,8 +142,9 @@ export async function headlinesRoutes(app: FastifyInstance) {
     const p = z.object({ reason: z.enum(REPORT_REASONS), note: z.string().trim().max(500).optional(), device: z.string().max(64).optional() }).safeParse(req.body ?? {})
     if (!p.success) return reply.code(400).send({ error: 'Choose what is wrong.' })
     const reader = await currentReader(req)
-    // One report per reason per reader (or browser, or failing both, per address for the day).
-    const reporter = voterId(reader ? Number(reader.id) : null, device(req, p.data)) ?? `v:${visitorHash(req)}`
+    // One report per reason per signed-in reader, or per network address and day otherwise: a device
+    // id is whatever the caller sends, so it cannot tell one person from many.
+    const reporter = reader ? `r:${reader.id}` : `v:${reactionOrigin(req.ip)}`
     const ok = await reportItem(id, p.data.reason, p.data.note || null, reporter)
     if (!ok) return reply.code(404).send({ error: 'Not found.' })
     return { ok: true }

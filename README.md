@@ -125,6 +125,33 @@ Two roles: **editor** (stories, wire, inbox) and **administrator** (everything).
   cookie of their own (`ma_reader`). The sign-in answer is the same whether or not an address has an account.
 - Comments are plain text only. Comment text never goes into a shared cache or onto the live connection, and the
   addresses of commenters are never shown. Sport and other provider keys stay on the server.
+- **Web server headers** (`deploy/nginx.*.conf.template`). Every response carries a Content-Security-Policy,
+  HSTS (one year, subdomains), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy`. Set them in the
+  `server` block only: nginx drops every server-level `add_header` from a `location` that has one of its own,
+  which is why caching is chosen by a `map` and not per location.
+- **Content-Security-Policy.** No inline script runs unless it carries the page's nonce. Vite writes the placeholder
+  `MA_CSP_NONCE` on every script it emits (`html.cspNonce` in `vite.config.ts`) and nginx swaps it for a fresh
+  random value (`$request_id`) per request. On the public site the only other script sources are named one by
+  one: Cloudflare's visitor statistics (Cloudflare adds it to each page), Google Translate, and Google's adverts
+  and video adverts when a reader allows them. Pictures may come from any https address (outlets' own pictures).
+  The dashboard allows no other site's scripts at all. A new third-party
+  script, frame or API needs its address added to the policy, or the browser blocks it (the console says which).
+- **The reader's address.** Cloudflare, then Railway's edge, then nginx, then the API. nginx takes the address
+  from `X-Real-IP` (written by Railway's edge), or from `CF-Connecting-IP` only when the request really came
+  from one of Cloudflare's addresses (the list is in the templates: check it against
+  https://www.cloudflare.com/ips once a year), and sends the API that single address in `X-Forwarded-For`. The
+  API believes `X-Forwarded-For` only from a private-network address (`TRUST_PROXY`), so a caller cannot
+  choose its own address to dodge rate limits. Rate limits count an IPv6 caller by its /64.
+- **Rate limits** are applied twice: generously by nginx at the door (all API calls, anything that changes data,
+  and, more tightly, sign-in, codes and the forms that send email), and per route by the API.
+- **Logs** keep no query strings (search words, the one-time `?t=` links in emails), cookies or keys.
+- **API answers** are `Cache-Control: no-store` unless a route says otherwise, and always when they set a cookie.
+- **Production refuses to start** without `SITE_ORIGIN`, `ADMIN_ORIGIN` (https), a 16+ character
+  `ANALYTICS_SALT` and a 32+ character `ADMIN_GATEWAY_KEY` that are not placeholders, or with the development
+  database password. Make secrets with `openssl rand -hex 32`.
+- Hidden files, source maps and source files answer 404, and the image build fails if a source map is in it.
+  `.env` files are never sent to the image build (`.dockerignore`).
 
 Not built yet: password reset for staff by email, two-factor sign-in, and automatic database backups.
 

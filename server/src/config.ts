@@ -149,6 +149,12 @@
  *   LOGIN_MAX_FAILS       wrong passwords before an account locks             (5)
  *   LOGIN_LOCK_MINUTES    how long it stays locked                            (15)
  *   RATE_LIMIT_PER_MINUTE requests allowed per address per minute             (300)
+ *   TRUST_PROXY           which connecting addresses may tell the API who the caller is with
+ *                         X-Forwarded-For: comma separated ranges, or loopback / linklocal /
+ *                         uniquelocal. The site's and dashboard's nginx (deploy/) reach the API over
+ *                         a private network and replace X-Forwarded-For with the one address they
+ *                         worked out; a caller anywhere else is taken at its own address.
+ *                         "none" believes no header.       (loopback,linklocal,uniquelocal,100.64.0.0/10)
  *   EVENTS_RETENTION_DAYS how long readership events are kept                 (90)
  *   DEMO_CONTENT          "true" loads the sample edition into an empty database, outside production
  *                         only. Old name SEED_CONTENT still honoured.  (true; ignored in production)
@@ -326,6 +332,11 @@ export const config = {
   loginMaxFails: int('LOGIN_MAX_FAILS', 5),
   loginLockMinutes: int('LOGIN_LOCK_MINUTES', 15),
   rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', 300, 10),
+  trustProxy: (() => {
+    const v = (env.TRUST_PROXY ?? '').trim()
+    if (/^(none|off|false|0)$/i.test(v)) return false
+    return v || 'loopback,linklocal,uniquelocal,100.64.0.0/10'
+  })() as string | false,
   eventsRetentionDays: int('EVENTS_RETENTION_DAYS', 90),
   /**
    * Sample content. Outside production DEMO_CONTENT (old name SEED_CONTENT) decides, on by default.
@@ -354,6 +365,21 @@ export function checkConfig() {
   if (config.production && config.adminOrigins.some((o) => config.siteOrigins.includes(o))) problems.push('ADMIN_ORIGIN must be a different address from SITE_ORIGIN')
   if (config.staff.length && config.adminPassword.length < 12) problems.push('ADMIN_PASSWORD needs at least 12 characters when ADMIN_EMAILS or EDITOR_EMAILS is set')
   if (config.production && /^(password|changeme|admin)/i.test(config.adminPassword)) problems.push('ADMIN_PASSWORD is too easy to guess')
+  // Placeholder values from docker-compose.yml and the example files never protect a live site.
+  // Logged loudly for now rather than refusing to start (STRICT_CONFIG=true makes them fatal), so a
+  // weak value already in Railway cannot take the site down on deploy.
+  const weak: string[] = []
+  const placeholder = /change-?me|dev-only|example|^(.)\1+$/i
+  if (config.production && placeholder.test(config.analyticsSalt)) weak.push('ANALYTICS_SALT is a placeholder: set a long random value (openssl rand -hex 32)')
+  if (config.production && placeholder.test(config.adminGatewayKey)) weak.push('ADMIN_GATEWAY_KEY is a placeholder: set a long random value (openssl rand -hex 32)')
+  if (config.production && config.adminGatewayKey && config.adminGatewayKey === config.analyticsSalt) weak.push('ADMIN_GATEWAY_KEY and ANALYTICS_SALT must be different values')
+  if (config.production && /:(mirroractu-dev-only|password|postgres)@/.test(config.databaseUrl)) weak.push('DATABASE_URL uses a development or default password')
+  if (config.production && [...config.siteOrigins, ...config.adminOrigins].some((o) => /^http:\/\/(?!localhost|127\.)/.test(o))) weak.push('SITE_ORIGIN and ADMIN_ORIGIN must be https:// addresses in production')
+  if (weak.length) {
+    if (/^(1|true|yes|on)$/i.test((process.env.STRICT_CONFIG ?? '').trim())) problems.push(...weak)
+    else for (const w of weak) console.warn(`SECURITY WARNING: ${w}`)
+  }
+  if (config.production && !config.redisUrl) console.warn('REDIS_URL is not set: rate limits are counted per API instance, not shared.')
   if (config.production && !config.demoContent && (flag('DEMO_CONTENT', false) || flag('SEED_CONTENT', false))) console.warn('DEMO_CONTENT / SEED_CONTENT is set but ignored in production: the sample edition is never loaded on the live site (SEED_SAMPLE=true is the only override). Remove the variable.')
   if (config.production && config.demoContent) console.warn('SEED_SAMPLE=true: the SAMPLE edition will be loaded if the stories table is empty. Never on the live site.')
   if (config.production && config.resendApiKey && !env.MAIL_FROM) console.warn('MAIL_FROM is not set: email is going out from Resend\'s test sender, which only reaches your own Resend address.')

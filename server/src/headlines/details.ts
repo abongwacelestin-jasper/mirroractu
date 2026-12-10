@@ -73,8 +73,26 @@ export function voterId(readerId: number | null, device: string | null): string 
   return 'd:' + createHash('sha256').update(`headline-reaction|${config.analyticsSalt}|${device}`).digest('hex').slice(0, 32)
 }
 
+/**
+ * Where an anonymous vote comes from: a salted hash of the network address (an IPv6 address by its
+ * /64, which one household or phone holds) and the day. Never the address. Readers who are not
+ * signed in choose their own device id, so their votes are counted at most once per origin (and
+ * kind) per day; signed-in readers' votes always count. Exported for the check.
+ */
+export function reactionOrigin(ip: string, day = new Date().toISOString().slice(0, 10)): string {
+  const v6 = ip.includes(':') && !/^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(ip)
+  const net = v6 ? ip.toLowerCase().split('%')[0].split(':').slice(0, 4).join(':') : ip.replace(/^::ffff:/i, '')
+  return createHash('sha256').update(`headline-reaction-origin|${config.analyticsSalt}|${day}|${net}`).digest('hex').slice(0, 24)
+}
+
+/** One counted vote: a reader's own; an anonymous one by its origin (older votes, with none, by voter). */
+export const COUNTED_VOTER = "CASE WHEN voter LIKE 'r:%' OR origin IS NULL THEN voter ELSE 'o:' || origin END"
+
 export async function reactionCounts(id: string) {
-  const r = await one<{ up: number; down: number }>("SELECT count(*) FILTER (WHERE value = 1)::int AS up, count(*) FILTER (WHERE value = -1)::int AS down FROM headline_reactions WHERE item_id = $1", [id])
+  const r = await one<{ up: number; down: number }>(
+    `SELECT count(DISTINCT ${COUNTED_VOTER}) FILTER (WHERE value = 1)::int AS up, count(DISTINCT ${COUNTED_VOTER}) FILTER (WHERE value = -1)::int AS down FROM headline_reactions WHERE item_id = $1`,
+    [id]
+  )
   return { up: r?.up ?? 0, down: r?.down ?? 0 }
 }
 
@@ -85,13 +103,13 @@ export async function myReaction(id: string, voter: string | null): Promise<Reac
 }
 
 /** Set the voter's reaction (0 removes it). Returns the new counts and the voter's own reaction. */
-export async function setReaction(id: string, voter: string, value: Reaction) {
+export async function setReaction(id: string, voter: string, value: Reaction, origin: string | null = null) {
   if (value === 0) await q('DELETE FROM headline_reactions WHERE item_id = $1 AND voter = $2', [id, voter])
   else
     await q(
-      `INSERT INTO headline_reactions (item_id, voter, value, at) VALUES ($1, $2, $3, now())
-       ON CONFLICT (item_id, voter) DO UPDATE SET value = EXCLUDED.value, at = now()`,
-      [id, voter, value]
+      `INSERT INTO headline_reactions (item_id, voter, value, at, origin) VALUES ($1, $2, $3, now(), $4)
+       ON CONFLICT (item_id, voter) DO UPDATE SET value = EXCLUDED.value, at = now(), origin = EXCLUDED.origin`,
+      [id, voter, value, voter.startsWith('r:') ? null : origin]
     )
   return { ...(await reactionCounts(id)), mine: value }
 }
@@ -102,7 +120,7 @@ export async function mostLiked(limit = 5) {
   return cached('reactions', `most-liked:${limit}`, 60, async () => {
     const rows = await q<any>(
       `SELECT i.*, x.up, x.down FROM (
-         SELECT item_id, count(*) FILTER (WHERE value = 1)::int AS up, count(*) FILTER (WHERE value = -1)::int AS down
+         SELECT item_id, count(DISTINCT ${COUNTED_VOTER}) FILTER (WHERE value = 1)::int AS up, count(DISTINCT ${COUNTED_VOTER}) FILTER (WHERE value = -1)::int AS down
          FROM headline_reactions WHERE at > now() - interval '7 days' GROUP BY item_id
        ) x JOIN headline_items i ON i.id = x.item_id
        WHERE x.up > 0 AND x.up > x.down AND i.last_seen > now() - interval '14 days'

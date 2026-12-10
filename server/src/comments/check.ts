@@ -168,8 +168,81 @@ if (dbUrl) {
   // Exactly-one-target holds for every row written.
   const bad = await one<{ n: string }>('SELECT count(*) AS n FROM comments WHERE num_nonnulls(story_id, headline_id) <> 1')
   assert.equal(Number(bad?.n), 0)
+
+  /* ---------- Abuse: reports, sign-in codes, staff sign-in ---------- */
+  const { config } = await import('../config')
+  const { createHash } = await import('node:crypto')
+  const statusOf = async (cid: string) => (await one<{ status: string }>('SELECT status FROM comments WHERE id = $1', [cid]))!.status
+
+  // Visitors who are not signed in count once together: one person varying their browser
+  // cannot take a comment down alone. Signed-in readers each count.
+  assert.equal(config.commentsReportsToHide, 3)
+  const target1 = await add(St, readerA!.id, 'A comment someone wants gone')
+  for (let i = 0; i < 6; i++) await S.report(Number(target1.id), `v:anon-${run}-${i}`, 'spam')
+  assert.equal(await statusOf(target1.id), 'published', 'anonymous reports alone must not hide a comment')
+  await S.report(Number(target1.id), `r:${readerB!.id}`, 'abuse')
+  assert.equal(await statusOf(target1.id), 'published')
+  await S.report(Number(target1.id), 'r:999999999', 'abuse')
+  assert.equal(await statusOf(target1.id), 'pending', 'two readers and the visitors together reach the threshold')
+  const target2 = await add(St, readerA!.id, 'Another comment, reported by readers only')
+  for (const r of [readerB!.id, '999999998', '999999997']) await S.report(Number(target2.id), `r:${r}`, 'spam')
+  assert.equal(await statusOf(target2.id), 'pending', 'three signed-in readers still hide it')
+
+  // Sign-in codes: tries are counted before comparing, so a burst cannot get past five; the
+  // right code after that does nothing; and the address has a daily cap across codes.
+  const R = await import('../readers/service')
+  const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+  const codeFor = async (address: string, code: string, attempts = 0, age = '0 minutes') => {
+    const token = `tok-${run}-${Math.random().toString(36).slice(2)}`
+    await q("INSERT INTO reader_tokens (token_hash, email, next_path, terms_version, expires_at, code_hash, code_attempts, created_at) VALUES ($1, $2, '/', 'v', now() + interval '15 minutes', $3, $4, now() - $5::interval)", [sha(token), address, sha(`${address}:${code}`), attempts, age])
+    return token
+  }
+  const victim = `code-${run}@example.com`
+  await codeFor(victim, '424242')
+  const burst = await Promise.all(Array.from({ length: 25 }, (_, i) => R.verifySignInCode(victim, String(100000 + i))))
+  assert.ok(burst.every((x) => x === null))
+  assert.equal(Number((await one<{ n: number }>('SELECT max(code_attempts) AS n FROM reader_tokens WHERE email = $1', [victim]))!.n), 5, 'a burst of guesses stops at five')
+  assert.equal(await R.verifySignInCode(victim, '424242'), null, 'the right code after five wrong ones does nothing')
+  // A new code works, and signing in ends every other link still waiting for the address.
+  const waiting = await codeFor(victim, '111111', 0, '1 minute')
+  await codeFor(victim, '515151')
+  const ok = await R.verifySignInCode(victim, '515151')
+  assert.ok(ok && ok.readerId > 0)
+  assert.equal(await R.verifySignIn(waiting), null, 'an older link stops working once the reader has signed in')
+  // The daily cap: enough wrong tries across earlier codes, and even a right code is refused.
+  const capped = `cap-${run}@example.com`
+  await codeFor(capped, '000001', 5, '3 hours')
+  await codeFor(capped, '000002', 5, '2 hours')
+  await codeFor(capped, '000003', 5, '1 hour')
+  await codeFor(capped, '777777')
+  assert.equal(R.CODE_TRIES_PER_DAY, 15)
+  assert.equal(await R.verifySignInCode(capped, '777777'), null, 'fifteen wrong tries in a day stop codes for the address')
+  const fresh = `fresh-${run}@example.com`
+  await codeFor(fresh, '777777')
+  assert.ok(await R.verifySignInCode(fresh, '777777'), 'the right code works first time')
+
+  // Staff sign-in: a burst of wrong passwords cannot outrun the lock, and a switched-off account
+  // is only named to someone who knows its password.
+  const A = await import('../auth')
+  const pw = 'correct horse battery staple'
+  const staffEmail = `lock-${run}@example.com`
+  await q("INSERT INTO users (email, name, role, password_hash) VALUES ($1, 'Lock Check', 'editor', $2)", [staffEmail, await A.hashPassword(pw)])
+  const guesses = await Promise.all(Array.from({ length: 12 }, (_, i) => A.login(staffEmail, `wrong guess ${i}`)))
+  assert.ok(guesses.every((g) => 'error' in g))
+  const locked = await A.login(staffEmail, pw)
+  assert.ok('error' in locked && locked.status === 429, 'the account is locked after a burst of wrong passwords')
+  await q('UPDATE users SET locked_until = NULL, failed_logins = 0, disabled = true WHERE email = $1', [staffEmail])
+  const offWrong = await A.login(staffEmail, 'not the password')
+  assert.ok('error' in offWrong && offWrong.status === 401, 'a wrong password on a switched-off account looks like any wrong password')
+  await q('UPDATE users SET failed_logins = 0 WHERE email = $1', [staffEmail])
+  const offRight = await A.login(staffEmail, pw)
+  assert.ok('error' in offRight && offRight.status === 403)
+  await q('UPDATE users SET disabled = false WHERE email = $1', [staffEmail])
+  assert.ok('user' in (await A.login(staffEmail, pw)))
+  assert.ok('error' in (await A.login(`nobody-${run}@example.com`, pw)))
+
   await pool.end()
-  dbChecked = 'database: one-target constraint, headline thread and copy, deep tree with a deleted middle, permalinks, likes, moderation queue with both kinds, active discussions, old headlines kept (no prune)'
+  dbChecked = 'database: one-target constraint, headline thread and copy, deep tree with a deleted middle, permalinks, likes, moderation queue with both kinds, active discussions, old headlines kept (no prune), report weighting, sign-in code limits, staff lockout'
 }
 
 console.log(`Comments check passed (${dbChecked}).`)

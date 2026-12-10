@@ -76,7 +76,9 @@ const STOP = new Set('the a an and or of to in on for at by with from as is are 
 
 /** The words searched for: letters and digits only (so safe inside a tsquery), without stop words unless that leaves nothing. */
 export function searchTerms(raw: string): string[] {
-  const all = (normaliseQuery(raw) ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 10)
+  // Spacing modifier letters (U+02B0–U+02FF: ʼ ʹ ʻ ˈ ː…) are letters to Unicode, but unaccent turns
+  // several of them into ' or :, which would break the quoted tsquery: they separate words instead.
+  const all = (normaliseQuery(raw) ?? '').replace(/[\u02B0-\u02FF]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 10)
   const long = all.filter((t) => t.length > 1 || /\d/.test(t))
   const telling = long.filter((t) => !STOP.has(t))
   return (telling.length ? telling : long.length ? long : all).slice(0, 8)
@@ -84,7 +86,8 @@ export function searchTerms(raw: string): string[] {
 
 /** to_tsquery text: every word, the last as a prefix when it has two characters or more. */
 export function tsQueryText(terms: string[]): string {
-  return terms.map((t, i) => `'${t}'${i === terms.length - 1 && t.length > 1 ? ':*' : ''}`).join(' & ')
+  // Terms are letters and digits only (searchTerms); quotes and backslashes are dropped all the same.
+  return terms.map((t) => t.replace(/['\\]/g, '')).filter(Boolean).map((t, i, all) => `'${t}'${i === all.length - 1 && t.length > 1 ? ':*' : ''}`).join(' & ')
 }
 
 /* ---------- Search ---------- */

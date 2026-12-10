@@ -32,7 +32,7 @@ const storyIn = z.object({
   why: z.string().trim().min(8).max(1000),
   ok: z.array(line).min(1).max(12),
   un: z.array(line).max(12),
-  src: z.array(z.tuple([z.string().trim().min(2).max(80), z.string().trim().min(2).max(200)]).or(z.tuple([z.string().trim().min(2).max(80), z.string().trim().min(2).max(200), z.string().url().max(500)]))).min(1).max(3),
+  src: z.array(z.tuple([z.string().trim().min(2).max(80), z.string().trim().min(2).max(200)]).or(z.tuple([z.string().trim().min(2).max(80), z.string().trim().min(2).max(200), z.string().url().max(500).regex(/^https?:\/\//i, 'Links must start with http:// or https://')]))).min(1).max(3),
   cats: z.array(z.enum(CATS)).min(1).max(3),
   tier: z.enum(['low', 'medium', 'high']),
   d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -96,6 +96,7 @@ export async function adminRoutes(app: FastifyInstance) {
   })
 
   app.post('/auth/logout', async (req, reply) => {
+    if (!sameOrigin(req, 'admin')) return reply.code(403).send({ error: 'Request did not come from the MirrorActu dashboard.' })
     await endSession(req, reply)
     return { ok: true }
   })

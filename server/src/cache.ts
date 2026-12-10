@@ -15,6 +15,10 @@ import { config } from './config'
 let redis: Redis | null = null
 let lastError = 0
 const memory = new Map<string, { expires: number; value: string }>()
+/** At most this many answers are kept in this instance's memory. Exported for the check. */
+export const MEMORY_MAX = 5000
+/** How many answers are in this instance's memory now. For the check. */
+export const memorySize = () => memory.size
 const versions = new Map<string, { value: number; checked: number }>()
 
 export function startCache() {
@@ -95,6 +99,9 @@ export async function cached<T>(group: string, key: string, ttlSeconds: number, 
   const text = JSON.stringify(value)
   memory.set(full, { expires: Date.now() + ttlSeconds * 1000, value: text })
   if (memory.size > 500) for (const [k, v] of memory) if (v.expires < Date.now()) memory.delete(k)
+  // A hard ceiling, whatever the expiry: callers can make keys of their own (any address on the
+  // site has its own SEO entry), so a flood of new keys must not grow this without end. Oldest first.
+  if (memory.size > MEMORY_MAX) for (const k of memory.keys()) if (memory.size > MEMORY_MAX * 0.9) memory.delete(k); else break
   if (redis?.status === 'ready') redis.set(full, text, 'EX', ttlSeconds).catch(() => {})
   return value
 }

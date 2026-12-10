@@ -387,7 +387,11 @@ export async function report(commentId: number, reporter: string, reason: string
   const added = await one('INSERT INTO comment_reports (comment_id, reporter, reason, note) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING comment_id', [commentId, reporter, reason, note || null])
   if (!added) return
   const c = await one<{ story_id: string | null; headline_id: string | null; status: string; report_count: number }>('UPDATE comments SET report_count = report_count + 1 WHERE id = $1 RETURNING story_id, headline_id, status, report_count', [commentId])
-  if (c && c.status === 'published' && c.report_count >= config.commentsReportsToHide) {
+  // Who counts towards taking a comment down: each signed-in reader once, and visitors who are
+  // not signed in together only once. A visitor is known only by a hash of their address and
+  // browser, which anyone can vary, so without this one person could hide any comment alone.
+  const weight = await one<{ n: number }>("SELECT (count(*) FILTER (WHERE reporter LIKE 'r:%') + CASE WHEN bool_or(reporter NOT LIKE 'r:%') THEN 1 ELSE 0 END)::int AS n FROM comment_reports WHERE comment_id = $1", [commentId])
+  if (c && c.status === 'published' && Number(weight?.n ?? 0) >= config.commentsReportsToHide) {
     await q("UPDATE comments SET status = 'pending', hold_reasons = array_append(array_remove(hold_reasons, 'reported'), 'reported') WHERE id = $1", [commentId])
     await commentsChanged(liveKeyOf(c), commentId)
   }

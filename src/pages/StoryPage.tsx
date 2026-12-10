@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { safeHref } from '@/lib/url'
 import { eventContext } from '@/lib/track'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -163,8 +164,8 @@ export function StoryPage() {
                     <span className="pt-[3px] font-mono text-xs text-muted">{n + 1}</span>
                     <div>
                       <small className="block text-[13.5px] text-muted">{role}</small>
-                      {url ? (
-                        <a href={url} target="_blank" rel="noopener noreferrer" className="underline decoration-signal decoration-2 underline-offset-4">
+                      {safeHref(url) ? (
+                        <a href={safeHref(url)} target="_blank" rel="noopener noreferrer" className="underline decoration-signal decoration-2 underline-offset-4">
                           {label}
                         </a>
                       ) : (

@@ -2,6 +2,8 @@
  * Entry point of the real website. index.html loads this file.
  * Serve with a fallback to index.html so deep links such as /story/<slug> load.
  */
+// First, before any other module runs: take a sign-in token out of the address bar.
+import '@/lib/signinToken'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'

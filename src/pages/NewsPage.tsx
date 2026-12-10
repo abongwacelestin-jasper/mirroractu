@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { safeHref } from '@/lib/url'
 import { ArrowUpRight, Lock } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
@@ -146,7 +147,7 @@ export function NewsPage() {
   // The publisher's own picture when GNews sent none (shown only where pictures are on).
   const item = !data.item.image && meta?.image && data.images ? { ...data.item, image: meta.image } : data.item
   const outlet = item.source.name ?? 'the outlet'
-  const domain = domainOf(item.source.url) ?? domainOf(item.url)
+  const domain = domainOf(safeHref(item.source.url) ?? null) ?? domainOf(item.url)
   const place = item.country && getCountry(item.country).code === item.country ? getCountry(item.country) : null
   const desks = data.desks.map((d) => getCategory(d)).filter((c): c is NonNullable<ReturnType<typeof getCategory>> => !!c)
   const desk = desks[0]
@@ -163,7 +164,7 @@ export function NewsPage() {
   const outlets = new Set([item, ...coverage].map((h) => h.source.name ?? h.url)).size
   const updated = meta?.modifiedAt && item.publishedAt && new Date(meta.modifiedAt).getTime() - new Date(item.publishedAt).getTime() > 10 * 60000 ? meta.modifiedAt : null
   const facts: Fact[] = [
-    { term: 'Outlet', value: <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"><OutletIcon h={item} size={14} /><span translate="no">{meta?.siteName ?? outlet}</span>{domain && <a href={item.source.url ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all font-normal text-muted underline-offset-2 hover:underline" translate="no">{domain}</a>}</span> },
+    { term: 'Outlet', value: <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"><OutletIcon h={item} size={14} /><span translate="no">{meta?.siteName ?? outlet}</span>{domain && <a href={safeHref(item.source.url) ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all font-normal text-muted underline-offset-2 hover:underline" translate="no">{domain}</a>}</span> },
     { term: 'Byline', value: byline ? <span translate="no">{byline}</span> : <span className="font-normal text-muted">{details === undefined ? 'Looking…' : 'Not given'}</span> },
     ...(item.publishedAt ? [{ term: 'Published', value: <time dateTime={item.publishedAt} title={published ?? undefined}>{shortTime(item.publishedAt)}</time> }] : []),
     ...(updated ? [{ term: 'Updated', value: <time dateTime={updated} title={fullTime(updated)}>{shortTime(updated)}</time> }] : []),
@@ -207,7 +208,7 @@ export function NewsPage() {
                   <OutletIcon h={item} size={32} dark className="rounded-md" />
                   <span className="min-w-0 leading-tight">
                     <b className="block text-[15px] font-semibold" translate="no">{outlet}</b>
-                    {domain && <a href={item.source.url ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="text-[12.5px] text-mirror underline-offset-2 hover:text-white hover:underline" translate="no">{domain}</a>}
+                    {domain && <a href={safeHref(item.source.url) ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="text-[12.5px] text-mirror underline-offset-2 hover:text-white hover:underline" translate="no">{domain}</a>}
                   </span>
                 </span>
                 {item.publishedAt && (

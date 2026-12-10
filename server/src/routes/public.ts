@@ -161,16 +161,27 @@ export async function publicRoutes(app: FastifyInstance) {
   })
 
   /** The live wire as a stream: the last items first, then each new one the moment it is filed. */
+  // Open streams, in all and per address: each holds a connection for as long as the reader stays.
+  const streams = { all: 0, by: new Map<string, number>() }
   app.get('/wire/stream', async (req, reply) => {
+    const ip = req.ip
+    if (streams.all >= 5000 || (streams.by.get(ip) ?? 0) >= 20) return reply.code(429).send({ error: 'Too many open live streams.' })
+    const backfill = await recentWire(40)
+    streams.all++
+    streams.by.set(ip, (streams.by.get(ip) ?? 0) + 1)
     reply.hijack()
     reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     const send = (event: string, data: unknown) => reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-    send('backfill', await recentWire(40))
+    send('backfill', backfill)
     const off = onWire((item) => send('item', item))
     const beat = setInterval(() => reply.raw.write(': keep-alive\n\n'), 25000)
     req.raw.on('close', () => {
       clearInterval(beat)
       off()
+      streams.all--
+      const n = (streams.by.get(ip) ?? 1) - 1
+      if (n > 0) streams.by.set(ip, n)
+      else streams.by.delete(ip)
     })
   })
 

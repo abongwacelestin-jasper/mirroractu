@@ -35,6 +35,11 @@ export default defineConfig(({ command, mode }) => {
     // When this copy of the site was built or started. Shown in the dashboard so it is easy to
     // tell which version a browser is showing.
     define: { __BUILD_STAMP__: JSON.stringify(new Date().toISOString()) },
+    // Content-Security-Policy: every <script>, <link rel="modulepreload"> and <style> Vite writes
+    // into index.html carries nonce="MA_CSP_NONCE", and so does each one the app adds later. The
+    // web server (deploy/nginx.*.conf.template) swaps the placeholder for a fresh random value
+    // on every request and names that value in the page's policy, so only our own scripts run.
+    html: { cspNonce: 'MA_CSP_NONCE' },
     server: {
       // In development the API runs on port 4000 (docker compose up db api), or wherever API_PROXY_TARGET points. In production nginx does this.
       proxy: { '/api': { target: process.env.API_PROXY_TARGET || 'http://localhost:4000', changeOrigin: false, ws: true, headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined } },

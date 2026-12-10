@@ -199,7 +199,8 @@ export function publicItem(i: Partial<HeadlineItem> & { title: string; url: stri
     id: i.id && isItemId(i.id) ? i.id : itemId(i.url),
     title: i.title,
     url: i.url,
-    source: { name: i.source?.name ?? null, url: i.source?.url ?? null },
+    // The outlet's address is shown as a link: http(s) only, whatever was stored.
+    source: { name: i.source?.name ?? null, url: typeof i.source?.url === 'string' && /^https?:\/\//i.test(i.source.url) ? i.source.url : null },
     publishedAt: i.publishedAt ?? null,
     lang: i.lang ?? null,
     description: typeof i.description === 'string' ? trimDescription(i.description) : null,

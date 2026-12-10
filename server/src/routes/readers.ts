@@ -182,7 +182,7 @@ export async function readerRoutes(app: FastifyInstance) {
     { base: '/headlines/item/:id', param: 'id', find: (k: string) => headlineTarget(k), missing: 'No headline at this address.', closed: 'The discussion of this headline is closed.' },
   ] as const
   const keyOf = (req: FastifyRequest, param: string) => z.string().max(200).parse((req.params as Record<string, unknown>)[param])
-  const sortQuery = z.object({ cursor: z.coerce.number().int().min(0).optional(), sort: z.enum(['newest', 'oldest', 'top']).default('newest') })
+  const sortQuery = z.object({ cursor: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(), sort: z.enum(['newest', 'oldest', 'top']).default('newest') })
 
   for (const k of kinds) {
     app.get(`${k.base}/comments`, async (req, reply) => {

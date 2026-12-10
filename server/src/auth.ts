@@ -49,14 +49,25 @@ export async function login(email: string, password: string): Promise<{ user: Us
     await hashPassword(password)
     return { error: 'Wrong email or password.', status: 401 }
   }
-  if (row.disabled) return { error: 'This account is switched off.', status: 403 }
   if (row.locked_until && new Date(row.locked_until) > new Date()) return { error: `Too many wrong passwords. Try again in ${config.loginLockMinutes} minutes.`, status: 429 }
   if (!(await verifyPassword(password, row.password_hash))) {
-    const fails = row.failed_logins + 1
-    await q('UPDATE users SET failed_logins = $2, locked_until = $3 WHERE id = $1', [row.id, fails >= config.loginMaxFails ? 0 : fails, fails >= config.loginMaxFails ? new Date(Date.now() + config.loginLockMinutes * 60000) : null])
+    // Counted in one statement, so many guesses sent at the same moment cannot all slip in
+    // before the account locks (a read-then-write would let every one of them see the old count).
+    await q(
+      `UPDATE users SET
+         locked_until = CASE WHEN failed_logins + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END,
+         failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END
+       WHERE id = $1`,
+      [row.id, config.loginMaxFails, config.loginLockMinutes]
+    )
     return { error: 'Wrong email or password.', status: 401 }
   }
-  await q('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1', [row.id])
+  // A switched-off account is only named as such to someone who knows its password, so the
+  // message cannot be used to find out which addresses have accounts.
+  if (row.disabled) return { error: 'This account is switched off.', status: 403 }
+  // The lock may have been set by a guess that ran alongside this one: check again before letting in.
+  const ok = await one('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1 AND (locked_until IS NULL OR locked_until <= now()) RETURNING id', [row.id])
+  if (!ok) return { error: `Too many wrong passwords. Try again in ${config.loginLockMinutes} minutes.`, status: 429 }
   return { user: toUser(row) }
 }
 
@@ -166,6 +177,11 @@ export async function syncStaff() {
       console.log(`Promoted ${s.email} to administrator`)
     }
   }
+  // Everyone listed shares ADMIN_PASSWORD as a first password, so until each account has its own,
+  // any of them could sign in as another (an editor as an administrator who has not signed in yet).
+  const waiting = await q<{ email: string }>('SELECT email FROM users WHERE must_change_password AND NOT disabled AND email = ANY($1) ORDER BY email', [config.staff.map((s) => s.email)])
+  if (waiting.length) console.warn(`Still on the shared first password (ADMIN_PASSWORD): ${waiting.map((w) => w.email).join(', ')}. Ask them to sign in and choose their own, or switch the account off.`)
+  else if (config.production) console.warn('Every listed staff account has its own password. ADMIN_PASSWORD (with ADMIN_EMAILS / EDITOR_EMAILS) can now be removed: existing accounts are kept.')
 }
 
 /** A visitor id that cannot be turned back into an IP address and changes every day. */

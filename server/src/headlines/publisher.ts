@@ -192,6 +192,10 @@ function once(u: URL, accept: string, maxBytes: number, deadline: number): Promi
       }
     )
     req.on('timeout', () => req.destroy(new Error('timeout')))
+    // The idle timeout above restarts with every byte: a server trickling its headers could hold
+    // the request far past the deadline. This one does not move.
+    const overall = setTimeout(() => req.destroy(new Error('timeout')), left)
+    req.on('close', () => clearTimeout(overall))
     req.on('error', reject)
     req.end()
   })
@@ -252,19 +256,42 @@ export function robotsRules(txt: string, agent: string): RobotRule[] {
   return chosen.flatMap((g) => g.rules)
 }
 
-const ruleRegex = (p: string) => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, (c) => (c === '$' ? c : '\\' + c)).replace(/\*/g, '.*').replace(/\\\$$|\$$/, '$'))
+/**
+ * Whether a robots.txt path pattern (`*` any run of characters, a final `$` the end) matches the
+ * start of `path`. No regular expression: a site's "Disallow: /*a*a*a*a*a*b" made into one
+ * backtracks for minutes on a long address. Greedy wildcard matching, linear in practice.
+ * Exported for the check.
+ */
+export function ruleMatches(pattern: string, path: string): boolean {
+  const anchored = pattern.endsWith('$')
+  const p = (anchored ? pattern.slice(0, -1) : pattern).replace(/\*+/g, '*')
+  let pi = 0
+  let si = 0
+  let star = -1
+  let mark = 0
+  while (si < path.length) {
+    if (pi < p.length && p[pi] === '*') {
+      star = pi++
+      mark = si
+    } else if (pi < p.length && p[pi] === path[si]) {
+      pi++
+      si++
+    } else if (pi >= p.length && !anchored) {
+      return true // the pattern is a prefix of what is left
+    } else if (star >= 0) {
+      pi = star + 1
+      si = ++mark
+    } else return false
+  }
+  while (pi < p.length && p[pi] === '*') pi++
+  return pi >= p.length
+}
 
 /** Whether a path may be fetched under these rules: the longest matching rule wins; Allow wins a tie. Exported for the check. */
 export function robotsAllows(rules: RobotRule[], path: string): boolean {
   let best: RobotRule | null = null
   for (const r of rules) {
-    let ok = false
-    try {
-      ok = ruleRegex(r.path).test(path)
-    } catch {
-      ok = path.startsWith(r.path)
-    }
-    if (!ok) continue
+    if (!ruleMatches(r.path.slice(0, 500), path)) continue
     if (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow)) best = r
   }
   return !best || best.allow
@@ -356,9 +383,45 @@ export const decodeEntities = (s: string) =>
     }
     return ENTITIES[e.toLowerCase()] ?? m
   })
+/**
+ * `s.replace(/<[^>]*>/g, ' ')` without the regular expression, which rescans to the end from every
+ * "<" that has no ">" after it (quadratic on a page of "<<<<…"). Same result. Exported for the check.
+ */
+export function stripTags(s: string): string {
+  let out = ''
+  let i = 0
+  for (;;) {
+    const lt = s.indexOf('<', i)
+    const gt = lt < 0 ? -1 : s.indexOf('>', lt + 1)
+    if (gt < 0) return out + s.slice(i)
+    out += s.slice(i, lt) + ' '
+    i = gt + 1
+  }
+}
+/**
+ * The first `<name …>…</name>` element from `from` on: [start, its ">" , start of "</name>", end],
+ * or null. By indexOf, so a page full of unclosed tags costs one pass, not one pass per tag.
+ * `lower` is `html` in ASCII lower case (same length).
+ */
+function element(html: string, lower: string, name: string, from: number): [start: number, openEnd: number, close: number, end: number] | null {
+  const open = `<${name}`
+  const closeTag = `</${name}>`
+  for (let i = lower.indexOf(open, from); i >= 0; i = lower.indexOf(open, i + 1)) {
+    if (/[a-z0-9_]/.test(lower[i + open.length] ?? '')) continue // <scripts>, <article2>: another tag
+    const openEnd = html.indexOf('>', i + open.length)
+    if (openEnd < 0) return null
+    const close = lower.indexOf(closeTag, openEnd + 1)
+    if (close < 0) return null
+    return [i, openEnd, close, close + closeTag.length]
+  }
+  return null
+}
+/** ASCII lower case, same length as the text (String#toLowerCase can change the length, so indexes would drift). */
+const lowerAscii = (s: string) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase())
+
 const clean = (s: unknown, max: number): string | null => {
   if (typeof s !== 'string') return null
-  const t = decodeEntities(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
+  const t = decodeEntities(stripTags(s.slice(0, 20_000))).replace(/\s+/g, ' ').trim()
   if (!t) return null
   if (t.length <= max) return t
   // Cut on a word, with an ellipsis, inside the limit.
@@ -391,9 +454,15 @@ const personName = (s: unknown): string | null => {
 /** The attributes of each <meta>/<link> tag in the head. */
 function headTags(head: string): Record<string, string>[] {
   const out: Record<string, string>[] = []
-  for (const m of head.matchAll(/<(meta|link|html)\b([^>]*)>/gi)) {
+  // Cut after the last ">": then every "<meta" has a ">" ahead of it, matches, and is consumed, so the
+  // pattern never rescans the rest of the page from each of thousands of unclosed tags.
+  const closed = head.slice(0, head.lastIndexOf('>') + 1)
+  for (const m of closed.matchAll(/<(meta|link|html)\b([^>]*)>/gi)) {
     const attrs: Record<string, string> = { _tag: m[1].toLowerCase() }
-    for (const a of m[2].matchAll(/([a-zA-Z_:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) attrs[a[1].toLowerCase()] = a[3] ?? a[4] ?? a[5] ?? ''
+    // A tag longer than this is not a real <meta>: skipped rather than parsed.
+    if (m[2].length > 20_000) continue
+    // (?<!…): a name is tried from its first letter only, not from every letter of a long run.
+    for (const a of m[2].matchAll(/(?<![a-zA-Z_:-])([a-zA-Z_:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) attrs[a[1].toLowerCase()] = a[3] ?? a[4] ?? a[5] ?? ''
     out.push(attrs)
   }
   return out
@@ -411,9 +480,16 @@ function jsonLdArticles(html: string): any[] {
     if (o['@graph']) walk(o['@graph'], depth + 1)
     if (o.mainEntity) walk(o.mainEntity, depth + 1)
   }
-  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+  const lower = lowerAscii(html)
+  let blocks = 0
+  for (let at = 0; blocks < 20; ) {
+    const el = element(html, lower, 'script', at)
+    if (!el) break
+    at = el[3]
+    if (!/type\s*=\s*["']?application\/ld\+json/i.test(html.slice(el[0], el[1]).slice(0, 2000))) continue
+    blocks++
     try {
-      walk(JSON.parse(m[1].trim().replace(/^<!--|-->$/g, '')), 0)
+      walk(JSON.parse(html.slice(el[1] + 1, el[2]).trim().replace(/^<!--|-->$/g, '')), 0)
     } catch {
       /* a broken block: skip it */
     }
@@ -424,7 +500,19 @@ function jsonLdArticles(html: string): any[] {
 
 /** Words in a piece of text or HTML. Only the number leaves this function. */
 export function countWords(text: string): number {
-  const plain = text.replace(/<(script|style|noscript|figure|figcaption|aside|nav|form)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ')
+  // Drop scripts, styles, captions and the like, then every tag: by indexOf, not by a backtracking pattern.
+  let rest = text
+  for (const name of ['script', 'style', 'noscript', 'figure', 'figcaption', 'aside', 'nav', 'form']) {
+    const lower = lowerAscii(rest)
+    let out = ''
+    let at = 0
+    for (let el = element(rest, lower, name, 0); el; el = element(rest, lower, name, at)) {
+      out += rest.slice(at, el[0]) + ' '
+      at = el[3]
+    }
+    rest = out + rest.slice(at)
+  }
+  const plain = stripTags(rest)
   return (decodeEntities(plain).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length
 }
 
@@ -452,7 +540,7 @@ export function parseMeta(html: string, pageUrl: string): PublisherMeta {
   const ldAuthors = ([] as any[]).concat(pick('author') ?? []).map((a) => (typeof a === 'string' ? a : a?.['@type'] === 'Organization' ? null : a?.name))
   const metaAuthors = [...metaAll('article:author', 'author', 'parsely-author', 'sailthru.author', 'dc.creator')]
   const siteNameRaw = clean(meta('og:site_name', 'application-name'), LIMITS.siteName)
-  const authors = [...new Set([...ldAuthors, ...metaAuthors].flatMap((a) => (typeof a === 'string' ? a.split(/\s*(?:,|\band\b|\bet\b|&)\s*/) : [])).map(personName).filter((a): a is string => !!a))]
+  const authors = [...new Set([...ldAuthors, ...metaAuthors].slice(0, 20).flatMap((a) => (typeof a === 'string' ? a.slice(0, 500).split(/\s*(?:,|\band\b|\bet\b|&)\s*/) : [])).map(personName).filter((a): a is string => !!a))]
     .filter((a) => !siteNameRaw || a.toLowerCase() !== siteNameRaw.toLowerCase())
     .slice(0, LIMITS.authors)
 
@@ -490,8 +578,8 @@ export function parseMeta(html: string, pageUrl: string): PublisherMeta {
   const body = pick('articleBody')
   if (typeof body === 'string' && body.length > 200) words = countWords(body)
   else {
-    const a = html.match(/<article\b[\s\S]*?<\/article>/i)
-    if (a) words = countWords(a[0])
+    const a = element(html, lowerAscii(html), 'article', 0)
+    if (a) words = countWords(html.slice(a[0], a[3]))
   }
   if (words !== null && (words < 80 || words > 100000)) words = null
 

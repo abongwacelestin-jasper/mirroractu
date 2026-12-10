@@ -1,7 +1,7 @@
 /**
  * Reader accounts: asking for a sign-in link, using it, the display name, export and deletion.
  */
-import { randomInt } from 'node:crypto'
+import { randomInt, timingSafeEqual } from 'node:crypto'
 
 import { bump } from '../cache'
 import { config } from '../config'
@@ -15,6 +15,8 @@ import { READER_COLUMNS, newSecret, sha256, toReader } from './session'
 const TOKEN_MINUTES = 15
 /** Wrong codes allowed for one email before it stops working. */
 const CODE_TRIES = 5
+/** Wrong codes allowed for one email in a day, across every code sent to it. The link still works after. */
+export const CODE_TRIES_PER_DAY = 15
 const codeHash = (email: string, code: string) => sha256(`${email}:${code}`)
 
 /** Only a path on this site, so the link cannot send a reader anywhere else. */
@@ -54,24 +56,35 @@ export async function verifySignIn(token: string) {
  * stops working after a few wrong tries.
  */
 export async function verifySignInCode(email: string, code: string) {
-  const t = await one<{ token_hash: string; code_hash: string | null; code_attempts: number }>(
-    'SELECT token_hash, code_hash, code_attempts FROM reader_tokens WHERE email = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1',
-    [email]
+  // Codes are short, so guesses are capped per address, not only per code: asking for a new
+  // code every two minutes must not buy five more guesses each time, without end.
+  const day = await one<{ n: string }>("SELECT coalesce(sum(code_attempts), 0) AS n FROM reader_tokens WHERE email = $1 AND created_at > now() - interval '1 day'", [email])
+  if (Number(day?.n) >= CODE_TRIES_PER_DAY) return null
+  // Each try is counted before the code is compared, in one statement, so guesses sent at the
+  // same moment cannot all read the same count and slip past the limit together.
+  const t = await one<{ token_hash: string; code_hash: string | null }>(
+    `UPDATE reader_tokens SET code_attempts = code_attempts + 1
+     WHERE token_hash = (SELECT token_hash FROM reader_tokens WHERE email = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1)
+       AND code_hash IS NOT NULL AND code_attempts < $2
+     RETURNING token_hash, code_hash`,
+    [email, CODE_TRIES]
   )
-  if (!t?.code_hash || t.code_attempts >= CODE_TRIES) return null
-  if (t.code_hash !== codeHash(email, code)) {
-    await q('UPDATE reader_tokens SET code_attempts = code_attempts + 1 WHERE token_hash = $1', [t.token_hash])
-    return null
-  }
+  if (!t?.code_hash || !sameHash(t.code_hash, codeHash(email, code))) return null
+  // The right code: the try it took is not held against the address.
   const used = await one<{ email: string; next_path: string | null; terms_version: string | null; created_at: Date }>(
-    'UPDATE reader_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL RETURNING email, next_path, terms_version, created_at',
+    'UPDATE reader_tokens SET used_at = now(), code_attempts = greatest(0, code_attempts - 1) WHERE token_hash = $1 AND used_at IS NULL RETURNING email, next_path, terms_version, created_at',
     [t.token_hash]
   )
   return used ? finishSignIn(used) : null
 }
 
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+
 /** Create the account the first time, and record the terms version and the 18+ declaration. */
 async function finishSignIn(t: { email: string; next_path: string | null; terms_version: string | null; created_at: Date }) {
+  // Signed in: any other link or code still waiting for this address stops working, so an
+  // older email that lingers in an inbox (or was forwarded) cannot be used later.
+  await q('UPDATE reader_tokens SET used_at = now() WHERE email = $1 AND used_at IS NULL', [t.email])
   const row = await one(
     `INSERT INTO readers AS r (email, terms_version, terms_accepted_at, age_confirmed_at, last_seen_at) VALUES ($1, $2, $3, $3, now())
      ON CONFLICT (email) DO UPDATE SET last_seen_at = now(),

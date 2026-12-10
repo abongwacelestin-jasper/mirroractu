@@ -66,10 +66,13 @@ COPY src/lib/cite.ts /app/src/lib/cite.ts
 RUN npm run typecheck && npm run build && npm prune --omit=dev
 
 # ---------- 3. The image that runs ----------
-# nginx as a normal (non-root) user, plus Node for the API role.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# nginx as a normal (non-root) user, plus Node for the API role. 1.28 is nginx's maintained stable
+# line (1.27 no longer gets fixes). The tag is followed, not a fixed digest, so every deploy picks
+# up the base image's security updates; `apk upgrade` does the same for packages released since.
+FROM nginxinc/nginx-unprivileged:1.28-alpine
 USER root
-RUN apk add --no-cache nodejs \
+RUN apk upgrade --no-cache \
+ && apk add --no-cache nodejs \
  && mkdir -p /etc/nginx/templates /opt/mirroractu/api \
  && chown -R 101:101 /etc/nginx/templates
 
@@ -81,7 +84,9 @@ COPY --from=api-build /app/server/node_modules /opt/mirroractu/api/node_modules
 COPY server/package.json                       /opt/mirroractu/api/package.json
 COPY server/migrations                         /opt/mirroractu/api/migrations
 COPY deploy/start.sh /start.sh
-RUN chmod +x /start.sh
+# Nothing the readers download may point back at source code: no source maps in the built sites.
+RUN chmod 0755 /start.sh \
+ && if find /usr/share/nginx /opt/mirroractu/api/dist -name '*.map' | grep -q .; then echo 'Source maps found in the image' >&2; exit 1; fi
 USER 101
 
 # APP_TARGET picks the role. API_UPSTREAM is where the two websites send /api/ requests.
