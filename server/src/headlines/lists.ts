@@ -75,17 +75,23 @@ export type ListDef = { key: string; name: string; request: GNewsRequest }
 /** The site's desks that match a GNews category. */
 export const DESK_CATEGORY: Record<string, GNewsCategory> = { world: 'world', business: 'business', tech: 'technology', health: 'health', culture: 'entertainment', sport: 'sports' }
 
+/** African editions whose own press is mainly in French: their country search is in French. */
+export const FRENCH_PRESS = new Set(['BI', 'CD', 'SN', 'CI', 'CM', 'MA'])
+
 /** One edition's list. INT is the international edition. */
 export function editionList(code: string, max = 25): ListDef | null {
   const c = code.toUpperCase()
   if (c === 'INT') return { key: 'ed:INT', name: 'Worldwide', request: { endpoint: 'top-headlines', category: 'general', lang: 'en', max } }
   const country = COUNTRIES.find((x) => x.code === c && x.code !== 'INT')
   if (!country) return null
-  // No `lang`: headlines in the country's own languages, so a German edition reads German headlines.
+  // Outside Africa no `lang`: headlines in the country's own languages, so a German edition reads German headlines.
   // African editions: news that names the country. GNews's African country feeds carry whatever
   // their outlets publish (a Phys.org graphene story under Uganda), and they also fill the Africa desk.
   // Elsewhere: GNews's top headlines for the country, category "general" by default.
-  const request = gnewsCountryRequest(c, country.name, { max, search: country.region === 'Africa' })
+  const african = country.region === 'Africa'
+  // A search with no language brings Italian, Spanish and other coverage of the country from abroad:
+  // English, or French where the country's own press is mainly French.
+  const request = gnewsCountryRequest(c, country.name, { max, search: african, lang: african ? (FRENCH_PRESS.has(c) ? 'fr' : 'en') : undefined })
   return request ? { key: `ed:${c}`, name: country.name, request } : null
 }
 

@@ -131,7 +131,9 @@ const ke = editionList('KE')!
 assert.equal(ke.request.endpoint, 'search', 'African editions: news that names the country, not GNews\'s country feed')
 assert.ok(/Kenya/.test(gnewsParams(ke.request).get('q')!))
 assert.equal(gnewsParams(ke.request).get('country'), null)
-assert.equal(gnewsParams(ke.request).get('lang'), null, 'in the country\'s own languages')
+assert.equal(gnewsParams(ke.request).get('lang'), 'en', 'no Italian or Spanish coverage from abroad')
+assert.equal(gnewsParams(editionList('SN')!.request).get('lang'), 'fr', 'Senegal: French-language press')
+assert.equal(gnewsParams(editionList('DE')!.request).get('lang'), null, 'outside Africa: the country\'s own languages')
 const de = editionList('DE')!
 assert.equal(de.request.endpoint, 'top-headlines', 'outside Africa: GNews\'s top headlines for the country')
 assert.equal(gnewsParams(de.request).get('country'), 'de')
