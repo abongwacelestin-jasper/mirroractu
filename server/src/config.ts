@@ -46,10 +46,21 @@
  *   APISPORTS_KEY         key from dashboard.api-football.com. One key covers API-Football and
  *                         API-Basketball (the free plan allows 100 requests a day to each)
  *   FOOTBALL_DATA_TOKEN   token from football-data.org (free plan: 10 requests a minute, no daily cap)
- *   SPORT_FOOTBALL_PROVIDER  apisports | football-data. Default: football-data if its token is set
+ *   THESPORTSDB_KEY       key from thesportsdb.com. Many sports: tables, fixtures, results, and live
+ *                         scores (every 2 minutes; football, NFL, NBA, MLB, NHL) with a premium key.
+ *                         The live site needs the Small Business plan: TheSportsDB counts
+ *                         advertising as commercial use. The public test key "123" is for development
+ *                         only (tiny answers, no live scores). Its badges are never shown: most are
+ *                         fan-made and not cleared for public use.
+ *   SPORT_FOOTBALL_PROVIDER  apisports | football-data | thesportsdb. Default: football-data if its
+ *                         token is set, then apisports, then thesportsdb
  *   SPORT_FOOTBALL_LEAGUES   comma separated. API-Football ids (39) or football-data codes (PL);
- *                         common ids are translated when football-data is used       (39)
+ *                         common ids are translated when football-data or thesportsdb is used (39)
  *   SPORT_BASKETBALL_LEAGUES API-Basketball ids, needs APISPORTS_KEY                   (12, the NBA)
+ *   SPORT_THESPORTSDB_LEAGUES TheSportsDB league ids, any team sport, needs THESPORTSDB_KEY. E.g.
+ *                         4387 NBA, 4391 NFL, 4424 MLB, 4380 NHL, 4328 Premier League   (4387)
+ *   SPORT_THESPORTSDB_LIVE   "off" fetches no live scores from TheSportsDB              (on)
+ *   SPORT_BUDGET_THESPORTSDB_PER_MINUTE   most requests a minute, under the plan's 120  (100)
  *   SPORT_BUDGET_APISPORTS_FOOTBALL / _BASKETBALL   most requests a day to each      (92)
  *   SPORT_SEASON_FOOTBALL / _BASKETBALL   force a season ("2026", "2026-2027"). Default: worked out from the date
  *
@@ -80,14 +91,30 @@
  *   TERMS_VERSION         the version of the terms and community guidelines readers accept
  *                         at sign-in, e.g. "2026-11-27". Change it when the text changes.
  *
- * News leads for editors (server/src/leads), from NewsData.io. Staff only: never shown to readers,
- * never published, never copied into stories. Without NEWSDATA_API_KEY nothing is fetched and the
- * dashboard's Leads page says "Not connected".
+ * News leads for editors (server/src/leads), from NewsData.io and/or GNews. Staff only: never shown
+ * to readers, never published, never copied into stories. Each provider runs only with its key;
+ * with neither key nothing is fetched and the dashboard's Leads page says "Not connected".
  *   NEWSDATA_API_KEY      key from newsdata.io (the free plan is about 200 credits a day, delayed)
- *   LEADS_BUDGET          most requests a day, kept under the plan's allowance           (150)
+ *   LEADS_BUDGET          most NewsData requests a day, kept under the plan's allowance  (150)
+ *   GNEWS_API_KEY         key from gnews.io. The live site is on a paid plan (Essential: 1,000
+ *                         requests a day, real time, commercial use). The Free plan (100 a
+ *                         day, 12 hours late) is non-commercial only.
+ *   GNEWS_DAILY_QUOTA     the account's requests a day, shared by everything that uses
+ *                         the key: leads and the public headlines below                 (1000)
+ *   GNEWS_BUDGET          the leads' share of that quota                                 (300)
+ *   GNEWS_MAX             articles asked for per GNews request: 10 on Free, 25 on
+ *                         Essential, at most 100                                         (25)
  *   LEADS_COUNTRIES       ISO codes, comma separated                (the African editions)
  *   LEADS_LANGUAGES       language codes, comma separated                             (en,fr)
  *   LEADS_INTERVAL_MIN    minutes between rounds of queries, at least 5                 (30)
+ *
+ * Headlines from around the web (server/src/headlines): a public panel of other outlets'
+ * headlines from GNews, each linking to the original, labelled as not our reporting. On whenever
+ * GNEWS_API_KEY is set (the plan is paid, so commercial use is allowed).
+ *   HEADLINES             "off" stops fetching and hides the panel                         (on)
+ *   GNEWS_HEADLINES_BUDGET  the headlines' share of GNEWS_DAILY_QUOTA. With GNEWS_BUDGET it
+ *                         should add up to no more than the quota; the quota is enforced
+ *                         across both either way                                       (650)
  *
  * The 3D view
  *   SERVER_LOCATION       where the API runs, as "lat,lon,Label", e.g. "52.37,4.90,Amsterdam". On
@@ -175,14 +202,22 @@ export const config = {
     const off = /^(off|false|0|no)$/i.test(env.SPORT ?? '')
     const apisportsKey = (env.APISPORTS_KEY ?? '').trim()
     const footballDataToken = (env.FOOTBALL_DATA_TOKEN ?? '').trim()
+    // No default key: the public test key "123" is for development only and must be set on purpose.
+    const thesportsdbKey = (env.THESPORTSDB_KEY ?? '').trim()
     const chosen = (env.SPORT_FOOTBALL_PROVIDER ?? '').trim().toLowerCase()
-    const footballProvider = chosen === 'apisports' && apisportsKey ? 'apisports' : chosen === 'football-data' && footballDataToken ? 'football-data' : footballDataToken ? 'football-data' : apisportsKey ? 'apisports' : null
+    const footballProvider =
+      chosen === 'apisports' && apisportsKey ? 'apisports' : chosen === 'football-data' && footballDataToken ? 'football-data' : chosen === 'thesportsdb' && thesportsdbKey ? 'thesportsdb'
+        : footballDataToken ? 'football-data' : apisportsKey ? 'apisports' : thesportsdbKey ? 'thesportsdb' : null
     const list = (v: string | undefined, fallback: string) => (v || fallback).split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z0-9]{1,10}$/.test(s))
     return {
       on: !off,
       apisportsKey,
       footballDataToken,
-      footballProvider: off ? null : (footballProvider as 'apisports' | 'football-data' | null),
+      thesportsdbKey,
+      thesportsdbLeagues: off || !thesportsdbKey ? [] : list(env.SPORT_THESPORTSDB_LEAGUES, '4387'),
+      thesportsdbLive: !/^(off|false|0|no)$/i.test(env.SPORT_THESPORTSDB_LIVE ?? ''),
+      thesportsdbPerMinute: int('SPORT_BUDGET_THESPORTSDB_PER_MINUTE', 100),
+      footballProvider: off ? null : (footballProvider as 'apisports' | 'football-data' | 'thesportsdb' | null),
       footballLeagues: list(env.SPORT_FOOTBALL_LEAGUES, '39'),
       basketballLeagues: off || !apisportsKey ? [] : list(env.SPORT_BASKETBALL_LEAGUES, '12'),
       budget: { 'apisports-football': int('SPORT_BUDGET_APISPORTS_FOOTBALL', 92), 'apisports-basketball': int('SPORT_BUDGET_APISPORTS_BASKETBALL', 92) } as Record<string, number>,
@@ -202,14 +237,29 @@ export const config = {
     on: /^(on|true|1|yes)$/i.test((env.TV_LISTINGS ?? '').trim()),
     countries: (env.TV_COUNTRIES ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)),
   },
-  /** News leads for the dashboard (server/src/leads). Not connected without a key. */
+  /** News leads for the dashboard (server/src/leads). Each provider is off without its key. */
   leads: {
+    /** NewsData.io. */
     apiKey: (env.NEWSDATA_API_KEY ?? '').trim(),
     budget: int('LEADS_BUDGET', 150),
-    /** Empty means the African country editions (see leads/queries.ts). */
+    /** GNews (gnews.io). */
+    gnews: {
+      apiKey: (env.GNEWS_API_KEY ?? '').trim(),
+      /** The whole account's requests a day, whoever makes them (see leads/usage.ts). */
+      quota: int('GNEWS_DAILY_QUOTA', 1000),
+      /** The leads engine's share of the quota. */
+      budget: int('GNEWS_BUDGET', 300),
+      max: Math.min(100, int('GNEWS_MAX', 25)),
+    },
+    /** Empty means the African country editions (see leads/providers.ts). */
     countries: (env.LEADS_COUNTRIES ?? '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z]{2}$/.test(s)),
     languages: (env.LEADS_LANGUAGES || 'en,fr').split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z]{2,3}$/.test(s)).slice(0, 5),
     intervalMin: int('LEADS_INTERVAL_MIN', 30, 5),
+  },
+  /** Headlines from around the web (server/src/headlines), from GNews. Uses the GNews key above. */
+  headlines: {
+    on: !/^(off|false|0|no)$/i.test((env.HEADLINES ?? '').trim()),
+    budget: int('GNEWS_HEADLINES_BUDGET', 650),
   },
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',

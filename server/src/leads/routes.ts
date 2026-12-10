@@ -3,8 +3,8 @@
  *
  *   GET   /api/v1/admin/leads?status=&desk=&country=&q=   the list, newest first
  *   PATCH /api/v1/admin/leads/:id   { status?, notes? }    follow up, dismiss, put back, notes (audited)
- *   POST  /api/v1/admin/leads/refresh                       run the next round now (rate limited, audited)
- *   GET   /api/v1/admin/leads/status                        connected, today's budget, last fetch, last error
+ *   POST  /api/v1/admin/leads/refresh                       run every provider's next round now (rate limited, audited)
+ *   GET   /api/v1/admin/leads/status                        per provider: connected, today's budget, last fetch, last error
  *
  * Behind the same guard as the rest of the dashboard: the admin gateway key (throughAdminGateway
  * in auth.ts), then a signed-in member of staff (requireUser, which also checks that changes come
@@ -36,7 +36,7 @@ const patchBody = z
   })
   .refine((b) => b.status !== undefined || b.notes !== undefined, 'Nothing to change.')
 
-const COLUMNS = `l.id::int AS id, l.title, l.description, l.source_name, l.source_url, l.link, l.published_at, l.countries, l.categories, l.language, l.desk,
+const COLUMNS = `l.id::int AS id, l.provider, l.title, l.description, l.source_name, l.source_url, l.link, l.published_at, l.countries, l.categories, l.language, l.desk,
   l.status, l.claimed_by::int AS claimed_by, u.name AS claimed_by_name, l.notes, l.found_at, l.updated_at, l.status_at`
 
 export async function leadsRoutes(app: FastifyInstance) {
@@ -105,7 +105,7 @@ export async function leadsRoutes(app: FastifyInstance) {
     })
 
     admin.post('/admin/leads/refresh', { config: { rateLimit: { max: 3, timeWindow: '10 minutes' } } }, async (req, reply) => {
-      if (!connected()) return reply.code(409).send({ error: 'Not connected: NEWSDATA_API_KEY is not set, so nothing is fetched.' })
+      if (!connected()) return reply.code(409).send({ error: 'Not connected: neither NEWSDATA_API_KEY nor GNEWS_API_KEY is set, so nothing is fetched.' })
       const result = await refreshLeads()
       await audit(userOf(req), 'leads.refresh', undefined, result)
       publish('leads')

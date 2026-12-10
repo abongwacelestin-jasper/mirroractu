@@ -6,7 +6,7 @@ import { FALLBACK_RATES } from '@/data/currency'
 import { api, apiOnline } from '@/lib/api'
 import { DEMO } from '@/lib/demo'
 import { useMoney } from '@/lib/money'
-import { Competition, Match, Standing, hasScore, inPlay, useSport } from '@/live/sport'
+import { Competition, Match, Sport, Standing, byWinRate, hasScore, inPlay, useSport } from '@/live/sport'
 import { ago } from '@/live/webTrends'
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { useEdition } from '@/lib/edition'
@@ -75,9 +75,15 @@ export function SportCredit({ comp, sample, className }: { comp: Competition; sa
   )
 }
 
-/** A league table. Basketball shows wins, losses and win rate, by conference when there are conferences. */
-export function StandingsTable({ rows, sport = 'football', full = true, limit, bars = true }: { rows: Standing[]; sport?: 'football' | 'basketball'; full?: boolean; limit?: number; bars?: boolean }) {
+/**
+ * A league table. Basketball, American football and baseball show wins, losses and win rate (by
+ * conference when there are conferences); other sports show points, with draws where there are any.
+ */
+export function StandingsTable({ rows, sport = 'football', full = true, limit, bars = true }: { rows: Standing[]; sport?: Sport; full?: boolean; limit?: number; bars?: boolean }) {
   const groups = [...new Set(rows.map((r) => r.group ?? ''))]
+  const rate = byWinRate(sport)
+  const draws = sport === 'football' || rows.some((r) => r.d > 0)
+  const pointsBar = bars && !rate
   return (
     <div className="overflow-x-auto">
       {groups.map((g) => {
@@ -91,13 +97,13 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
               <thead>
                 <tr className="text-[12.5px] font-medium text-muted">
                   <th className="w-[26px] pb-2 text-left font-medium"><span className="sr-only">Position</span></th>
-                  <th className="px-1.5 pb-2 text-left font-medium">{sport === 'basketball' ? 'Team' : 'Club'}</th>
+                  <th className="px-1.5 pb-2 text-left font-medium">{sport === 'football' ? 'Club' : 'Team'}</th>
                   <th className="px-1.5 pb-2 text-right font-medium" title="Played">P</th>
                   <th className="px-1.5 pb-2 text-right font-medium" title="Won">W</th>
-                  {sport === 'football' && <th className="px-1.5 pb-2 text-right font-medium" title="Drawn">D</th>}
+                  {draws && <th className="px-1.5 pb-2 text-right font-medium" title={rate ? 'Tied' : 'Drawn'}>{rate ? 'T' : 'D'}</th>}
                   <th className="px-1.5 pb-2 text-right font-medium" title="Lost">L</th>
-                  {bars && sport === 'football' && <th className="hidden pb-2 sm:table-cell"><span className="sr-only">Points bar</span></th>}
-                  <th className="px-1.5 pb-2 text-right font-medium" title={sport === 'basketball' ? 'Win rate' : 'Points'}>{sport === 'basketball' ? 'Pct' : 'Pts'}</th>
+                  {pointsBar && <th className="hidden pb-2 sm:table-cell"><span className="sr-only">Points bar</span></th>}
+                  <th className="px-1.5 pb-2 text-right font-medium" title={rate ? 'Win rate' : 'Points'}>{rate ? 'Pct' : 'Pts'}</th>
                 </tr>
               </thead>
             )}
@@ -110,14 +116,14 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
                     <>
                       <td className="px-1.5 py-[9px] text-right text-muted">{r.p}</td>
                       <td className="px-1.5 py-[9px] text-right">{r.w}</td>
-                      {sport === 'football' && <td className="px-1.5 py-[9px] text-right">{r.d}</td>}
+                      {draws && <td className="px-1.5 py-[9px] text-right">{r.d}</td>}
                       <td className="px-1.5 py-[9px] text-right">{r.l}</td>
-                      {bars && sport === 'football' && (
+                      {pointsBar && (
                         <td className="hidden w-[30%] px-1.5 py-[9px] sm:table-cell"><i className={twMerge('block h-2', i === 0 ? 'bg-signal' : 'bg-ink')} style={{ width: `${(r.pts / top) * 100}%` }} /></td>
                       )}
                     </>
                   )}
-                  <td className="px-1.5 py-[9px] text-right font-semibold">{sport === 'basketball' ? (r.pct ?? (r.p ? r.w / r.p : 0)).toFixed(3).replace(/^0/, '') : <CountUp value={r.pts} />}</td>
+                  <td className="px-1.5 py-[9px] text-right font-semibold">{rate ? (r.pct ?? (r.p ? r.w / r.p : 0)).toFixed(3).replace(/^0/, '') : <CountUp value={r.pts} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -305,7 +311,8 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
 
   for (const c of sport.status === 'ready' ? sport.board!.competitions : []) {
     const recent = recentMatches(c.matches.rows, 5)
-    if (c.sport === 'football' || !recent.length) {
+    // Points sports show their table; win-rate sports (basketball, NFL, MLB) their scores once there are any.
+    if (!byWinRate(c.sport) || !recent.length) {
       tiles.push({
         key: c.id,
         title: c.name,
@@ -318,7 +325,7 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
         ),
       })
     }
-    if (c.sport === 'basketball' && recent.length) {
+    if (byWinRate(c.sport) && recent.length) {
       tiles.push({
         key: `${c.id}:scores`,
         title: `${c.name} ${recent.some(inPlay) ? 'scores' : 'results'}`,

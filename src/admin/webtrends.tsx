@@ -101,6 +101,8 @@ export function WebTrendsAdmin() {
         {data.sources.map((s) => <SourceCard key={s.id} s={s} admin={admin} onChange={reload} onSync={sync} />)}
       </div>
 
+      <HeadlinesCard />
+
       <Panel title="Every list" kicker="One per source and country" action={<Segmented label="Source" value={source} onChange={setSource} options={data.sources.map((s) => [s.id, s.credit.name.replace('The ', ''), s.lists.ok] as [string, string, number])} />} flush>
         {feeds.length === 0 ? <Empty title="No lists for this source." /> : (
           <ul>
@@ -140,5 +142,51 @@ export function WebTrendsAdmin() {
         )}
       </Panel>
     </div>
+  )
+}
+
+type HeadlinesState = {
+  on: boolean; connected: boolean; running: boolean; budget: number; quota: number; usedToday: number; errorsToday: number; accountUsedToday: number; budgetLeft: number
+  lastFetchAt: string | null; lastOkAt: string | null; lastError: string | null; lastErrorAt: string | null; pausedUntil: string | null
+  lists: { total: number; ok: number; failing: number; wanted: number }
+}
+
+/** "Headlines from around the web" (server/src/headlines): GNews, inside its share of the account's quota. */
+function HeadlinesCard() {
+  const [h, setH] = useState<HeadlinesState | null>(null)
+  const load = useCallback(() => {
+    api<HeadlinesState>('/admin/headlines').then(setH).catch(() => {})
+  }, [])
+  useEffect(() => {
+    load()
+    const t = window.setInterval(load, 60000)
+    return () => window.clearInterval(t)
+  }, [load])
+  useLive(['engine', 'headlines'], load, 1500)
+  if (!h) return null
+  const used = h.budget ? Math.min(100, Math.round((h.usedToday / h.budget) * 100)) : 0
+  const state: [string, 'good' | 'warn' | 'neutral'] = !h.on ? ['Off (HEADLINES=off)', 'neutral'] : !h.connected ? ['Not connected', 'neutral'] : h.pausedUntil ? [`Paused ${until(h.pausedUntil)}`, 'warn'] : h.budgetLeft <= 0 ? ['Budget spent, resumes 00:00 UTC', 'warn'] : ['Fetching', 'good']
+  return (
+    <Panel title="Headlines from around the web" kicker="GNews · on the front page and section pages" action={<Pill tone={state[1]}>{state[0]}</Pill>}>
+      {!h.running ? (
+        <p className="text-[13.5px] text-muted">{!h.on ? 'Switched off on the API, so nothing is fetched and the panel is hidden on the site.' : 'GNEWS_API_KEY is not set on the API, so nothing is fetched and the panel is hidden on the site.'}</p>
+      ) : (
+        <div className="grid gap-3 text-[13.5px]">
+          <div>
+            <div className="flex items-baseline justify-between gap-2"><span className="text-muted">Requests today</span><span className="tabular-nums"><b>{h.usedToday.toLocaleString('en')}</b> of {h.budget.toLocaleString('en')}</span></div>
+            <div className="mt-1 h-1.5 bg-paper-2" role="img" aria-label={`${used}% of today's budget used`}><div className={`h-full ${used >= 90 ? 'bg-signal' : 'bg-ink'}`} style={{ width: `${Math.max(used, h.usedToday ? 2 : 0)}%` }} /></div>
+            <p className="mt-1 text-[12px] text-muted">The GNews account: {h.accountUsedToday.toLocaleString('en')} of {h.quota.toLocaleString('en')} requests today, leads included.</p>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
+            <div><dt className="text-[12px] text-muted">Lists with headlines</dt><dd className="font-semibold tabular-nums">{h.lists.ok} of {h.lists.total}</dd></div>
+            <div><dt className="text-[12px] text-muted">Readers looking</dt><dd className="font-semibold tabular-nums">{h.lists.wanted}</dd></div>
+            <div><dt className="text-[12px] text-muted">Last fetch</dt><dd className="font-semibold" title={h.lastFetchAt ? when(h.lastFetchAt) : undefined}>{h.lastFetchAt ? ago(h.lastFetchAt) : 'not yet'}</dd></div>
+            <div><dt className="text-[12px] text-muted">Errors today</dt><dd className="font-semibold tabular-nums">{h.errorsToday}</dd></div>
+          </dl>
+          {h.lastError && <p className="text-[12.5px] text-[#b3261e]"><b>Last problem{h.lastErrorAt ? `, ${ago(h.lastErrorAt)}` : ''}:</b> {h.lastError}</p>}
+          <p className="text-[12px] text-muted">Headlines from other outlets, linked to the originals and labelled as not our reporting. The words below are kept off these lists too.</p>
+        </div>
+      )}
+    </Panel>
   )
 }

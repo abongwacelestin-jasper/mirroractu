@@ -16,9 +16,12 @@ import { DEMO } from '@/lib/demo'
 export type Standing = { pos: number; team: string; logo?: string; p: number; w: number; d: number; l: number; gf: number; ga: number; pts: number; form?: string; group?: string; pct?: number }
 export type MatchStatus = 'scheduled' | 'live' | 'ht' | 'ft' | 'postponed' | 'cancelled'
 export type Match = { id: string; comp: string; kickoff: string; status: MatchStatus; minute?: string; home: string; away: string; homeLogo?: string; awayLogo?: string; hs?: number; as?: number }
+/** Basketball, American football and baseball tables rank by win rate; the others by points. */
+export type Sport = 'football' | 'basketball' | 'american-football' | 'baseball' | 'ice-hockey' | 'rugby' | 'cricket' | 'other'
+export const byWinRate = (sport: Sport) => sport === 'basketball' || sport === 'american-football' || sport === 'baseball'
 export type Competition = {
   id: string
-  sport: 'football' | 'basketball'
+  sport: Sport
   name: string
   provider: string
   source: string

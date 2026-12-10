@@ -8,6 +8,7 @@ import { SportHub } from '@/components/sport/SportHub'
 import { useToast } from '@/components/overlays/Toast'
 import { Commodities, DeskLive, Freshness, LeagueTable } from '@/components/live/LiveHub'
 import { WebTrends } from '@/components/feed/WebTrends'
+import { Headlines } from '@/components/feed/Headlines'
 import { StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
@@ -206,6 +207,9 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               <LiveWire cat={id} max={4} title={`${cat.name} wire`} />
             </div>
           )}
+
+          {/* Other outlets' headlines for this desk (GNews), labelled as not our reporting. Desks with no GNews category, and an empty list, show nothing. */}
+          <Headlines desk={id} compact />
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
 

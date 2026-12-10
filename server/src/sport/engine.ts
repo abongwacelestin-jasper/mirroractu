@@ -11,6 +11,8 @@
  *              due today) over the minutes of play still to come: every 2 minutes at best, 15 at
  *              worst. At the allowance, fetching stops until 00:00 UTC.
  *   Spacing    Requests to one provider are at least 6.5 seconds apart (7 for football-data.org).
+ *              TheSportsDB has no daily cap but a per-minute one: up to four feeds a pass, inside
+ *              SPORT_BUDGET_THESPORTSDB_PER_MINUTE, and live scores every 2 minutes while a match is on.
  *   Slow down  "Too many requests" pauses the whole provider, doubling if it happens again.
  *              "Request limit for the day" pauses it until 00:00 UTC.
  *   Plan       A plan that does not cover the competition or season marks the feed
@@ -41,6 +43,7 @@ const PACE: Record<ProviderId, Record<Exclude<Kind, 'live'>, number>> = {
   'apisports-football': { standings: 8 * HOUR, fixtures: 3 * HOUR },
   'apisports-basketball': { standings: 8 * HOUR, fixtures: 6 * HOUR },
   'football-data': { standings: 1 * HOUR, fixtures: 1 * HOUR },
+  thesportsdb: { standings: 1 * HOUR, fixtures: 1 * HOUR },
 }
 const jitter = (seconds: number) => Math.round(seconds * (0.95 + Math.random() * 0.1))
 const today = "(now() AT TIME ZONE 'UTC')::date"
@@ -145,7 +148,8 @@ function reserveToday(provider: ProviderId, feeds: FeedDef[]) {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: number) {
+/** Fetch one feed and store the answer. True if the provider is now paused (slow down, day's allowance spent). */
+async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: number): Promise<boolean> {
   lastRequest.set(provider.id, Date.now())
   await count(provider.id, 'requests')
   const where = 'provider = $1 AND kind = $2 AND competition = $3'
@@ -162,9 +166,9 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
     const status = items.length || keep ? 'ok' : 'empty'
     await q(
       `UPDATE sport_feeds SET data = CASE WHEN $4 THEN data ELSE $5::jsonb END, name = coalesce($6, name), status = $7, fails = 0, last_error = NULL,
-         fetched_at = now(), changed_at = CASE WHEN $8 THEN now() ELSE changed_at END, next_at = now() + make_interval(secs => $9::int)
+         fetched_at = now(), changed_at = CASE WHEN $8 THEN now() ELSE changed_at END, next_at = now() + make_interval(secs => $9::int), sport = coalesce($10, sport)
        WHERE ${where}`,
-      [...key, keep, JSON.stringify(items), got.name ?? null, status, changed, interval]
+      [...key, keep, JSON.stringify(items), got.name ?? null, status, changed, interval, got.sport ?? null]
     )
     let merged = false
     if (feed.kind === 'live') {
@@ -174,6 +178,7 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
     if (changed || merged || status !== row.status) await bump('sport')
     // A clean answer lifts any slow-down.
     await q('UPDATE sport_providers SET pause_s = 0 WHERE provider = $1 AND pause_s > 0 AND (paused_until IS NULL OR paused_until < now())', [provider.id])
+    return false
   } catch (e: any) {
     const message = String(e?.cause?.message ? `${e.message}: ${e.cause.message}` : (e?.message ?? e)).slice(0, 300)
     if (e instanceof DayLimit) {
@@ -181,7 +186,7 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
       // Until a couple of minutes past 00:00 UTC, when the allowance starts again.
       await q('UPDATE sport_providers SET paused_until = now() + make_interval(secs => $2::int), reason = $3 WHERE provider = $1', [provider.id, secondsToMidnightUtc() + 120, message])
       console.warn(`Sport: ${provider.label} says today's requests are used up. Paused until 00:00 UTC.`)
-      return
+      return true
     }
     if (e instanceof RateLimited) {
       await count(provider.id, 'limited')
@@ -189,13 +194,13 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
       const pause = Math.min(HOUR, Math.max(e.retryAfterS ?? 0, prev ? prev * 2 : 60))
       await q('UPDATE sport_providers SET pause_s = $2::int, paused_until = now() + make_interval(secs => $2::int), reason = $3 WHERE provider = $1', [provider.id, pause, message])
       console.warn(`Sport: ${provider.label} asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
-      return
+      return true
     }
     if (e instanceof Unsupported) {
       await q(`UPDATE sport_feeds SET status = 'unsupported', fails = 0, last_error = $4, next_at = now() + interval '1 day' WHERE ${where}`, [...key, message])
       if (row.status !== 'unsupported') await bump('sport')
       console.warn(`Sport: ${provider.label} ${feed.kind} ${feed.competition} is not covered by the plan (${message})`)
-      return
+      return false
     }
     await count(provider.id, 'errors')
     const fails = row.fails + 1
@@ -203,6 +208,7 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
     const wait = jitter(Math.min(6 * HOUR, 300 * 2 ** Math.min(fails - 1, 7)))
     await q(`UPDATE sport_feeds SET status = CASE WHEN jsonb_array_length(data) > 0 THEN status ELSE 'error' END, fails = $4, last_error = $5, next_at = now() + make_interval(secs => $6::int) WHERE ${where}`, [...key, fails, message, wait])
     if (config.logLevel === 'debug') console.warn(`Sport: ${provider.label} ${feed.kind} ${feed.competition} failed: ${message}`)
+    return false
   } finally {
     const left = remaining.get(provider.id)
     if (left !== undefined) await q('UPDATE sport_usage SET remaining = $2 WHERE provider = $1 AND day = ' + today, [provider.id, left]).catch(() => {})
@@ -280,8 +286,10 @@ async function tick() {
       }
       // Live scores first, then anything never fetched, then the longest overdue.
       due.sort((a, b) => order[a.feed.kind] - order[b.feed.kind] || Number(b.row.status === 'new') - Number(a.row.status === 'new') || new Date(a.row.next_at).getTime() - new Date(b.row.next_at).getTime())
-      const next = due[0]
-      if (next) await fetchOne(provider, next.feed, next.row, next.every)
+      // Most providers: one feed a pass. One with a per-minute allowance may take a few.
+      for (const next of due.slice(0, provider.perTick ?? 1)) {
+        if (await fetchOne(provider, next.feed, next.row, next.every)) break
+      }
     })
   )
 }
@@ -292,7 +300,9 @@ export const sportTick = () => tick()
 export async function startSport() {
   const feeds = wantedFeeds()
   if (!config.sport.on) return console.log('Sport: off (SPORT=off)')
-  if (!feeds.length) return console.log('Sport: not connected (no APISPORTS_KEY or FOOTBALL_DATA_TOKEN). No sport data is shown.')
+  if (!feeds.length) return console.log('Sport: not connected (no APISPORTS_KEY, FOOTBALL_DATA_TOKEN or THESPORTSDB_KEY). No sport data is shown.')
+  if (config.production && config.sport.thesportsdbKey === '123' && feeds.some((f) => f.provider === 'thesportsdb'))
+    console.warn('Sport: THESPORTSDB_KEY is the public test key, which is for development only. The live site needs a Small Business key.')
   await ensureRows()
   let busy = false
   const run = () => {

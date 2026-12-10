@@ -45,7 +45,8 @@ export const ALWAYS_BLOCKED = /\b(porn\w*|xxx|xnxx|xvideos|xhamster|sex\s?(tape|
 /** Betting companies' own sites often appear as the "related headline" for football searches. The search term stays; their link does not. */
 export const GAMBLING = /sportpesa|betfred|betika|betway|1xbet|bet365|betking|sportybet|odibets|mozzart|paddypower|williamhill|ladbrokes|draftkings|fanduel|\bbet\w*\.(com|co|ke|ng|za)/i
 let blockedCache: { at: number; list: string[] } = { at: 0, list: [] }
-async function blockedTerms() {
+/** The editors' own blocked words (Dashboard > Web trends). Also used by headlines (server/src/headlines). */
+export async function blockedTerms() {
   if (Date.now() - blockedCache.at > 30000) blockedCache = { at: Date.now(), list: (((await one<{ data: string[] }>("SELECT data FROM content WHERE key = 'webTrendsBlocked'"))?.data ?? []) as string[]).map((t) => t.toLowerCase()) }
   return blockedCache.list
 }
@@ -371,6 +372,8 @@ export async function setBlocked(terms: string[]) {
   await q("INSERT INTO content (key, data) VALUES ('webTrendsBlocked', $1::jsonb) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data", [JSON.stringify(terms)])
   blockedCache = { at: 0, list: [] }
   await bump('webtrends')
+  // The same words keep headlines from around the web off the site too.
+  await bump('headlines')
 }
 /**
  * Queue every list of a source (or of all sources) for fetching. Nothing is fetched at once:

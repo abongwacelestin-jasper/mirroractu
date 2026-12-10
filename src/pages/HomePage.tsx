@@ -1,5 +1,6 @@
 import React from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
+import { Headlines } from '@/components/feed/Headlines'
 import { Link } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
@@ -113,6 +114,10 @@ export function HomePage() {
       <Container className="pt-5 lg:pt-8">
         <AdSlot format="leaderboard" slot={0} placement="the front page, under the lead story" />
       </Container>
+
+      {/* Other outlets' headlines for the reader's edition (GNews), labelled as not our reporting. High on the page so
+          the front page is current between our own stories. Hidden until the API has a list. */}
+      <Headlines />
 
       {/* The feed: your corner on the left, the stories in the middle, what is happening on the right.
           Left out while nothing is published: the stage above already says so, and live data comes next. */}

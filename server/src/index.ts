@@ -43,6 +43,9 @@ import { startTv } from './tv/engine'
 // News leads for editors
 import { leadsRoutes } from './leads/routes'
 import { startLeads } from './leads/engine'
+// Headlines from around the web (public, from GNews)
+import { headlinesRoutes } from './headlines/routes'
+import { startHeadlines } from './headlines/engine'
 
 checkConfig()
 startCache()
@@ -83,6 +86,8 @@ await app.register(async (api) => {
   await api.register(tvRoutes)
   // News leads for editors (server/src/leads): staff only, behind the admin gateway.
   await api.register(leadsRoutes)
+  // Headlines from around the web (server/src/headlines): GET /headlines, and its status for staff.
+  await api.register(headlinesRoutes)
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -100,6 +105,8 @@ await startWeather()
 await startTv()
 // News leads (server/src/leads)
 await startLeads()
+// Headlines from around the web (server/src/headlines)
+await startHeadlines()
 
 // Housekeeping: drop expired sessions hourly, and readership events after 90 days.
 setInterval(() => {

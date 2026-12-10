@@ -4,6 +4,9 @@
  *   apisports-football    API-Football v3     https://v3.football.api-sports.io     header x-apisports-key
  *   apisports-basketball  API-Basketball v1   https://v1.basketball.api-sports.io   same key, its own daily allowance
  *   football-data         Football-Data v4    https://api.football-data.org/v4      header X-Auth-Token
+ *   thesportsdb           TheSportsDB v2/v1   https://www.thesportsdb.com/api       v2: header X-API-KEY; v1: key in the path
+ *                         Many sports. v2 (premium keys only) for schedules and live scores; v1 for
+ *                         league tables (v2 has none), and for everything if v2 refuses the key.
  *
  * Every fetch is one plain request from the server; nothing about any reader is sent. The parsers
  * below are pure functions (no network, no database), so they can be checked against sample
@@ -22,11 +25,15 @@ export type MatchStatus = 'scheduled' | 'live' | 'ht' | 'ft' | 'postponed' | 'ca
 /** `minute` is display text: "67'", "90+3'", "Q3 8'", "OT". `hs`/`as` are home and away scores, absent before kickoff. */
 export type Match = { id: string; comp: string; kickoff: string; status: MatchStatus; minute?: string; home: string; away: string; homeLogo?: string; awayLogo?: string; hs?: number; as?: number }
 
-export type Sport = 'football' | 'basketball'
-export type ProviderId = 'apisports-football' | 'apisports-basketball' | 'football-data'
+/**
+ * Team sports the board can show. Basketball, American football and baseball tables rank by win
+ * rate (`pct`); the others by points. 'other' is any other team sport TheSportsDB covers.
+ */
+export type Sport = 'football' | 'basketball' | 'american-football' | 'baseball' | 'ice-hockey' | 'rugby' | 'cricket' | 'other'
+export type ProviderId = 'apisports-football' | 'apisports-basketball' | 'football-data' | 'thesportsdb'
 export type Kind = 'standings' | 'fixtures' | 'live'
-/** One answer: the competition's name if the provider gave it, the items, and what is left of today's allowance if it said. */
-export type Got<T> = { name?: string; items: T[] }
+/** One answer: the competition's name and sport if the provider gave them, and the items. */
+export type Got<T> = { name?: string; sport?: Sport; items: T[] }
 
 /** The provider asked us to slow down. The whole provider is paused. */
 export class RateLimited extends Error {
@@ -46,6 +53,8 @@ export type Provider = {
   credit: { name: string; url: string }
   /** Least time between two requests to this provider. */
   gapMs: number
+  /** Most feeds fetched in one pass of the engine (every 30 seconds). Default 1. */
+  perTick?: number
   /** Most requests per UTC day, or null when the provider has no daily cap. */
   budget: number | null
   /** How long after kickoff a match may still be in play, for the live-polling window. */
@@ -344,9 +353,256 @@ export function fdMatches(body: any): Got<Match> {
   return { name: str(body?.competition?.name) || undefined, items: items.filter((m: Match) => m.id && m.kickoff && m.home && m.away).sort(byKickoff) }
 }
 
+/* ---------- TheSportsDB (v2 and v1) ---------- */
+
+/**
+ * The key was refused ("Invalid Premium API key", HTTP 400). From v2 it means the key is not a
+ * premium one: v1 is used instead and live scores are marked unavailable. From v1 the key is
+ * wrong altogether; like any plan refusal the feed is asked again once a day.
+ */
+export class KeyRefused extends Unsupported {}
+
+/** API-Football league ids with a TheSportsDB twin, so SPORT_FOOTBALL_LEAGUES=39 works here too. */
+const TSDB_IDS: Record<string, string> = { '39': '4328', '40': '4329', '140': '4335', '135': '4332', '78': '4331', '61': '4334', '88': '4337', '94': '4344', '71': '4351', '2': '4480', '3': '4481' }
+export const theSportsDbId = (comp: string) => TSDB_IDS[comp] ?? comp
+
+/** The sport of a few well-known leagues, for the board before the first answer says. */
+const TSDB_SPORT: Record<string, Sport> = { '4387': 'basketball', '4516': 'basketball', '4391': 'american-football', '4424': 'baseball', '4380': 'ice-hockey' }
+export const theSportsDbSport = (comp: string): Sport | undefined => TSDB_SPORT[comp] ?? (Object.values(TSDB_IDS).includes(comp) ? 'football' : undefined)
+
+/** TheSportsDB's strSport ("Soccer", "Ice Hockey", "American Football") as the board's sport. */
+export function tsdbSport(v: unknown): Sport | undefined {
+  const s = str(v).toLowerCase()
+  if (!s) return undefined
+  if (s === 'soccer') return 'football'
+  if (s === 'basketball') return 'basketball'
+  if (s === 'american football') return 'american-football'
+  if (s === 'baseball') return 'baseball'
+  if (s === 'ice hockey') return 'ice-hockey'
+  if (s.startsWith('rugby')) return 'rugby'
+  if (s === 'cricket') return 'cricket'
+  return 'other'
+}
+/** Sports ranked by win rate rather than points. */
+export const byWinRate = (sport?: Sport) => sport === 'basketball' || sport === 'american-football' || sport === 'baseball'
+
+/**
+ * Images. TheSportsDB's artwork is mostly made by fans; its terms allow public use only where the
+ * item's strCreativeCommons says yes ("Unknown", "No", empty or missing are not cleared). Tables,
+ * events and live scores carry no such field, so in practice no TheSportsDB badge is ever shown.
+ */
+const cleared = (r: any) => /^yes$/i.test(str(r?.strCreativeCommons))
+
+/** strTimestamp is UTC without a zone ("2026-12-12T15:00:00"); live scores give dateEvent and strEventTime ("01:00"). */
+export function tsdbKickoff(r: any) {
+  const ts = str(r?.strTimestamp)
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(ts)) return iso(`${ts}Z`)
+  if (ts && iso(ts)) return iso(ts)
+  const day = str(r?.dateEvent)
+  const time = str(r?.strEventTime) || str(r?.strTime)
+  if (!/^\d{4}-\d\d-\d\d$/.test(day)) return ''
+  const hm = /^\d\d:\d\d(:\d\d)?$/.test(time) ? (time.length === 5 ? `${time}:00` : time) : '00:00:00'
+  return iso(`${day}T${hm}Z`)
+}
+
+const TSDB_STATUS: Record<string, MatchStatus> = {
+  NS: 'scheduled', TBD: 'scheduled', 'NOT STARTED': 'scheduled', 'TIME TO BE DEFINED': 'scheduled',
+  '1H': 'live', '2H': 'live', ET: 'live', BT: 'live', P: 'live', LIVE: 'live', INT: 'live', SUSP: 'live', OT: 'live', 'IN PROGRESS': 'live',
+  HT: 'ht', HALFTIME: 'ht', 'HALF TIME': 'ht',
+  FT: 'ft', AET: 'ft', PEN: 'ft', AOT: 'ft', AP: 'ft', AWD: 'ft', WO: 'ft', 'MATCH FINISHED': 'ft', FINISHED: 'ft', FINAL: 'ft', 'GAME FINISHED': 'ft',
+  PST: 'postponed', POST: 'postponed', POSTPONED: 'postponed',
+  CANC: 'cancelled', ABD: 'cancelled', CANCELLED: 'cancelled', ABANDONED: 'cancelled',
+}
+
+/**
+ * TheSportsDB's status codes vary by sport and are not all documented: football's are
+ * API-Football's (NS, 1H, HT, 2H, FT, AET, PEN, PST…); basketball and American football use
+ * quarters (Q1–Q4, OT, AOT); ice hockey periods (P1–P3, OT, AP); baseball innings (IN1…). An
+ * unknown code is judged by the scores: none, not started; scores within five hours of the
+ * start, in play; later, finished.
+ */
+export function tsdbStatus(r: any, now = Date.now()): MatchStatus {
+  if (/^yes$/i.test(str(r?.strPostponed))) return 'postponed'
+  const code = str(r?.strStatus).toUpperCase()
+  if (TSDB_STATUS[code]) return TSDB_STATUS[code]
+  if (/^(Q[1-4]|P[1-3]|OT\d*|IN\d+|[1-9](ST|ND|RD|TH)\b|TOP|BOT)/.test(code)) return 'live'
+  const scored = optNum(r?.intHomeScore) !== undefined && optNum(r?.intAwayScore) !== undefined
+  if (!scored) return 'scheduled'
+  const t = new Date(tsdbKickoff(r)).getTime()
+  return Number.isFinite(t) && now - t < 5 * 3600000 ? 'live' : 'ft'
+}
+
+/**
+ * Events, from v1 (`events`: eventsnextleague, eventspastleague, eventsseason) or v2 (`schedule`:
+ * /schedule/…, `livescore`: /livescore/…). The same fields in all three: idEvent, idLeague,
+ * strLeague, strSport, strHomeTeam, strAwayTeam, intHomeScore, intAwayScore (strings or null),
+ * strStatus, strProgress (the minute, in play), strTimestamp or dateEvent + strEventTime.
+ * Events without two teams (races, tournaments) are left out.
+ */
+export function tsdbEvents(body: any, now = Date.now()): Got<Match> {
+  const list: any[] = [body?.events, body?.schedule, body?.livescore, body].find(Array.isArray) ?? []
+  const items = list.map((r: any): Match => {
+    const status = tsdbStatus(r, now)
+    const code = str(r?.strStatus).toUpperCase()
+    const progress = optNum(r?.strProgress)
+    const minute = status === 'ht'
+      ? 'HT'
+      : status === 'live'
+        ? code === 'P' ? 'Pens' : code === 'BT' ? 'Break' : code === 'SUSP' || code === 'INT' ? 'Stopped' : code === '1H' || code === '2H' || code === 'ET' ? (progress !== undefined ? `${progress}'` : undefined) : code && code !== 'LIVE' && code.length <= 4 ? `${code}${progress !== undefined ? ` ${progress}'` : ''}` : undefined
+        : undefined
+    const started = status === 'live' || status === 'ht' || status === 'ft'
+    return {
+      id: str(r?.idEvent),
+      comp: str(r?.idLeague),
+      kickoff: tsdbKickoff(r),
+      status,
+      minute,
+      home: str(r?.strHomeTeam),
+      away: str(r?.strAwayTeam),
+      homeLogo: cleared(r) ? url(r?.strHomeTeamBadge) : undefined,
+      awayLogo: cleared(r) ? url(r?.strAwayTeamBadge) : undefined,
+      hs: started ? optNum(r?.intHomeScore) : undefined,
+      as: started ? optNum(r?.intAwayScore) : undefined,
+    }
+  })
+  const kept = items.filter((m) => m.id && m.kickoff && m.home && m.away)
+  // One event per id: a season list and a live list can overlap.
+  const unique = [...new Map(kept.map((m) => [m.id, m])).values()]
+  return { name: str(list[0]?.strLeague) || undefined, sport: tsdbSport(list[0]?.strSport), items: unique.sort(byKickoff) }
+}
+
+/**
+ * v1 lookuptable.php → { table: [{ intRank, strTeam, strBadge, strGroup, strForm, intPlayed,
+ * intWin, intDraw, intLoss, intGoalsFor, intGoalsAgainst, intPoints, strLeague }] } (all numbers
+ * as strings). The published spec says `tables`; the live answer says `table`: both are read.
+ * An empty table may come back as an empty body. Win-rate sports get `pct` (a tie counts half).
+ */
+export function tsdbTable(body: any, sport?: Sport): Got<Standing> {
+  const list: any[] = [body?.table, body?.tables].find(Array.isArray) ?? []
+  const rate = byWinRate(sport)
+  const rows = list.map((r: any): Standing => {
+    const p = num(r?.intPlayed)
+    const w = num(r?.intWin)
+    const d = num(r?.intDraw)
+    return {
+      pos: num(r?.intRank),
+      team: str(r?.strTeam),
+      logo: cleared(r) ? url(r?.strBadge) : undefined,
+      p,
+      w,
+      d,
+      l: num(r?.intLoss),
+      gf: num(r?.intGoalsFor),
+      ga: num(r?.intGoalsAgainst),
+      pts: rate ? w : num(r?.intPoints),
+      pct: rate && p ? Math.round(((w + d / 2) / p) * 1000) / 1000 : undefined,
+      form: str(r?.strForm).replace(/[^WDL]/gi, '').toUpperCase() || undefined,
+      group: str(r?.strGroup) || undefined,
+    }
+  })
+  return { name: str(list[0]?.strLeague) || undefined, sport, items: tidyGroups(rows.filter((r) => r.team).sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || a.pos - b.pos)) }
+}
+
+/** v2 /lookup/league → { lookup: [league] }; v1 lookupleague.php → { leagues: [league] }. */
+export function tsdbLeague(body: any) {
+  const l = body?.lookup?.[0] ?? body?.leagues?.[0]
+  return { name: str(l?.strLeague) || undefined, sport: tsdbSport(l?.strSport), season: str(l?.strCurrentSeason) || undefined }
+}
+
+/**
+ * What an answer means. 429: over the per-minute limit, wait a minute. 400/401/403 naming the
+ * key ("Invalid Premium API key: Signup here…"): refused. An empty body is an empty answer.
+ */
+export function tsdbProblem(status: number, body: any, retryAfterS?: number): Error | null {
+  const message = (str(body?.Message) || str(body?.message) || str(body?.error) || `answered ${status}`).slice(0, 300)
+  if (status === 429) return new RateLimited(message, retryAfterS ?? 60)
+  if ((status === 400 || status === 401 || status === 403) && /key|premium|subscri|unauthori/i.test(message)) return new KeyRefused(message)
+  if (status === 401 || status === 403) return new KeyRefused(message)
+  if (status < 200 || status >= 300) return new Error(message)
+  return null
+}
+
+/**
+ * A per-minute allowance kept on our side, under the plan's own (Small Business: 120 a minute).
+ * `take` says how many milliseconds to wait before the next request, 0 to go now (and counts it).
+ */
+export class MinuteBudget {
+  private times: number[] = []
+  constructor(public perMinute: number) {}
+  take(now = Date.now()) {
+    this.times = this.times.filter((t) => now - t < 60000)
+    if (this.times.length < this.perMinute) {
+      this.times.push(now)
+      return 0
+    }
+    return this.times[0] + 60000 - now
+  }
+}
+
+const TSDB = 'https://www.thesportsdb.com/api'
+const tsdbMinute = new MinuteBudget(config.sport.thesportsdbPerMinute)
+/** When v2 last refused the key. A day later it is tried again (the plan may have changed). */
+let v2RefusedAt = 0
+export const tsdbV2Usable = (now = Date.now()) => now - v2RefusedAt > 86400000
+/** The current season of each league, from its lookup, kept for twelve hours. */
+const leagues = new Map<string, { at: number; name?: string; sport?: Sport; season?: string }>()
+
+async function theSportsDb(version: 'v1' | 'v2', path: string) {
+  for (;;) {
+    const wait = tsdbMinute.take()
+    if (!wait) break
+    // Waiting longer than a pass of the engine is a slow-down, not a pause in the loop.
+    if (wait > 20000) throw new RateLimited('per-minute budget (SPORT_BUDGET_THESPORTSDB_PER_MINUTE) reached', Math.ceil(wait / 1000))
+    await new Promise((r) => setTimeout(r, wait))
+  }
+  const key = config.sport.thesportsdbKey
+  const target = version === 'v2' ? `${TSDB}/v2/json${path}` : `${TSDB}/v1/json/${encodeURIComponent(key)}${path}`
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (version === 'v2') headers['X-API-KEY'] = key
+  const res = await fetch(target, { headers, signal: AbortSignal.timeout(20000) })
+  const text = await res.text().catch(() => '')
+  let body: any = null
+  try {
+    body = text.trim() ? JSON.parse(text) : null
+  } catch {
+    if (res.ok) throw new Error('answered with something other than JSON')
+  }
+  const problem = tsdbProblem(res.status, body, optNum(res.headers.get('retry-after')))
+  if (problem) throw problem
+  return body
+}
+
+/** Try v2; if it refuses the key, note it and give null so the caller uses v1. */
+async function tsdbTryV2(path: string) {
+  if (!tsdbV2Usable()) return null
+  try {
+    return await theSportsDb('v2', path)
+  } catch (e) {
+    if (!(e instanceof KeyRefused)) throw e
+    v2RefusedAt = Date.now()
+    console.warn(`Sport: TheSportsDB v2 refused the key (${e.message}). Using v1; live scores unavailable.`)
+    return null
+  }
+}
+
+async function tsdbLeagueInfo(comp: string) {
+  const known = leagues.get(comp)
+  if (known && Date.now() - known.at < 12 * 3600000) return known
+  try {
+    const body = (await tsdbTryV2(`/lookup/league/${encodeURIComponent(comp)}`)) ?? (await theSportsDb('v1', `/lookupleague.php?id=${encodeURIComponent(comp)}`))
+    const info = { at: Date.now(), ...tsdbLeague(body) }
+    leagues.set(comp, info)
+    return info
+  } catch (e) {
+    if (e instanceof RateLimited) throw e
+    // Without the lookup the current table and the next and last events still work.
+    return known ?? { at: 0 }
+  }
+}
+
 /* ---------- The providers ---------- */
 
-const AF = 'https://v3.football.api-sports.io'
+const AF ='https://v3.football.api-sports.io'
 const AB = 'https://v1.basketball.api-sports.io'
 
 export const PROVIDERS: Record<ProviderId, Provider> = {
@@ -400,6 +656,51 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     fixtures: async (comp) => fdMatches(await footballData(`/competitions/${footballDataCode(comp)}/matches?dateFrom=${utcDay(-2)}&dateTo=${utcDay(6)}`)),
     live: async (comps) => fdMatches(await footballData(`/competitions/${footballDataCode(comps[0])}/matches?dateFrom=${utcDay(0)}&dateTo=${utcDay(0)}`)),
   },
+  thesportsdb: {
+    id: 'thesportsdb',
+    // Each competition carries its own sport (from the answers); this is only the default.
+    sport: 'football',
+    label: 'TheSportsDB',
+    credit: { name: 'TheSportsDB', url: 'https://www.thesportsdb.com' },
+    // The per-minute allowance is kept by tsdbMinute; this only spaces the engine's passes.
+    gapMs: 1000,
+    perTick: 4,
+    budget: null,
+    // Long enough for an NFL or MLB game; football matches simply drop out of play sooner.
+    matchMinutes: 210,
+    // v2 has no tables: always v1, for the league's current season.
+    standings: async (comp) => {
+      const info = await tsdbLeagueInfo(comp)
+      const body = await theSportsDb('v1', `/lookuptable.php?l=${encodeURIComponent(comp)}${info.season ? `&s=${encodeURIComponent(info.season)}` : ''}`)
+      const sport = info.sport ?? theSportsDbSport(comp)
+      const got = tsdbTable(body, sport)
+      return { ...got, name: info.name ?? got.name, sport }
+    },
+    // v2: the whole season (one request), trimmed to the days around today. Without v2 (a key
+    // that is not premium, such as the public test key): v1's last and next events of the league.
+    fixtures: async (comp) => {
+      const info = await tsdbLeagueInfo(comp)
+      const id = encodeURIComponent(comp)
+      const v2 = info.season ? await tsdbTryV2(`/schedule/league/${id}/${encodeURIComponent(info.season)}`) : null
+      if (v2) {
+        const got = tsdbEvents(v2)
+        return { ...got, name: info.name ?? got.name, sport: info.sport ?? got.sport, items: within(got.items, 3, 8) }
+      }
+      const past = tsdbEvents(await theSportsDb('v1', `/eventspastleague.php?id=${id}`))
+      const next = tsdbEvents(await theSportsDb('v1', `/eventsnextleague.php?id=${id}`))
+      const items = [...new Map([...past.items, ...next.items].map((m) => [m.id, m])).values()].sort(byKickoff)
+      return { name: info.name ?? past.name ?? next.name, sport: info.sport ?? past.sport ?? next.sport, items }
+    },
+    // Every match in play, every sport, in one v2 request, kept to the leagues followed. Live
+    // scores need a premium key: without one the feed is marked unsupported (asked again daily).
+    live: async (comps) => {
+      if (!config.sport.thesportsdbLive) throw new Unsupported('live scores turned off (SPORT_THESPORTSDB_LIVE=off)')
+      const body = await tsdbTryV2('/livescore/all')
+      if (!body) throw new Unsupported('live scores need a premium TheSportsDB key (v2)')
+      const got = tsdbEvents(body)
+      return { name: undefined, items: got.items.filter((m) => comps.includes(m.comp)) }
+    },
+  },
 }
 
 /** A feed the settings ask for: what to fetch, from whom. A live feed lists the competitions it covers. */
@@ -410,16 +711,19 @@ export function wantedFeeds(): FeedDef[] {
   const s = config.sport
   if (!s.on) return []
   const out: FeedDef[] = []
-  const per = (provider: ProviderId, comps: string[], oneLive: boolean) => {
+  const per = (provider: ProviderId, comps: string[], oneLive: boolean, live = true) => {
     for (const c of comps) {
       out.push({ provider, kind: 'standings', competition: c, covers: [c] }, { provider, kind: 'fixtures', competition: c, covers: [c] })
-      if (!oneLive) out.push({ provider, kind: 'live', competition: c, covers: [c] })
+      if (!oneLive && live) out.push({ provider, kind: 'live', competition: c, covers: [c] })
     }
-    if (oneLive && comps.length) out.push({ provider, kind: 'live', competition: '*', covers: comps })
+    if (oneLive && live && comps.length) out.push({ provider, kind: 'live', competition: '*', covers: comps })
   }
   if (s.footballProvider === 'apisports') per('apisports-football', s.footballLeagues, true)
   if (s.footballProvider === 'football-data') per('football-data', s.footballLeagues, false)
   if (s.basketballLeagues.length) per('apisports-basketball', s.basketballLeagues, false)
+  // TheSportsDB: the football leagues if it is the football provider, then its own list (any sport).
+  const tsdb = [...new Set([...(s.footballProvider === 'thesportsdb' ? s.footballLeagues.map(theSportsDbId) : []), ...s.thesportsdbLeagues])]
+  if (tsdb.length) per('thesportsdb', tsdb, true, s.thesportsdbLive)
   return out
 }
 

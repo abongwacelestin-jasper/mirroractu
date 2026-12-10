@@ -5,10 +5,10 @@
  */
 import { cached } from '../cache'
 import { q } from '../db'
-import { Match, PROVIDERS, ProviderId, Sport, Standing, wantedFeeds } from './providers'
+import { Match, PROVIDERS, ProviderId, Sport, Standing, theSportsDbSport, wantedFeeds } from './providers'
 
 export type Competition = {
-  /** "football-data:PL", "apisports-basketball:12" */
+  /** "football-data:PL", "apisports-basketball:12", "thesportsdb:4387" */
   id: string
   sport: Sport
   name: string
@@ -26,19 +26,19 @@ export type Competition = {
 export type Board = { configured: boolean; generatedAt: string; competitions: Competition[] }
 
 /** Names to show before the provider has told us. */
-const KNOWN: Record<string, string> = { '39': 'Premier League', PL: 'Premier League', '12': 'NBA', '140': 'La Liga', PD: 'La Liga', '135': 'Serie A', SA: 'Serie A', '78': 'Bundesliga', BL1: 'Bundesliga', '61': 'Ligue 1', FL1: 'Ligue 1', '2': 'Champions League', CL: 'Champions League' }
+const KNOWN: Record<string, string> = { '4328': 'Premier League', '4387': 'NBA', '4391': 'NFL', '4424': 'MLB', '4380': 'NHL', '4335': 'La Liga', '4332': 'Serie A', '4331': 'Bundesliga', '4334': 'Ligue 1', '4480': 'Champions League', '39': 'Premier League', PL: 'Premier League', '12': 'NBA', '140': 'La Liga', PD: 'La Liga', '135': 'Serie A', SA: 'Serie A', '78': 'Bundesliga', BL1: 'Bundesliga', '61': 'Ligue 1', FL1: 'Ligue 1', '2': 'Champions League', CL: 'Champions League' }
 
 const HOUR = 3600000
 /** Older than this, a block is marked stale. Tables change after each round; fixtures every few hours; scores by the minute. */
 const STALE = { standings: 36 * HOUR, fixtures: 12 * HOUR, inPlay: 20 * 60000 }
 
-type Row = { provider: ProviderId; kind: string; competition: string; name: string | null; data: any[]; status: string; fetched_at: Date | null }
+type Row = { provider: ProviderId; kind: string; competition: string; name: string | null; sport: Sport | null; data: any[]; status: string; fetched_at: Date | null }
 
 export async function sportBoard(): Promise<Board> {
   const feeds = wantedFeeds()
   if (!feeds.length) return { configured: false, generatedAt: new Date().toISOString(), competitions: [] }
   return cached('sport', 'board', 30, async () => {
-    const rows = await q<Row>('SELECT provider, kind, competition, name, data, status, fetched_at FROM sport_feeds')
+    const rows = await q<Row>('SELECT provider, kind, competition, name, sport, data, status, fetched_at FROM sport_feeds')
     const now = Date.now()
     const find = (provider: string, kind: string, competition: string) => rows.find((r) => r.provider === provider && r.kind === kind && r.competition === competition)
     const at = (r?: Row) => (r?.fetched_at ? new Date(r.fetched_at).toISOString() : null)
@@ -51,9 +51,11 @@ export async function sportBoard(): Promise<Board> {
         const table = find(f.provider, 'standings', f.competition)
         const fixtures = find(f.provider, 'fixtures', f.competition)
         const live = rows.find((r) => r.provider === f.provider && r.kind === 'live' && (r.competition === f.competition || r.competition === '*'))
+        // One provider may cover many sports (TheSportsDB): each answer says which.
+        const sport: Sport = table?.sport || fixtures?.sport || (f.provider === 'thesportsdb' ? theSportsDbSport(f.competition) : undefined) || p.sport
         let standings = (table?.data ?? []) as Standing[]
         // Basketball tables come in conferences and divisions: show the conferences when there are any.
-        if (p.sport === 'basketball' && standings.some((s) => /conference/i.test(s.group ?? ''))) standings = standings.filter((s) => /conference/i.test(s.group ?? ''))
+        if (sport === 'basketball' && standings.some((s) => /conference/i.test(s.group ?? ''))) standings = standings.filter((s) => /conference/i.test(s.group ?? ''))
         const matches = ((fixtures?.data ?? []) as Match[]).filter((m) => {
           const t = new Date(m.kickoff).getTime()
           return t > now - 3 * 24 * HOUR && t < now + 8 * 24 * HOUR
@@ -67,7 +69,7 @@ export async function sportBoard(): Promise<Board> {
         const status: Competition['status'] = standings.length || matches.length ? 'ok' : statuses.includes('unsupported') ? 'unsupported' : statuses.includes('error') ? 'error' : 'waiting'
         return {
           id: `${f.provider}:${f.competition}`,
-          sport: p.sport,
+          sport,
           name: table?.name || fixtures?.name || KNOWN[f.competition] || `League ${f.competition}`,
           provider: f.provider,
           source: p.label,

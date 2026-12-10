@@ -22,6 +22,7 @@ import { Btn, Empty, Notice, Panel, Pill, Segmented, ago, inputClass, when } fro
 type Status = 'new' | 'following' | 'dismissed'
 export type LeadRow = {
   id: number
+  provider: string
   title: string
   description: string | null
   source_name: string | null
@@ -41,11 +42,15 @@ export type LeadRow = {
   status_at: string | null
 }
 type List = { connected: boolean; leads: LeadRow[]; counts: Record<Status, number> }
-type EngineStatus = {
-  connected: boolean; provider: string; budget: number; usedToday: number; errorsToday: number; foundToday: number
+type ProviderStatus = {
+  id: string; name: string; keyVar: string; connected: boolean; budget: number; usedToday: number; budgetLeft: number; errorsToday: number; foundToday: number
   lastFetchAt: string | null; lastOkAt: string | null; lastError: string | null; lastErrorAt: string | null
-  pausedUntil: string | null; nextRoundAt: string | null; intervalMin: number; countries: string[]; languages: string[]; queries: number
+  pausedUntil: string | null; nextRoundAt: string | null; queries: number
 }
+type EngineStatus = { connected: boolean; providers: ProviderStatus[]; intervalMin: number; countries: string[]; languages: string[] }
+
+/** Provider ids as stored with each lead, as the page names them. */
+const PROVIDER_NAMES: Record<string, string> = { newsdata: 'NewsData.io', gnews: 'GNews' }
 
 export const LEADS_DISCLAIMER = 'Leads from other outlets. Check and report them yourself; do not copy their text.'
 
@@ -104,8 +109,16 @@ export function Leads() {
     navigate(adminPath(`stories?${leadStoryQuery(lead)}`))
   }
   const refresh = () =>
-    api<{ queued: boolean; budgetLeft: number }>('/admin/leads/refresh', { body: {} })
-      .then((r) => setNote({ kind: 'ok', text: r.queued ? (r.budgetLeft > 0 ? `Asked for a round now. ${r.budgetLeft} requests left today.` : 'Today’s budget is spent. New leads come after 00:00 UTC.') : 'The provider asked us to wait. Fetching resumes by itself.' }))
+    api<{ queued: boolean; budgetLeft: number; providers: { name: string; queued: boolean; budgetLeft: number }[] }>('/admin/leads/refresh', { body: {} })
+      .then((r) =>
+        setNote({
+          kind: 'ok',
+          // One sentence per provider: each has its own budget and its own pauses.
+          text: r.providers
+            .map((p) => `${p.name}: ${p.queued ? (p.budgetLeft > 0 ? `a round now, ${p.budgetLeft} requests left today.` : 'today’s budget is spent, more after 00:00 UTC.') : 'asked us to wait, fetching resumes by itself.'}`)
+            .join(' '),
+        })
+      )
       .catch((e: ApiError) => setNote({ kind: 'error', text: e.message }))
 
   const connected = engine?.connected ?? data?.connected ?? false
@@ -116,7 +129,7 @@ export function Leads() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div role="note" className="border-l-[3px] border-signal bg-white px-4 py-3 shadow-[0_1px_0_rgba(14,20,36,.08)]">
         <p className="text-[15px] font-semibold">{LEADS_DISCLAIMER}</p>
-        <p className="mt-1 text-[13px] text-muted">Staff only: leads are never shown to readers and never published. Every story that starts from a lead is reported again, from primary sources, in our own words. {engine?.provider ?? 'NewsData.io'}’s free plan is delayed by several hours and is for development; treat what it gives as a tip, not a source.</p>
+        <p className="mt-1 text-[13px] text-muted">Staff only: leads are never shown to readers and never published. Every story that starts from a lead is reported again, from primary sources, in our own words. A provider’s free plan can be hours late (GNews Free: 12 hours); treat what any provider gives as a tip, not a source.</p>
       </div>
 
       <StatusStrip engine={engine} onRefresh={refresh} />
@@ -144,7 +157,7 @@ export function Leads() {
         {!data ? (
           <div className="shimmer h-[320px] bg-paper-2" role="status" aria-label="Loading leads" />
         ) : !connected && leads.length === 0 ? (
-          <Empty title="Not connected">No NewsData.io key is set (NEWSDATA_API_KEY on the API), so nothing is fetched. Leads appear here once it is.</Empty>
+          <Empty title="Not connected">No news provider key is set on the API (NEWSDATA_API_KEY for NewsData.io, GNEWS_API_KEY for GNews), so nothing is fetched. Leads appear here once one is.</Empty>
         ) : leads.length === 0 ? (
           <Empty title={status === 'new' ? 'No new leads.' : 'Nothing here.'}>{search || desk || country ? 'Nothing matches these filters.' : status === 'new' ? 'New leads appear here as they are found, a round every half hour or so.' : 'Leads move here as editors follow them up or dismiss them.'}</Empty>
         ) : (
@@ -160,34 +173,51 @@ export function Leads() {
 
 function StatusStrip({ engine, onRefresh }: { engine: EngineStatus | null; onRefresh: () => void }) {
   if (!engine) return <div className="shimmer h-[64px] bg-paper-2" />
-  const used = engine.budget ? Math.min(100, Math.round((engine.usedToday / engine.budget) * 100)) : 0
-  const state: [string, 'good' | 'warn' | 'neutral'] = !engine.connected ? ['Not connected', 'neutral'] : engine.pausedUntil ? [`Paused, resumes ${until(engine.pausedUntil)}`, 'warn'] : engine.usedToday >= engine.budget ? ['Budget spent, resumes 00:00 UTC', 'warn'] : ['Connected', 'good']
+  const on = engine.providers.filter((p) => p.connected)
+  const canFetch = on.some((p) => !p.pausedUntil && p.budgetLeft > 0)
   return (
-    <section aria-label="Leads engine" className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t-2 border-ink bg-white px-4 py-3 text-[13.5px] shadow-[0_1px_0_rgba(14,20,36,.08)] sm:px-5">
-      <div className="flex items-center gap-2">
-        <span className="font-semibold">{engine.provider}</span>
+    <section aria-label="Leads engine" className="border-t-2 border-ink bg-white px-4 py-3 text-[13.5px] shadow-[0_1px_0_rgba(14,20,36,.08)] sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12px] text-muted">
+          {on.length
+            ? `${on.map((p) => p.name).join(' and ')}: queries over ${engine.countries.length} countries (${engine.languages.join(', ')}), a round every ${engine.intervalMin} minutes, each inside its daily budget.`
+            : 'No provider is connected, so nothing is fetched.'}
+        </p>
+        {on.length > 0 && <Btn tone="line" size="sm" onClick={onRefresh} disabled={!canFetch}><RefreshCw className="size-3.5" /> Fetch now</Btn>}
+      </div>
+      {engine.providers.map((p) => <ProviderRow key={p.id} p={p} />)}
+    </section>
+  )
+}
+
+function ProviderRow({ p }: { p: ProviderStatus }) {
+  const used = p.budget ? Math.min(100, Math.round((p.usedToday / p.budget) * 100)) : 0
+  const state: [string, 'good' | 'warn' | 'neutral'] = !p.connected ? ['Not connected', 'neutral'] : p.pausedUntil ? [`Paused, resumes ${until(p.pausedUntil)}`, 'warn'] : p.budgetLeft <= 0 ? ['Budget spent, resumes 00:00 UTC', 'warn'] : ['Connected', 'good']
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule pt-3">
+      <div className="flex min-w-[170px] items-center gap-2">
+        <span className="font-semibold">{p.name}</span>
         <Pill tone={state[1]}>{state[0]}</Pill>
       </div>
-      {engine.connected ? (
+      {p.connected ? (
         <>
           <div className="min-w-[180px] flex-1">
-            <div className="flex items-baseline justify-between gap-2"><span className="text-muted">Requests today</span><span className="tabular-nums"><b>{engine.usedToday}</b> of {engine.budget}</span></div>
-            <div className="mt-1 h-1.5 bg-paper-2" role="img" aria-label={`${used}% of today's budget used`}><div className={`h-full ${used >= 90 ? 'bg-signal' : 'bg-ink'}`} style={{ width: `${Math.max(used, engine.usedToday ? 2 : 0)}%` }} /></div>
+            <div className="flex items-baseline justify-between gap-2"><span className="text-muted">Requests today</span><span className="tabular-nums"><b>{p.usedToday}</b> of {p.budget}</span></div>
+            <div className="mt-1 h-1.5 bg-paper-2" role="img" aria-label={`${used}% of ${p.name}'s budget used today`}><div className={`h-full ${used >= 90 ? 'bg-signal' : 'bg-ink'}`} style={{ width: `${Math.max(used, p.usedToday ? 2 : 0)}%` }} /></div>
           </div>
           <dl className="flex flex-wrap gap-x-5 gap-y-1">
-            <div><dt className="text-[11.5px] text-muted">Last fetch</dt><dd className="font-semibold" title={engine.lastFetchAt ? when(engine.lastFetchAt) : undefined}>{engine.lastFetchAt ? ago(engine.lastFetchAt) : 'not yet'}</dd></div>
-            <div><dt className="text-[11.5px] text-muted">Next round</dt><dd className="font-semibold">{engine.nextRoundAt ? until(engine.nextRoundAt) : 'n/a'}</dd></div>
-            <div><dt className="text-[11.5px] text-muted">Found today</dt><dd className="font-semibold tabular-nums">{engine.foundToday}</dd></div>
-            <div><dt className="text-[11.5px] text-muted">Errors today</dt><dd className="font-semibold tabular-nums">{engine.errorsToday}</dd></div>
+            <div><dt className="text-[11.5px] text-muted">Last fetch</dt><dd className="font-semibold" title={p.lastFetchAt ? when(p.lastFetchAt) : undefined}>{p.lastFetchAt ? ago(p.lastFetchAt) : 'not yet'}</dd></div>
+            <div><dt className="text-[11.5px] text-muted">Next round</dt><dd className="font-semibold">{p.nextRoundAt ? until(p.nextRoundAt) : 'n/a'}</dd></div>
+            <div><dt className="text-[11.5px] text-muted">Found today</dt><dd className="font-semibold tabular-nums">{p.foundToday}</dd></div>
+            <div><dt className="text-[11.5px] text-muted">Errors today</dt><dd className="font-semibold tabular-nums">{p.errorsToday}</dd></div>
+            <div><dt className="text-[11.5px] text-muted">Queries</dt><dd className="font-semibold tabular-nums">{p.queries}</dd></div>
           </dl>
-          <Btn tone="line" size="sm" onClick={onRefresh} disabled={!!engine.pausedUntil || engine.usedToday >= engine.budget}><RefreshCw className="size-3.5" /> Fetch now</Btn>
-          {engine.lastError && <p className="basis-full text-[12.5px] text-[#b3261e]"><b>Last problem{engine.lastErrorAt ? `, ${ago(engine.lastErrorAt)}` : ''}:</b> {engine.lastError}</p>}
-          <p className="basis-full text-[12px] text-muted">{engine.queries} queries over {engine.countries.length} countries ({engine.languages.join(', ')}), a round every {engine.intervalMin} minutes, inside the daily budget.</p>
+          {p.lastError && <p className="basis-full text-[12.5px] text-[#b3261e]"><b>Last problem{p.lastErrorAt ? `, ${ago(p.lastErrorAt)}` : ''}:</b> {p.lastError}</p>}
         </>
       ) : (
-        <p className="text-muted">NEWSDATA_API_KEY is not set on the API, so nothing is fetched.</p>
+        <p className="text-muted">{p.keyVar} is not set on the API, so nothing is fetched from {p.name}.</p>
       )}
-    </section>
+    </div>
   )
 }
 
@@ -215,6 +245,7 @@ function LeadItem({ lead, first, onChange, onStart }: { lead: LeadRow; first: bo
         {lead.countries.length > 0 && <span>{lead.countries.map((c) => getCountry(c).code === c ? getCountry(c).name : c).join(', ')}</span>}
         {lead.language && <span className="font-mono uppercase">{lead.language}</span>}
         {desk && <Pill>{desk.name}</Pill>}
+        <span title="Where this lead came from">via {PROVIDER_NAMES[lead.provider] ?? lead.provider}</span>
         {lead.status === 'following' && <Pill tone="ink">Following{lead.claimed_by_name ? `: ${lead.claimed_by_name}` : ''}</Pill>}
         {lead.status === 'dismissed' && <Pill>Dismissed</Pill>}
       </div>

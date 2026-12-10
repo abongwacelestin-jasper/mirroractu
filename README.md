@@ -635,10 +635,18 @@ provider. The scoreboard (`SportHub`) and the *Live data* tiles show when the da
 |---|---|
 | `APISPORTS_KEY` | API-Sports key (dashboard.api-football.com). Football and basketball; AFCON and African leagues |
 | `FOOTBALL_DATA_TOKEN` | football-data.org token. Premier League and other top leagues |
-| `SPORT_FOOTBALL_PROVIDER` | `apisports` or `football-data` (default: football-data when its token is set) |
+| `THESPORTSDB_KEY` | TheSportsDB key. Many team sports (football, NBA, NFL, MLB, NHL, rugby…); live scores every 2 minutes with a premium key. The live site needs the Small Business plan (ads count as commercial use); the public test key `123` is for development only |
+| `SPORT_FOOTBALL_PROVIDER` | `apisports`, `football-data` or `thesportsdb` (default: football-data when its token is set, then apisports, then thesportsdb) |
 | `SPORT_FOOTBALL_LEAGUES`, `SPORT_BASKETBALL_LEAGUES` | League ids, comma separated (defaults `39`, the Premier League, and `12`, the NBA) |
+| `SPORT_THESPORTSDB_LEAGUES` | TheSportsDB league ids, any team sport (default `4387`, the NBA; `4391` NFL, `4424` MLB, `4380` NHL) |
+| `SPORT_THESPORTSDB_LIVE=off` | Tables and fixtures only from TheSportsDB |
+| `SPORT_BUDGET_THESPORTSDB_PER_MINUTE` | Most TheSportsDB requests a minute (100 of the plan's 120) |
 | `SPORT_BUDGET_APISPORTS_FOOTBALL` / `_BASKETBALL` | Most requests a day to each (92 of the free 100) |
 | `SPORT=off` | Stop fetching |
+
+- **TheSportsDB**: v2 (premium) for season schedules and live scores, v1 for league tables. A key v2 refuses is used
+  through v1 only, with live scores marked unavailable. Its badges are never shown: most are fan-made and its terms
+  allow public use only where an image is marked Creative Commons.
 
 - **Free plans**: API-Sports gives 100 requests a day per sport and may not cover the current season; the board then
   says that league is not covered. Live matchdays and commercial use need a paid plan (about $19–29 a month).
@@ -718,18 +726,21 @@ Every story has comments with one level of replies. Code: `server/src/readers/`,
 ## News leads (dashboard)
 
 `server/src/leads/`, `src/admin/leads.tsx`. **Staff only.** Dashboard > Newsroom > *Leads* lists what other outlets
-are reporting in our countries, from NewsData.io, so editors can decide what to report themselves. Leads are never
+are reporting in our countries, from NewsData.io and/or GNews (either alone, or both), so editors can decide what to report themselves. Leads are never
 shown to readers, never published automatically and never copied into stories. The page says so at the top:
 *"Leads from other outlets. Check and report them yourself; do not copy their text."*
 
 - **Stored**: title, a description cut to 300 characters, source name and address, link, published time, countries,
-  categories and language. Never the article's text. The same article seen twice (by id or by link) is one lead.
+  categories, language and which provider it came from. Never the article's text or images. The same article seen
+  twice (by id or by link, from either provider) is one lead.
 - **Editors**: filter by desk, country, status and words; *Follow up* (claims the lead), *Dismiss*, notes.
   *Start a story* opens the new-story form with only the lead's link as the first source, and the suggested desk and
   countries; never its title or text. Every change is in the audit log.
-- **Engine**: one API instance at a time. A round of queries every `LEADS_INTERVAL_MIN` minutes (countries in groups
-  of five, several category sets, in rotation), sized so the day stays inside `LEADS_BUDGET`. "Too many requests"
-  pauses it (doubling), "credits used up" until 00:00 UTC, a refused key for six hours. Dismissed and untouched leads
+- **Engine**: one API instance at a time, looping over the connected providers (`server/src/leads/providers.ts`),
+  each with its own budget, pauses and status on the page. A round of queries every `LEADS_INTERVAL_MIN` minutes, in
+  rotation: NewsData by countries in groups of five and several category sets; GNews by top headlines per country
+  where it has them, and a search by name elsewhere (Rwanda, Burundi, DR Congo…). Each day stays inside its budget.
+  "Too many requests" pauses a provider (doubling), "credits used up" until 00:00 UTC, a refused key for six hours. Dismissed and untouched leads
   go after 14 days, followed ones 30 days after their last change. The page updates by itself (live topic `leads`).
 - **Routes** (behind the admin gateway and staff sign-in): `GET /api/v1/admin/leads?status=&desk=&country=&q=`,
   `PATCH /api/v1/admin/leads/:id`, `POST /api/v1/admin/leads/refresh`, `GET /api/v1/admin/leads/status`.
@@ -737,13 +748,49 @@ shown to readers, never published automatically and never copied into stories. T
 | Setting | What it does |
 |---|---|
 | `NEWSDATA_API_KEY` | Key from newsdata.io. Unset: the page says *Not connected* and nothing is fetched |
-| `LEADS_BUDGET` | Most requests a day (default 150, under the free plan's ~200 credits) |
+| `LEADS_BUDGET` | Most NewsData requests a day (default 150, under the free plan's ~200 credits) |
+| `GNEWS_API_KEY` | Key from gnews.io. The live site needs a paid plan: the Free plan is non-commercial and 12 hours late |
+| `GNEWS_DAILY_QUOTA` | The GNews account's requests a day, shared by leads and *Headlines from around the web* (default 1000, Essential) |
+| `GNEWS_BUDGET` | The leads' share of that quota (default 300) |
+| `GNEWS_MAX` | Articles per GNews request (default 25, Essential; 10 on Free) |
 | `LEADS_COUNTRIES` | ISO codes, comma separated (default: the African editions) |
 | `LEADS_LANGUAGES` | Language codes (default `en,fr`) |
 | `LEADS_INTERVAL_MIN` | Minutes between rounds (default 30, at least 5) |
 
 The free plan is for development: articles are delayed by hours and commercial use needs a paid plan; check
-NewsData's terms before relying on it. `npx tsx src/leads/check.ts` (in `server/`) checks the parser offline.
+NewsData's terms before relying on it. GNews's code (`server/src/leads/gnews.ts`) depends on nothing in the leads
+engine, so other features can reuse it; they count their requests as `gnews:<feature>` (`usage.ts`) to share the
+quota. `npx tsx src/leads/check.ts` (in `server/`) checks both parsers offline.
+
+## Headlines from around the web
+
+`server/src/headlines/`, `src/components/feed/Headlines.tsx`. **Public.** Other outlets' headlines from GNews, so the
+site never looks stale between our own stories: on the front page for the reader's edition, and in the side column of
+the World, Business, Tech, Health, Culture and Sport pages (worldwide, by GNews category; Africa and Climate have no
+matching category and show none). Each headline names its outlet and links to the original in a new tab
+(`rel="noopener noreferrer nofollow"`). The panel says *"Not MirrorActu reporting"* and *"Headlines via GNews"*.
+
+- **Stored and shown**: title, link, outlet name and address, time, language. Never the article's text, description or
+  pictures (we hold no licence for other outlets' photographs).
+- **Lists**: one per edition (GNews top headlines where it has the country, a search for the country's name
+  elsewhere, e.g. Rwanda; International is GNews's top headlines in English) and one per matching desk.
+- **Filtered**: the same words as *Trending on the web* (adult and gambling terms, and the editors' list in Dashboard >
+  Web trends), the same link twice, and near-identical titles.
+- **Engine**: one API instance at a time; lists readers are looking at are refreshed about every 30 minutes, others
+  every 4 hours; slower when the day is running ahead of the budget. A failed fetch keeps the last good list, served
+  with its age (marked as possibly out of date after 3 hours, gone after 36). Pauses like the leads.
+- **Budget**: `GNEWS_HEADLINES_BUDGET` a day, and the leads and the headlines together never pass `GNEWS_DAILY_QUOTA`
+  (both count in `leads_usage`: `gnews` and `gnews:headlines`).
+- **Routes**: `GET /api/v1/headlines?country=RW&cat=business` (public, cached a minute), `GET /api/v1/admin/headlines`
+  (staff: shown on Dashboard > Web trends).
+
+| Setting | What it does |
+|---|---|
+| `HEADLINES` | `off` stops fetching and hides the panel. Otherwise on whenever `GNEWS_API_KEY` is set |
+| `GNEWS_HEADLINES_BUDGET` | The headlines' share of the GNews quota (default 650) |
+
+Public display is commercial use: GNews's Free plan does not allow it. `npx tsx src/headlines/check.ts` (in
+`server/`) checks the lists, filters and budget split offline.
 
 ## Real content only (demo mode)
 
@@ -783,7 +830,7 @@ once `src/data/offers.ts` and `src/data/partner.ts` hold real, signed partners.
    Kenya ODPC, Nigeria NDPC, Rwanda NCSA; South Africa needs an Information Officer).
 4. **Email**: `RESEND_API_KEY` and `MAIL_FROM`, so sign-in links and moderation emails are sent.
 5. **Content**: publish real stories and set up Dashboard > Edition. Until then the site says it has no stories yet.
-6. **Optional**: news leads (`NEWSDATA_API_KEY`), TV listings (`TV_LISTINGS=on`, after checking TVmaze's terms), sport keys (*Live sport*), `WEATHER_USER_AGENT` (*Weather*), real adverts (`VITE_ADSENSE_*`), `MAIL_POSTAL_ADDRESS`.
+6. **Optional**: news leads (`NEWSDATA_API_KEY` and/or `GNEWS_API_KEY`), TV listings (`TV_LISTINGS=on`, after checking TVmaze's terms), sport keys (*Live sport*), `WEATHER_USER_AGENT` (*Weather*), real adverts (`VITE_ADSENSE_*`), `MAIL_POSTAL_ADDRESS`.
 
 ## Not connected yet
 
@@ -791,5 +838,5 @@ once `src/data/offers.ts` and `src/data/partner.ts` hold real, signed partners.
 - **Ad server and offers**: advertisers, fares, schedules and prices in `src/data/offers.ts` are placeholders (the
   airports, time zones and places are real), so offers are off in production. Replace with the ad server and partner feeds.
 - **TV listings**: built, but off until TVmaze's commercial-use terms are confirmed (`TV_LISTINGS=on`).
-- **News leads**: built; needs `NEWSDATA_API_KEY` (see *News leads (dashboard)*).
+- **News leads**: built; needs `NEWSDATA_API_KEY` and/or `GNEWS_API_KEY` (see *News leads (dashboard)*).
 - **Legal pages**: the text is written; the company details and a legal review are still needed.

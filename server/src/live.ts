@@ -33,6 +33,8 @@ const MAX_PER_ADDRESS = 30
 const PUBLIC_TOPICS = new Set(['wire', 'trends', 'webtrends', 'content', 'sport', 'tv'])
 // Weather: a new forecast for any edition's city (pages refetch only their own city).
 PUBLIC_TOPICS.add('weather')
+// Headlines from around the web: a list changed (pages refetch only their own list).
+PUBLIC_TOPICS.add('headlines')
 // News leads (server/src/leads): 'leads' is staff only and must never be added above.
 const STAFF_ONLY_TOPICS = new Set(['leads'])
 for (const t of STAFF_ONLY_TOPICS) if (PUBLIC_TOPICS.has(t)) throw new Error(`Live topic "${t}" is staff only`)
