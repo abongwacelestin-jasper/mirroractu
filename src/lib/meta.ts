@@ -36,6 +36,8 @@ export function metaFor(pathname: string, search = ''): PageMeta {
     const places = ((story as { countries?: string[] }).countries ?? []).map((c) => getCountry(c).name).filter((n) => n !== 'International')
     return page(story.h, clip(`${story.st} ${story.what}`), storyMedia(story.id)?.src ?? DEFAULT_IMAGE, 'article', [story.sub, ...(story.tags ?? '').split(/\s+/), ...places, ...story.cats.map((c) => `${c.charAt(0).toUpperCase()}${c.slice(1)} news`)].filter((t) => t && t.length > 1))
   }
+  // Another outlet's headline (/news/:id): never indexed. The page sets its own title once loaded, and names the outlet's article as canonical.
+  if (first === 'news' && second && !third) return page('Headline from another outlet', 'A headline and short summary from another outlet, with a link to the original. Not MirrorActu reporting.', DEFAULT_IMAGE, 'website', [], true)
   if (first === 'offers' && second) {
     const found = findOffer(second, third)
     if (found) return page(`${found.offer.title}, from ${found.advertiser.name}`, clip(`Advertiser offer from ${found.advertiser.name}: ${found.offer.detail} ${found.offer.about}`), found.offer.image.src, 'website', [found.offer.title, found.advertiser.name])

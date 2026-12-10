@@ -10,6 +10,7 @@ import { WIRE_KIND_LABEL, useWire } from '@/live/feed'
 import { useEdition } from '@/lib/edition'
 import { useFollowedSections, useHiddenStories, useLikedStories, useReadStories, useStoredValue } from '@/lib/store'
 import { FeedCard, FeedCardSkeleton } from './FeedCard'
+import { Headlines } from './Headlines'
 
 type Tab = 'for-you' | 'following' | 'latest'
 const TABS: [Tab, string][] = [
@@ -142,9 +143,9 @@ export function Feed() {
             </React.Fragment>
           ))}
           {list.length === 0 ? (
-            <div className="py-10 text-center">
-              <p className="font-serif text-[30px] leading-tight">No stories yet.</p>
-              <p className="mx-auto mt-2 max-w-[44ch] text-muted">Nothing has been published here yet. Stories appear as soon as editors publish them.</p>
+            // Nothing of ours in this tab (desks you follow that have no stories yet): their headlines from other outlets instead.
+            <div className="pt-6">
+              <Headlines desk={tab === 'following' ? follows[0] : undefined} compact title={tab === 'following' && follows[0] ? `${CATEGORIES.find((c) => c.id === follows[0])?.name ?? ''} from other outlets` : 'The latest, from other outlets'} />
             </div>
           ) : more ? (
             <div ref={sentinel} role="status" aria-label="Loading more stories">

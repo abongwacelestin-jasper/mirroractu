@@ -250,6 +250,7 @@ An address with no prefix is English. See *Language in the address*.
 | `/saved` | Saved stories (stored in localStorage) |
 | `/how-we-work` | Standards: `#about`, `#pipeline`, `#tiers`, `#sources`, `#ai`, `#corrections`, `#advertising`, `#live-data`, `#faq`, `#status` |
 | `/trends` | Today's trends and video trends. `?v=<video id>#video` opens on a video |
+| `/news/:id` | A headline from another outlet: its summary, picture and a link to the original (not indexed; see *Headlines from around the web*) |
 | `/search` | Search results. The address is the search: `?q=cop31&desk=climate&type=videos&from=2026-11-01&sort=newest&open=1` |
 | `/account`, `/account/verify` | The reader's account; the page the sign-in link opens |
 | `/community` | Community guidelines for comments |
@@ -764,33 +765,62 @@ quota. `npx tsx src/leads/check.ts` (in `server/`) checks both parsers offline.
 
 ## Headlines from around the web
 
-`server/src/headlines/`, `src/components/feed/Headlines.tsx`. **Public.** Other outlets' headlines from GNews, so the
-site never looks stale between our own stories: on the front page for the reader's edition, and in the side column of
-every desk page (worldwide, in English: by GNews category, or for Africa and Climate, which have no category, a
-search in titles). A desk with no stories of ours yet shows its headlines in the main column instead of the side. Each headline names its outlet and links to the original in a new tab
-(`rel="noopener noreferrer nofollow"`). The panel says *"Not MirrorActu reporting"* and *"Headlines via GNews"*.
+`server/src/headlines/`, `src/components/feed/Headlines.tsx`, `src/pages/NewsPage.tsx`. **Public.** Other outlets'
+headlines from GNews, so the site is always current between our own stories. Every block says *"Not MirrorActu
+reporting"* and *"Headlines via GNews"*.
 
-- **Stored and shown**: title, link, outlet name and address, time, language. Never the article's text, description or
-  pictures (we hold no licence for other outlets' photographs).
+- **Where**: the front page (the reader's edition; it *leads* the page when our newest story is older than 36 hours,
+  see *Newest first* below), each desk's full feed in its main column (Africa merges its own list with every African
+  edition's, with country filters), the *Every desk* grid, The Brief (when we have too few stories), Coming up and
+  Live (when they are empty), Trends, search, the side of an older story, and a desk you follow that has no stories.
+- **A page for each headline**: `/news/<id>` (the id is a hash of the link, so it is stable). The outlet's headline,
+  its own short description as published (trimmed to about 400 characters on a sentence), its picture, the outlet's
+  name, icon and address, when it was published and last seen, the desk and country, a *Read the full story at
+  {outlet}* button, the same event from other outlets (titles that share telling words, within three days), more from
+  the desk and the country, and our own stories on the desk. Cards link to this page; a small arrow beside each goes
+  straight to the outlet (`rel="noopener noreferrer nofollow"`, new tab).
+- **Search engines**: `/news/` pages are `noindex, follow`, with `rel=canonical` on the outlet's original article, no
+  structured data, and they are in no sitemap or feed. They are not our reporting and must not pass for copies.
+- **Stored** (`headline_items`, kept 14 days after a headline was last in a list): title, link, outlet name and
+  address, time, language, country, the description (at most ~400 characters) and the picture's address. **Never the
+  article's text**: GNews's `content` is not parsed, has no column and is never sent (`check.ts` enforces it).
+- **Pictures**: the outlet's own, shown from the outlet's address (never downloaded or copied), lazy-loaded, in a fixed
+  shape, with no referrer, credited *"Image: {outlet}"* and linked to the original; the outlet's initials on its colour
+  when there is none or it fails to load. `HEADLINES_IMAGES=off` hides them all at once.
 - **Lists**: one per edition (GNews top headlines where it has the country, a search for the country's name
-  elsewhere, e.g. Rwanda; International is GNews's top headlines in English) and one per matching desk.
+  elsewhere, e.g. Rwanda; International is GNews's top headlines in English) and one per desk. Each request asks for
+  `GNEWS_MAX` (25 on Essential) and the whole answer is kept.
 - **Filtered**: the same words as *Trending on the web* (adult and gambling terms, and the editors' list in Dashboard >
-  Web trends), the same link twice, and near-identical titles.
-- **Engine**: one API instance at a time; lists readers are looking at are refreshed about every 30 minutes, others
-  every 4 hours; slower when the day is running ahead of the budget. A failed fetch keeps the last good list, served
-  with its age (marked as possibly out of date after 3 hours, gone after 36). Pauses like the leads.
+  Web trends), the same link twice, and near-identical titles. Applied again when a list or a headline page is served.
+- **Engine**: one API instance at a time; lists readers are looking at are refreshed about every 30 minutes, desk lists
+  every 2 hours otherwise, edition lists every 4; slower when the day is running ahead of the budget. A failed fetch
+  keeps the last good list, served with its age (marked as possibly out of date after 3 hours, gone after 36).
 - **Budget**: `GNEWS_HEADLINES_BUDGET` a day, and the leads and the headlines together never pass `GNEWS_DAILY_QUOTA`
-  (both count in `leads_usage`: `gnews` and `gnews:headlines`).
-- **Routes**: `GET /api/v1/headlines?country=RW&cat=business` (public, cached a minute), `GET /api/v1/admin/headlines`
-  (staff: shown on Dashboard > Web trends).
+  (both count in `leads_usage`: `gnews` and `gnews:headlines`). With nobody reading, the 41 lists take 294 requests a
+  day (33 editions every 4 hours, 8 desks every 2); each list readers keep open adds about 42. Past the budget's pace
+  everything slows down. The desk grid, The Brief, the Africa merge, headline pages and search only read what is
+  stored: they never cost a request.
+- **Routes** (public, cached a minute): `GET /api/v1/headlines?country=RW&cat=business&limit=25`,
+  `GET /api/v1/headlines/desks`, `GET /api/v1/headlines/item/:id`, `GET /api/v1/headlines/search?q=`; staff:
+  `GET /api/v1/admin/headlines` (Dashboard > Web trends).
 
 | Setting | What it does |
 |---|---|
-| `HEADLINES` | `off` stops fetching and hides the panel. Otherwise on whenever `GNEWS_API_KEY` is set |
+| `HEADLINES` | `off` stops fetching and hides every headline block. Otherwise on whenever `GNEWS_API_KEY` is set |
 | `GNEWS_HEADLINES_BUDGET` | The headlines' share of the GNews quota (default 650) |
+| `HEADLINES_IMAGES` | `off` hides the outlets' pictures (default on) |
+| `VITE_STALE_AFTER_HOURS` | Build time: after how many hours our newest story stops leading (default 36) |
 
 Public display is commercial use: GNews's Free plan does not allow it. `npx tsx src/headlines/check.ts` (in
-`server/`) checks the lists, filters and budget split offline.
+`server/`) checks the lists, filters, descriptions, ids, the "never the text" rule and the budget split offline.
+
+### Newest first
+
+When our newest story is older than `VITE_STALE_AFTER_HOURS` (36), nothing of ours is presented as current: the front
+page leads with the edition's freshest headlines (the top one large, with its description and picture), and our
+stories follow under *Earlier from MirrorActu* with the date of the newest. The stage's story counts, a desk's counts
+and key figures are hidden, desk pages lead with their feed, and any story chart says *As of {date}*. Live blocks show
+"updated X minutes ago". The wire hides itself while nothing has been filed.
 
 ## Real content only (demo mode)
 
@@ -798,7 +828,8 @@ In production the site shows only what the newsroom publishes and what connected
 
 - **No sample content**: no sample stories, wire, market quotes, commodity or temperature figures, advertisers or
   "preview" text. A production build swaps the sample edition for an empty module, so it is not even in the bundle.
-- **Empty states**: an empty database gives pages that say "No stories yet". Sections with nothing to show are hidden.
+- **Empty states**: blocks with nothing to show are hidden, and live content (other outlets' headlines, labelled, and
+  live data) takes their place. Only a page with nothing at all, not even headlines, says "No stories yet".
 - **When the API is down**: the reader gets the last edition their browser saved, with an *Offline* banner, or a
   *Can't reach MirrorActu* page with Retry.
 

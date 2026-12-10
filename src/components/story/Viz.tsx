@@ -2,7 +2,7 @@ import React from 'react'
 import { CountUp } from '@/components/ui/CountUp'
 import { twMerge } from 'tailwind-merge'
 
-import { Story, VIZ } from '@/data'
+import { Story, VIZ, isFresh, longDate } from '@/data'
 
 export type VizTone = 'paper' | 'white' | 'dark'
 
@@ -163,6 +163,8 @@ export function Viz({ story, tone = 'paper', className }: { story: Story; tone?:
         className
       )}
     >
+      {/* A chart from an older story is as of its date: it must not read as today's figures. */}
+      {!isFresh(story) && <p className={twMerge('mb-2 font-mono text-[10.5px] uppercase tracking-[0.12em]', sub)}>As of {longDate(story.d)}</p>}
       {body}
     </div>
   )

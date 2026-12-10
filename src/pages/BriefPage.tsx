@@ -8,7 +8,45 @@ import { LiveWire } from '@/components/live/LiveFeed'
 import { StoryImage } from '@/components/story/StoryImage'
 import { Kicker } from '@/components/story/StoryParts'
 import { ButtonLink, Container, Hl, PageHeader } from '@/components/ui'
-import { BRIEF_IDS, BRIEF_MIN, EDITION_DATE, Story, getStory, storyPath } from '@/data'
+import { Credit, HeadlineImage, NotOurs, OutLink, SourceLine } from '@/components/feed/Headlines'
+import { BRIEF_IDS, BRIEF_MIN, BRIEF_MAX, EDITION_DATE, Story, categoryName, getStory, storyPath } from '@/data'
+import { Headline, newsPath, useDeskTops, useHeadlines } from '@/live/headlines'
+import { ago } from '@/live/webTrends'
+import { useEdition } from '@/lib/edition'
+
+const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((w) => w.length > 3))
+const alike = (a: string, b: string) => {
+  const x = words(a)
+  const y = words(b)
+  let n = 0
+  for (const w of x) if (y.has(w)) n++
+  return n >= 3
+}
+
+/**
+ * The Brief from other outlets, for days with too few stories of ours: the edition's top three,
+ * then the newest headline on each desk, one story each, newest first. Labelled as other outlets'
+ * reporting; each opens its page here.
+ */
+function useWebBrief(on: boolean): { items: (Headline & { desk?: string })[]; fetchedAt: string | null; credit: { name: string; url: string } | null } {
+  const edition = useHeadlines(undefined, 25)
+  const tops = useDeskTops()
+  if (!on) return { items: [], fetchedAt: null, credit: null }
+  const picked: (Headline & { desk?: string })[] = []
+  const add = (h: Headline, desk?: string) => {
+    if (picked.length >= BRIEF_MAX || picked.some((p) => p.id === h.id || alike(p.title, h.title))) return
+    picked.push({ ...h, desk })
+  }
+  for (const h of edition?.items.slice(0, 3) ?? []) add(h)
+  for (const [desk, d] of Object.entries(tops?.desks ?? {})) if (d.items[0]) add(d.items[0], desk)
+  for (const h of edition?.items.slice(3) ?? []) add(h)
+  const times = [edition?.fetchedAt, ...Object.values(tops?.desks ?? {}).map((d) => d.fetchedAt)].filter((t): t is string => !!t).sort()
+  return {
+    items: picked.sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')),
+    fetchedAt: times[times.length - 1] ?? null,
+    credit: edition?.credit ?? tops?.credit ?? null,
+  }
+}
 import { useReadStories } from '@/lib/store'
 
 export function BriefPage() {
@@ -18,14 +56,22 @@ export function BriefPage() {
   const [read] = useReadStories()
   const done = stories.filter((s) => read.includes(s.id)).length
   const next = stories.find((s) => !read.includes(s.id))
+  const [country] = useEdition()
+  const web = useWebBrief(empty)
+  const webBrief = empty && web.items.length >= BRIEF_MIN
 
   return (
     <>
       <PageHeader
         title="The Brief"
-        intro={empty ? `The day’s most important stories, in about two minutes. ${EDITION_DATE}.` : `${stories.length} stories in about ${Math.max(1, Math.round(stories.length / 4))} minute${stories.length > 6 ? 's' : ''}. ${EDITION_DATE}.`}
+        intro={webBrief ? `The latest from other outlets, in about two minutes. ${EDITION_DATE}.` : empty ? `The day’s most important stories, in about two minutes. ${EDITION_DATE}.` : `${stories.length} stories in about ${Math.max(1, Math.round(stories.length / 4))} minute${stories.length > 6 ? 's' : ''}. ${EDITION_DATE}.`}
         aside={
-          empty ? undefined : <div className="w-full lg:w-[300px]">
+          webBrief ? (
+            <div className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14px] text-mirror-light">
+              <b className="text-white">Not MirrorActu reporting.</b> We have too few stories of our own from the last two days for a brief, so this one is built from other outlets’ headlines{country.code === 'INT' ? '' : ` for ${country.name} and every desk`}.
+              {web.fetchedAt && <span className="mt-1 block text-mirror">Updated <time dateTime={web.fetchedAt}>{ago(web.fetchedAt)}</time></span>}
+            </div>
+          ) : empty ? undefined : <div className="w-full lg:w-[300px]">
             <p className="text-[13px] text-mirror">Your progress</p>
             <p className="text-[26px] font-semibold tracking-[-0.02em] tabular-nums"><CountUp value={done} /> of {stories.length} read</p>
             <div role="progressbar" aria-valuemin={0} aria-valuemax={stories.length} aria-valuenow={done} aria-label="Brief stories read" className="mt-2 flex gap-1">
@@ -36,7 +82,36 @@ export function BriefPage() {
       />
       <Container className="grid gap-x-10 gap-y-10 pb-[88px] pt-6 lg:grid-cols-12">
         <ol className="min-w-0 lg:col-span-8">
-          {empty && (
+          {webBrief && (
+            <>
+              <li className="pb-2 pt-5"><NotOurs /></li>
+              {web.items.map((h, i) => (
+                <li key={h.id} data-reveal className="border-t border-rule first:border-t-0">
+                  <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-x-4 py-7 sm:grid-cols-[44px_minmax(0,1fr)_220px] sm:gap-x-6">
+                    <span className="font-mono text-[13px] tabular-nums text-signal">{String(i + 1).padStart(2, '0')}</span>
+                    <div className="min-w-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-[13px] font-semibold text-signal">{h.desk ? categoryName(h.desk as Story['cats'][number]) : 'Top headline'}</p>
+                        <OutLink h={h} />
+                      </div>
+                      <h3 className="mb-2 mt-2 text-[26px] leading-[1.12]" lang={h.lang ?? undefined}>
+                        <Link to={newsPath(h.id)} className="group"><Hl>{h.title}</Hl></Link>
+                      </h3>
+                      {h.description && <p className="font-serif text-[19px] leading-[1.35] text-muted sm:text-[21px]" lang={h.lang ?? undefined}>{h.description}</p>}
+                      <div className="mt-2"><SourceLine h={h} /></div>
+                    </div>
+                    {h.image && (
+                      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="col-start-2 mt-4 block sm:col-start-3 sm:mt-0">
+                        <HeadlineImage h={h} ratio="aspect-[3/2]" />
+                      </Link>
+                    )}
+                  </div>
+                </li>
+              ))}
+              {web.credit && <li className="border-t border-rule"><Credit list={{ credit: web.credit, fetchedAt: web.fetchedAt, stale: false }} /></li>}
+            </>
+          )}
+          {empty && !webBrief && (
             <li className="py-7 text-lg text-muted">
               <b className="mb-1.5 block text-2xl text-ink">No brief yet</b>
               The Brief appears once there are at least {BRIEF_MIN} important stories from the last two days. <Link to="/" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">Back to the front page</Link>
@@ -74,7 +149,7 @@ export function BriefPage() {
         </ol>
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
           <div className="space-y-8 lg:sticky lg:top-[92px]">
-            <div className="border-t-2 border-ink pt-3"><LiveWire max={4} /></div>
+            <div className="border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={4} /></div>
             <AdSlot format="mpu" slot={1} placement="The Brief, right-hand column" />
           </div>
         </aside>

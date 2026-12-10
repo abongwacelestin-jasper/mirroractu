@@ -6,7 +6,7 @@ import { twMerge } from 'tailwind-merge'
 import { AdSlot } from '@/components/ads/AdSlot'
 import { useToast } from '@/components/overlays/Toast'
 import { Hl, MonoDate, TextLink } from '@/components/ui'
-import { BRIEF_IDS, BRIEF_MIN, CATEGORIES, SEARCH_TOPICS, searchStories, sectionPath, storiesIn, storyPath, upcomingAgenda } from '@/data'
+import { BRIEF_IDS, BRIEF_MIN, CATEGORIES, SEARCH_TOPICS, isFresh, searchStories, sectionPath, storiesIn, storyPath, upcomingAgenda } from '@/data'
 import { useSiteActions } from '@/lib/actions'
 import { useFollowedSections, useReadStories, useSavedStories } from '@/lib/store'
 
@@ -101,7 +101,7 @@ export function YourRail() {
             <li key={c.id} className="flex items-center justify-between gap-3 border-b border-rule py-2">
               <Link to={sectionPath(c.id)} className="group min-w-0">
                 <span className="block text-[15.5px] font-semibold"><Hl>{c.name}</Hl></span>
-                <span className="block text-[12.5px] text-muted">{storiesIn(c.id).length} stories</span>
+                <span className="block text-[12.5px] text-muted">{storiesIn(c.id).length ? `${storiesIn(c.id).length} ${storiesIn(c.id).length > 1 ? 'stories' : 'story'}` : 'Headlines from around the web'}</span>
               </Link>
               <FollowButton id={c.id} name={c.name} small />
             </li>
@@ -115,9 +115,10 @@ export function YourRail() {
 /** Right rail: what is being followed most closely now, what is coming, and one advert. */
 export function HappeningRail() {
   const { openSearch, openTrends } = useSiteActions()
-  // The editors' search topics (content key "searchTopics"), counted against the published stories.
+  // The editors' search topics (content key "searchTopics"), counted against the stories that are still
+  // current (STALE_AFTER_HOURS): an old story is not "happening now".
   const agenda = upcomingAgenda().slice(0, 5)
-  const topics = SEARCH_TOPICS.map(([label, q]) => [label, q, searchStories(q, 'all').length] as const)
+  const topics = SEARCH_TOPICS.map(([label, q]) => [label, q, searchStories(q, 'all').filter((s) => isFresh(s)).length] as const)
     .filter(([, , n]) => n > 0)
     .slice(0, 7)
 

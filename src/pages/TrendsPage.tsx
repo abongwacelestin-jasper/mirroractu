@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
+import { Headlines } from '@/components/feed/Headlines'
 import { CountUp } from '@/components/ui/CountUp'
 import { ArrowDown, ArrowUp, Globe, Map, MapPin, Minus, Play } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
@@ -126,6 +127,9 @@ export function TrendsPage() {
       </Container>}
 
       <WebTrends level={level.level} />
+
+      {/* What other outlets are reporting for the reader's edition, labelled; each opens its page here. */}
+      <Headlines title="In the news, from other outlets" />
 
       <VideoTrends />
 

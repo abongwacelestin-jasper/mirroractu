@@ -65,6 +65,8 @@ export function LiveWire({
   className?: string
 }) {
   const { items, status } = useWire({ max, cat, storyId })
+  // Nothing filed: the block steps aside rather than show an empty list (pages put live content in its place).
+  if (status !== 'connecting' && status !== 'offline' && items.length === 0) return null
   return (
     <section aria-label={title} className={className}>
       <div className="mb-3 flex items-center justify-between gap-4">

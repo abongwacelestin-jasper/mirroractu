@@ -19,6 +19,7 @@ import { cached } from './cache'
 import { config } from './config'
 import { one, q } from './db'
 import { siteUrl } from './mail/send'
+import { findItem } from './headlines/engine'
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const xml = (s: unknown) => esc(s).replace(/'/g, '&apos;')
@@ -39,6 +40,8 @@ type Page = {
   crumbs: Crumb[]
   jsonld: object[]
   article?: { published: string; modified: string; section: string; tags: string[] }
+  /** Another site's address as canonical (a headline's page names the outlet's original article). */
+  canonical?: string
   /** Plain content for <noscript>: a heading, paragraphs, and links */
   content: { h1: string; lead?: string; paras?: [label: string, text: string][]; lists?: [label: string, items: string[]][]; links?: [label: string, items: Link[]][] }
 }
@@ -193,6 +196,29 @@ async function describe(raw: string): Promise<Page> {
     }
   }
 
+  /* A headline from another outlet (/news/<id>): not our reporting. Never indexed, never in a
+     sitemap, and canonical to the outlet's original, so it cannot pass for a copy of it. */
+  if (first === 'news' && second && !third) {
+    const item = await findItem(second)
+    if (!item) return notFound()
+    const outlet = item.source.name ?? 'another outlet'
+    const seo: PageSeo = { title: `${item.title} (${outlet})`, description: clip(`Reported by ${outlet}, not by ${SITE_NAME}. ${item.description ?? ''}`), keywords: [], noindex: true }
+    return {
+      ...base,
+      seo,
+      canonical: item.url,
+      // The outlet's picture is theirs: link previews show ours.
+      crumbs: [['Home', '/'], [item.title, path]],
+      jsonld: [],
+      content: {
+        h1: item.title,
+        lead: `Reported by ${outlet}. Not ${SITE_NAME} reporting: we have not checked it.`,
+        paras: item.description ? [[`What ${outlet} says`, item.description]] : [],
+        links: [[`Read the full story at ${outlet}`, [{ h: item.title, url: item.url }]], ['Sections', sectionLinks]],
+      },
+    }
+  }
+
   /* Offers: advertising */
   if (first === 'offers' && config.offersEnabled) {
     const all = ADVERTISERS.flatMap((a) => a.offers.map((o) => ({ a, o })))
@@ -270,7 +296,7 @@ export async function headHtml(raw: string): Promise<string> {
     `<meta name="author" content="${esc(SITE_NAME)}" />`,
     `<meta name="publisher" content="${esc(PUBLISHER)}" />`,
     // The English address is the one to index: translated addresses show the same text until the reader's browser translates it.
-    p.seo.noindex ? '' : `<link rel="canonical" href="${esc(url)}" data-locale />`,
+    p.canonical ? `<link rel="canonical" href="${esc(p.canonical)}" data-locale />` : p.seo.noindex ? '' : `<link rel="canonical" href="${esc(url)}" data-locale />`,
     `<link rel="alternate" type="application/rss+xml" title="${esc(SITE_NAME)}: latest stories" href="${esc(abs('/feed.xml'))}" />`,
     `<meta property="og:site_name" content="${esc(SITE_NAME)}" />`,
     `<meta property="og:locale" content="en_GB" />`,

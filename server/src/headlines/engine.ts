@@ -32,7 +32,7 @@ import { DayLimit, KeyRefused, RateLimited } from '../leads/common'
 import { fetchGNews } from '../leads/gnews'
 import { accountUsedToday, budgetLeft, countUsage, usageToday } from '../leads/usage'
 import { blockedTerms } from '../webtrends/engine'
-import { CREDIT, HeadlineItem, ListDef, allLists, cleanItems, listByKey, listKeyFor, toItems } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESKS, HeadlineItem, ListDef, allLists, byNewest, cleanItems, deskList, editionList, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, publicItem, toItems } from './lists'
 
 export const CALLER = 'gnews:headlines'
 const TICK_MS = 5000
@@ -41,8 +41,14 @@ const LOCK_KEY = 778214
 const HOUR = 3600
 /** Lists readers look at. */
 export const WANTED_S = 1800
-/** Lists nobody has asked for lately. */
+/** Edition lists nobody has asked for lately. */
 export const IDLE_S = 4 * HOUR
+/** Desk lists nobody has asked for lately: every front page shows each desk's newest headline, so they drift less. */
+export const DESK_IDLE_S = 2 * HOUR
+/** A headline's own page keeps working this long after it was last seen in a list. */
+export const ITEM_KEEP_DAYS = 14
+/** GNews's description is read this long, then trimmed on a sentence (lists.ts, trimDescription). */
+const DESCRIPTION_READ = 1000
 /** Older than this, a list is not shown at all. */
 export const KEEP_S = 36 * HOUR
 /** Older than this, a list is shown marked as stale. */
@@ -51,6 +57,8 @@ let leader: pg.PoolClient | null = null
 let lastRequest = 0
 
 export const headlinesOn = () => config.headlines.on && !!config.leads.gnews.apiKey
+export const imagesOn = () => config.headlines.images
+const idleFor = (key: string) => (key.startsWith('desk:') ? DESK_IDLE_S : IDLE_S)
 const jitter = (seconds: number) => Math.round(seconds * (0.9 + Math.random() * 0.2))
 const secondsToMidnightUtc = (now = new Date()) => Math.max(60, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000))
 
@@ -82,6 +90,51 @@ async function ensureRows() {
     [['ed:INT', ...keys.filter((k) => k !== 'ed:INT')]]
   )
   await q('INSERT INTO leads_state (provider) VALUES ($1) ON CONFLICT DO NOTHING', [CALLER])
+  // Headlines stored before each had a page of its own: give them one, so links from a list served now still open.
+  const rows = await q<{ key: string; items: HeadlineItem[]; fetched_at: Date | null }>("SELECT key, items, fetched_at FROM headline_lists WHERE jsonb_array_length(items) > 0")
+  for (const r of rows) await storeItems(r.key, (r.items ?? []).map((i) => ({ ...publicItem(i, true, listCountry(r.key)), image: i.image ?? null })), false).catch(() => {})
+}
+
+/**
+ * Keep each headline of a list in headline_items (its own page). Field by field: title, link,
+ * outlet, time, language, description, picture link, country, and which lists it was in. The
+ * article's text has no column and is never written. `seen`: it was in a fresh answer just now.
+ */
+export async function storeItems(key: string, items: HeadlineItem[], seen = true) {
+  if (!items.length) return
+  const v = items.map((i) => ({
+    id: isItemId(i.id) ? i.id : itemId(i.url),
+    url: i.url,
+    title: i.title,
+    description: i.description ? i.description.slice(0, 600) : null,
+    image: i.image && /^https?:\/\//i.test(i.image) ? i.image.slice(0, 1000) : null,
+    source_name: i.source?.name ?? null,
+    source_url: i.source?.url ?? null,
+    published_at: i.publishedAt ?? null,
+    lang: i.lang ?? null,
+    country: i.country ?? null,
+  }))
+  await q(
+    `INSERT INTO headline_items (id, url, title, description, image, source_name, source_url, published_at, lang, country, lists)
+     SELECT x.id, x.url, x.title, x.description, x.image, x.source_name, x.source_url, x.published_at, x.lang, x.country, ARRAY[$2::text]
+     FROM jsonb_to_recordset($1::jsonb) AS x(id text, url text, title text, description text, image text, source_name text, source_url text, published_at timestamptz, lang text, country text)
+     ON CONFLICT (id) DO UPDATE SET
+       title = EXCLUDED.title,
+       description = coalesce(EXCLUDED.description, headline_items.description),
+       image = coalesce(EXCLUDED.image, headline_items.image),
+       published_at = coalesce(EXCLUDED.published_at, headline_items.published_at),
+       country = coalesce(headline_items.country, EXCLUDED.country),
+       lists = CASE WHEN $2 = ANY(headline_items.lists) THEN headline_items.lists ELSE headline_items.lists || $2::text END,
+       last_seen = CASE WHEN $3 THEN now() ELSE headline_items.last_seen END`,
+    [JSON.stringify(v), key, seen]
+  )
+}
+
+let lastPrune = 0
+async function prune() {
+  if (Date.now() - lastPrune < HOUR * 1000) return
+  lastPrune = Date.now()
+  await q(`DELETE FROM headline_items WHERE last_seen < now() - interval '${ITEM_KEEP_DAYS} days'`)
 }
 
 async function tryLead() {
@@ -113,11 +166,12 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
   await countUsage(CALLER, 'requests')
   await q('UPDATE leads_state SET last_fetch_at = now() WHERE provider = $1', [CALLER])
   try {
-    const got = await fetchGNews(def.request, config.leads.gnews.apiKey)
-    const items = toItems(got.articles, await blockedTerms())
+    // The description (read long, trimmed on a sentence) and the picture's link; never the article's text.
+    const got = await fetchGNews(def.request, config.leads.gnews.apiKey, { parse: { descriptionMax: DESCRIPTION_READ, image: true } })
+    const items = toItems(got.articles, await blockedTerms(), listCountry(def.key))
     const keep = items.length === 0 && (row.items ?? []).length > 0
     const same = JSON.stringify(items.map((i) => i.url)) === JSON.stringify((row.items ?? []).map((i) => i.url))
-    const interval = jitter(Math.min(12 * HOUR, (row.wanted ? WANTED_S : IDLE_S) * slow))
+    const interval = jitter(Math.min(12 * HOUR, (row.wanted ? WANTED_S : idleFor(def.key)) * slow))
     // An empty answer does not wipe a good list: the old one stays until it is too old to show.
     await q(
       `UPDATE headline_lists SET items = CASE WHEN $2 THEN items ELSE $3::jsonb END, status = $4, fails = 0, last_error = NULL,
@@ -126,6 +180,7 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
       [def.key, keep, JSON.stringify(items), items.length ? 'ok' : 'empty', interval]
     )
     await q('UPDATE leads_state SET last_ok_at = now(), pause_s = 0 WHERE provider = $1', [CALLER])
+    await storeItems(def.key, items)
     if (!same && !keep) await bump('headlines')
   } catch (e: any) {
     const message = String(e?.cause?.message ? `${e.message}: ${e.cause.message}` : (e?.message ?? e)).slice(0, 300)
@@ -162,6 +217,7 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
 
 async function tick() {
   if (!headlinesOn() || !(await tryLead())) return
+  await prune()
   if (Date.now() - lastRequest < GAP_MS) return
   const state = await one<{ paused: boolean }>('SELECT coalesce(paused_until > now(), false) AS paused FROM leads_state WHERE provider = $1', [CALLER])
   if (state?.paused) return
@@ -216,36 +272,205 @@ export type HeadlinesAnswer = {
   name: string | null
   fetchedAt: string | null
   stale: boolean
+  /** Whether the outlets' pictures are shown (HEADLINES_IMAGES). */
+  images: boolean
   credit: typeof CREDIT
   items: HeadlineItem[]
 }
 
-/** What the public route answers, from a stored row. Exported for the check script. */
-export function answer(key: string | null, name: string | null, row: { items: HeadlineItem[]; fetched_at: Date | string | null; age_s: number } | null, blocked: string[]): HeadlinesAnswer {
+type ListRow = { key?: string; items: HeadlineItem[]; fetched_at: Date | string | null; age_s: number }
+/** Most headlines a page may ask for in one answer (the Africa desk merges every African edition's list). */
+export const ANSWER_MAX = 80
+
+/**
+ * What the public route answers, from a stored row. Exported for the check script. Every item
+ * leaves through publicItem: the listed fields only, whatever is stored; the picture only when
+ * `images` is on.
+ */
+export function answer(key: string | null, name: string | null, row: ListRow | null, blocked: string[], opts: { images?: boolean; limit?: number } = {}): HeadlinesAnswer {
   const fresh = row && row.fetched_at && row.age_s < KEEP_S ? row : null
+  const images = opts.images ?? false
   return {
     configured: true,
     list: key,
     name,
     fetchedAt: fresh ? new Date(fresh.fetched_at!).toISOString() : null,
     stale: !!fresh && fresh.age_s > STALE_S,
+    images,
     credit: CREDIT,
-    // Only these five fields leave the server, whatever is stored.
-    items: fresh ? cleanItems(fresh.items, blocked).slice(0, 10).map((i) => ({ title: i.title, url: i.url, source: { name: i.source?.name ?? null, url: i.source?.url ?? null }, publishedAt: i.publishedAt ?? null, lang: i.lang ?? null })) : [],
+    items: fresh ? cleanItems(fresh.items ?? [], blocked, opts.limit ?? 10).map((i) => publicItem(i, images, key ? listCountry(key) : null)) : [],
   }
 }
 
-/** The list for a page: a desk's own, or the reader's edition (INT when unknown). */
-export async function headlines(country: string | null | undefined, desk: string | null | undefined): Promise<HeadlinesAnswer> {
+/**
+ * Several stored lists as one, newest first, without the same story twice (by link or a near
+ * identical title). The age is the newest list's; stale when every list is. Exported for the check.
+ */
+export function merge(key: string, name: string, rows: ListRow[], blocked: string[], opts: { images?: boolean; limit?: number } = {}): HeadlinesAnswer {
+  const fresh = rows.filter((r) => r.fetched_at && r.age_s < KEEP_S)
+  const images = opts.images ?? false
+  const all = fresh.flatMap((r) => (r.items ?? []).map((i) => publicItem(i, images, r.key ? listCountry(r.key) : null))).sort(byNewest)
+  const newest = fresh.reduce<ListRow | null>((a, r) => (!a || r.age_s < a.age_s ? r : a), null)
+  return {
+    configured: true,
+    list: key,
+    name,
+    fetchedAt: newest ? new Date(newest.fetched_at!).toISOString() : null,
+    stale: !!newest && newest.age_s > STALE_S,
+    images,
+    credit: CREDIT,
+    items: cleanItems(all, blocked, opts.limit ?? ANSWER_MAX),
+  }
+}
+
+const off = (key: string | null): HeadlinesAnswer => ({ configured: headlinesOn(), list: key, name: null, fetchedAt: null, stale: false, images: imagesOn(), credit: CREDIT, items: [] })
+const readRows = (keys: string[]) =>
+  q<ListRow & { key: string }>('SELECT key, items, fetched_at, extract(epoch FROM now() - fetched_at)::int AS age_s FROM headline_lists WHERE key = ANY($1) AND fetched_at IS NOT NULL', [keys])
+
+/**
+ * The list for a page: a desk's own, or the reader's edition (INT when unknown). The Africa desk
+ * is its own list merged with every African edition's (already fetched for the editions: no
+ * extra request). `limit`: how many headlines (10 for a panel, more for a desk's feed).
+ */
+export async function headlines(country: string | null | undefined, desk: string | null | undefined, limit = 10): Promise<HeadlinesAnswer> {
   const key = listKeyFor(country, desk)
-  if (!headlinesOn() || !key) return { configured: headlinesOn(), list: key, name: null, fetchedAt: null, stale: false, credit: CREDIT, items: [] }
+  if (!headlinesOn() || !key) return off(key)
   want(key)
-  return cached('headlines', key, 60, async () => {
+  const n = Math.max(1, Math.min(ANSWER_MAX, limit))
+  return cached('headlines', `${key}:${n}:${imagesOn() ? 1 : 0}`, 60, async () => {
     const def = listByKey(key)
-    const row = await one<{ items: HeadlineItem[]; fetched_at: Date | null; age_s: number }>('SELECT items, fetched_at, extract(epoch FROM now() - fetched_at)::int AS age_s FROM headline_lists WHERE key = $1 AND fetched_at IS NOT NULL', [key])
-    return answer(key, def?.name ?? null, row ?? null, await blockedTerms())
+    const blocked = await blockedTerms()
+    if (key === 'desk:africa') {
+      const rows = await readRows([key, ...AFRICAN_EDITIONS.map((c) => `ed:${c}`)])
+      // The desk's own list leads the age shown: it is the one asked for.
+      return merge(key, def?.name ?? 'africa', rows, blocked, { images: imagesOn(), limit: n })
+    }
+    const [row] = await readRows([key])
+    return answer(key, def?.name ?? null, row ?? null, blocked, { images: imagesOn(), limit: n })
   })
 }
+
+/** Every desk's newest headlines, for the front page's desk grid and The Brief. Reading only: it does not hurry any list. */
+export async function deskTops(per = 3): Promise<{ configured: boolean; images: boolean; credit: typeof CREDIT; desks: Record<string, { fetchedAt: string | null; stale: boolean; items: HeadlineItem[] }> }> {
+  if (!headlinesOn()) return { configured: false, images: imagesOn(), credit: CREDIT, desks: {} }
+  const n = Math.max(1, Math.min(6, per))
+  return cached('headlines', `desks:${n}:${imagesOn() ? 1 : 0}`, 60, async () => {
+    const blocked = await blockedTerms()
+    const rows = await readRows(DESKS.map((d) => `desk:${d}`))
+    const desks: Record<string, { fetchedAt: string | null; stale: boolean; items: HeadlineItem[] }> = {}
+    for (const d of DESKS) {
+      const row = rows.find((r) => r.key === `desk:${d}`)
+      const a = answer(`desk:${d}`, d, row ?? null, blocked, { images: imagesOn(), limit: n * 3 })
+      const items = [...a.items].sort(byNewest).slice(0, n)
+      if (items.length) desks[d] = { fetchedAt: a.fetchedAt, stale: a.stale, items }
+    }
+    return { configured: true, images: imagesOn(), credit: CREDIT, desks }
+  })
+}
+
+/* ---------- One headline's own page ---------- */
+
+type ItemRow = { id: string; url: string; title: string; description: string | null; image: string | null; source_name: string | null; source_url: string | null; published_at: Date | null; lang: string | null; country: string | null; lists: string[]; first_seen: Date; last_seen: Date }
+
+const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
+  publicItem({ id: r.id, title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url }, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, lang: r.lang, description: r.description, image: r.image, country: r.country }, images)
+
+/** One stored headline, if it is still kept and no blocked word has been added since. Used by the route and by seo.ts. */
+export async function findItem(id: string): Promise<(HeadlineItem & { lists: string[]; firstSeen: string; lastSeen: string }) | null> {
+  if (!isItemId(id)) return null
+  const r = await one<ItemRow>(`SELECT * FROM headline_items WHERE id = $1 AND last_seen > now() - interval '${ITEM_KEEP_DAYS} days'`, [id])
+  if (!r || !cleanItems([{ title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url } }], await blockedTerms()).length) return null
+  return { ...rowItem(r, imagesOn()), lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString() }
+}
+
+const STOP = new Set('the a an and or of to in on for at by with from as is are was were be been has have had it its this that after over into about says said new more than not but will would could can may up out off who what how why when where vs de la le les des du et en un une el los las y al da di il'.split(' '))
+const keyWords = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((w) => w.length > 2 && !STOP.has(w)))
+
+/** Two headlines about the same event: at least three telling words shared, and a third of them overall. Exported for the check. */
+export function sameEvent(a: string, b: string) {
+  const x = keyWords(a)
+  const y = keyWords(b)
+  let shared = 0
+  for (const w of x) if (y.has(w)) shared++
+  return shared >= 3 && shared / Math.min(x.size, y.size) >= 0.4
+}
+
+export type ItemAnswer = {
+  configured: boolean
+  images: boolean
+  credit: typeof CREDIT
+  item: HeadlineItem & { firstSeen: string; lastSeen: string }
+  /** The list it came from: a desk ('desk:africa') or an edition ('ed:RW'), with its name. */
+  from: { list: string; desk: string | null; country: string | null; name: string }
+  desks: string[]
+  /** Newest first, from the desk it came from (or its edition). */
+  related: HeadlineItem[]
+  /** From its country's edition, when that is not where it came from. */
+  country: HeadlineItem[]
+  /** The same event reported by other outlets. */
+  coverage: HeadlineItem[]
+}
+
+/** Everything about one headline we may show: what the outlet published about it, never its text. Null: no such headline (any more). */
+export async function headlineItem(id: string): Promise<ItemAnswer | null> {
+  if (!headlinesOn() || !isItemId(id)) return null
+  return cached('headlines', `item:${id}:${imagesOn() ? 1 : 0}`, 60, async () => {
+    const item = await findItem(id)
+    if (!item) return null
+    const images = imagesOn()
+    const blocked = await blockedTerms()
+    const lists = item.lists.filter((k) => listByKey(k))
+    const primary = lists.find((k) => k.startsWith('desk:')) ?? lists[0] ?? 'ed:INT'
+    const desk = listDesk(primary)
+    const country = item.country ?? listCountry(primary)
+    const desks = [...new Set(lists.map(listDesk).filter((d): d is string => !!d))]
+    // An African edition's headline belongs on the Africa desk too.
+    if (!desks.length && country && AFRICAN_EDITIONS.includes(country)) desks.push('africa')
+    const countryKey = country && editionList(country) ? `ed:${country}` : null
+    const rows = await readRows([primary, ...(countryKey && countryKey !== primary ? [countryKey] : [])])
+    const others = (key: string | null) => {
+      const row = rows.find((r) => r.key === key)
+      return row ? answer(key, null, row, blocked, { images, limit: 25 }).items.filter((i) => i.id !== id && !nearSame(i.title, item.title)).sort(byNewest) : []
+    }
+    const related = others(primary).slice(0, 9)
+    const fromCountry = others(countryKey !== primary ? countryKey : null).filter((i) => !related.some((r) => r.id === i.id)).slice(0, 6)
+    // The same event elsewhere: headlines seen within three days of this one that share its telling words.
+    const near = await q<ItemRow>(
+      `SELECT * FROM headline_items WHERE id <> $1 AND last_seen > now() - interval '${ITEM_KEEP_DAYS} days'
+         AND coalesce(published_at, first_seen) BETWEEN coalesce($2::timestamptz, now()) - interval '3 days' AND coalesce($2::timestamptz, now()) + interval '3 days'
+       ORDER BY coalesce(published_at, first_seen) DESC LIMIT 1500`,
+      [id, item.publishedAt]
+    )
+    const coverage = cleanItems(near.filter((r) => sameEvent(r.title, item.title) && (r.source_name ?? '') !== (item.source.name ?? '')).map((r) => rowItem(r, images)), blocked, 6)
+    const def = listByKey(primary)
+    return {
+      configured: true,
+      images,
+      credit: CREDIT,
+      item: { ...publicItem(item, images), firstSeen: item.firstSeen, lastSeen: item.lastSeen },
+      from: { list: primary, desk, country: listCountry(primary), name: desk ? (deskList(desk)?.name ?? desk) : (def?.name ?? 'Worldwide') },
+      desks,
+      related,
+      country: fromCountry,
+      coverage,
+    }
+  })
+}
+
+/** Headlines kept in the last week whose title or description has every word searched for. Database only: never a GNews request. */
+export async function searchHeadlines(text: string, limit = 12): Promise<{ configured: boolean; images: boolean; items: HeadlineItem[] }> {
+  const words = text.toLowerCase().replace(/[%_\\]/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 6)
+  if (!headlinesOn() || !words.length) return { configured: headlinesOn(), images: imagesOn(), items: [] }
+  return cached('headlines', `search:${words.join(' ')}:${imagesOn() ? 1 : 0}`, 60, async () => {
+    const rows = await q<ItemRow>(
+      `SELECT * FROM headline_items WHERE last_seen > now() - interval '7 days' AND (title || ' ' || coalesce(description, '')) ILIKE ALL($1)
+       ORDER BY coalesce(published_at, first_seen) DESC LIMIT 60`,
+      [words.map((w) => `%${w}%`)]
+    )
+    return { configured: true, images: imagesOn(), items: cleanItems(rows.map((r) => rowItem(r, imagesOn())), await blockedTerms(), Math.max(1, Math.min(30, limit))) }
+  })
+}
+
 
 /* ---------- For the dashboard ---------- */
 

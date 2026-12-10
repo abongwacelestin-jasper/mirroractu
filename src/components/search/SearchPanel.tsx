@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useMoney } from '@/lib/money'
 import { useSearchTracking } from '@/lib/track'
-import { CalendarDays, Clock, Image as ImageIcon, Mic, Play, Search, SlidersHorizontal, TrendingUp, X } from 'lucide-react'
+import { CalendarDays, Clock, Image as ImageIcon, Mic, Newspaper, Play, Search, SlidersHorizontal, TrendingUp, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -16,6 +16,8 @@ import { DEFAULT_FILTERS, SearchFilters, SearchType, runSearch, searchPath, term
 import { useStoredValue } from '@/lib/store'
 import { WIRE_KIND_LABEL, useWire } from '@/live/feed'
 import { LiveResults, useLiveSearch } from '@/live/search'
+import { newsPath, useHeadlineSearch } from '@/live/headlines'
+import { ago } from '@/live/webTrends'
 
 const TYPE_LABEL: Record<SearchType, string> = { all: 'All', stories: 'Stories', videos: 'Videos', photos: 'Photos', topics: 'Topics', dates: 'Dates', offers: 'Offers' }
 const TYPE_ORDER: SearchType[] = ['all', 'stories', 'videos', 'photos', 'topics', 'dates', ...(OFFERS ? (['offers'] as const) : [])]
@@ -66,7 +68,9 @@ export function SearchPanel({ query, onQuery, filters, onFilters, onOpenResult, 
   const live = useLiveSearch(query)
   const have = new Set(results.stories.map((x) => x.story.id))
   const fresh = (live.results?.stories ?? []).filter((x) => !have.has(x.id))
-  const liveCount = fresh.length + (live.results?.wire.length ?? 0) + (live.results?.web.length ?? 0)
+  // Other outlets' headlines from the last week (kept by the API; never a request to GNews).
+  const headlines = useHeadlineSearch(query)
+  const liveCount = fresh.length + (live.results?.wire.length ?? 0) + (live.results?.web.length ?? 0) + headlines.length
   useSearchTracking(query, results.counts.all + liveCount)
   const set = (patch: Partial<SearchFilters>) => onFilters({ ...filters, ...patch })
   const filtersOn = filters.desk !== 'all' || !!filters.from || !!filters.to || filters.sort !== 'relevance' || filters.openOnly
@@ -333,6 +337,18 @@ export function SearchPanel({ query, onQuery, filters, onFilters, onOpenResult, 
         )}
 
         {show('all') && query.trim() && (live.results ? <LiveMatches live={live.results} fresh={fresh} terms={terms} onOpen={opened} /> : <WireMatches terms={terms} onOpen={opened} />)}
+        {show('all') && query.trim() && headlines.length > 0 && (
+          <Group title="From other outlets" count={headlines.length} icon={<Newspaper className="size-4" />}>
+            <p className="pb-1 text-[12.5px] text-muted"><b className="text-ink">Not MirrorActu reporting.</b> Other outlets’ headlines from the last week, unchecked. Each opens a page here with the outlet’s summary.</p>
+            {headlines.slice(0, cap(6)).map((h) => (
+              <Link key={h.id} data-result to={newsPath(h.id)} onClick={opened} className="group block border-b border-rule py-2.5 outline-none focus-visible:bg-paper">
+                <span className="text-[12.5px] font-semibold text-muted" translate="no">{h.source.name ?? 'Another outlet'}{h.publishedAt ? ` · ${ago(h.publishedAt)}` : ''}</span>
+                <span className="block text-[16px] font-semibold leading-snug decoration-signal decoration-2 underline-offset-4 group-hover:underline" lang={h.lang ?? undefined}><Highlight text={h.title} terms={terms} /></span>
+                {h.description && <span className="line-clamp-1 text-[13.5px] text-muted">{h.description}</span>}
+              </Link>
+            ))}
+          </Group>
+        )}
 
         {show('dates') && results.dates.length > 0 && (query.trim() || filters.type === 'dates') && (
           <Group title="Coming up" count={results.dates.length} icon={<CalendarDays className="size-4" />}>

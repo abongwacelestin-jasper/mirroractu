@@ -23,8 +23,9 @@
  * country, gnewsCountryRequest searches for its name (q="Rwanda") without a country.
  *
  * What is kept from an article is deliberately small (parseGNews): id, title, a description cut
- * to 300 characters, link, time, language and source. Never `content` and never `image`: what
- * other outlets wrote is pointed to, not reused. Without `nullable`, GNews drops articles with
+ * to 300 characters, link, time, language and source. Never `content`: what other outlets wrote is
+ * pointed to, not reused. The image link is kept only when a caller asks (the public headlines
+ * do, behind HEADLINES_IMAGES; the leads never do). Without `nullable`, GNews drops articles with
  * no description, content or image, so every request sets it.
  *
  * Plans: Free is 100 requests a day, 10 articles a request, 1 request a second, 12 hours late,
@@ -85,7 +86,16 @@ export type GNewsArticle = {
   publishedAt: string | null
   lang: string | null
   source: { id: string | null; name: string | null; url: string | null; country: string | null }
+  /** The publisher's picture, as a link (http or https only). Present only when the caller asks for it (`image: true`). */
+  image?: string | null
 }
+
+/**
+ * What a caller keeps beyond the default. The leads use the default: a description cut to 300
+ * characters and no image. The public headlines ask for a longer description (they trim it on a
+ * sentence themselves) and the image link. `content` (the article's text) is never kept by anyone.
+ */
+export type GNewsParseOptions = { descriptionMax?: number; image?: boolean }
 
 /* ---------- Errors ---------- */
 
@@ -150,7 +160,8 @@ function isoTime(v: unknown) {
 }
 
 /** The documented answer, as articles. Anything without a title or a web link is skipped. */
-export function parseGNews(body: any): { articles: GNewsArticle[]; skipped: number; total: number } {
+export function parseGNews(body: any, opts: GNewsParseOptions = {}): { articles: GNewsArticle[]; skipped: number; total: number } {
+  const descriptionMax = Math.max(1, Math.min(2000, opts.descriptionMax ?? GNEWS_DESCRIPTION_MAX))
   const list: any[] = Array.isArray(body?.articles) ? body.articles : []
   const articles: GNewsArticle[] = []
   const seen = new Set<string>()
@@ -163,7 +174,7 @@ export function parseGNews(body: any): { articles: GNewsArticle[]; skipped: numb
       continue
     }
     seen.add(url)
-    const description = clip(plain(a?.description), GNEWS_DESCRIPTION_MAX)
+    const description = clip(plain(a?.description), descriptionMax)
     const lang = str(a?.lang).trim().toLowerCase()
     const country = str(a?.source?.country).trim().toLowerCase()
     articles.push({
@@ -180,6 +191,7 @@ export function parseGNews(body: any): { articles: GNewsArticle[]; skipped: numb
         url: httpUrl(a?.source?.url),
         country: /^[a-z]{2}$/.test(country) ? country : null,
       },
+      ...(opts.image ? { image: httpUrl(a?.image) } : {}),
     })
   }
   const total = Number(body?.totalArticles)
@@ -198,7 +210,7 @@ async function pace(gapMs: number) {
 }
 
 /** One request: the first page only. Throws RateLimited, DayLimit, KeyRefused or Error. */
-export async function fetchGNews(req: GNewsRequest, apiKey: string, { timeoutMs = 15000, gapMs = GNEWS_MIN_GAP_MS } = {}) {
+export async function fetchGNews(req: GNewsRequest, apiKey: string, { timeoutMs = 15000, gapMs = GNEWS_MIN_GAP_MS, parse = {} as GNewsParseOptions } = {}) {
   if (!apiKey) throw new KeyRefused('No GNews key')
   await pace(gapMs)
   const res = await fetch(gnewsUrl(req), { headers: { 'X-Api-Key': apiKey, Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) })
@@ -206,5 +218,5 @@ export async function fetchGNews(req: GNewsRequest, apiKey: string, { timeoutMs 
   const problem = gnewsError(res.status, body, res.headers.get('retry-after'))
   if (problem) throw problem
   if (!body || !Array.isArray(body.articles)) throw new Error('unexpected answer (no articles)')
-  return parseGNews(body)
+  return parseGNews(body, parse)
 }

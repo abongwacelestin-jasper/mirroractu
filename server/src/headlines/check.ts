@@ -11,8 +11,12 @@ import { config } from '../config'
 import { parseGNews, gnewsParams } from '../leads/gnews'
 import { budgetLeft } from '../leads/usage'
 import { perRound } from '../leads/engine'
-import { IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor } from './engine'
-import { CREDIT, LIST_MAX, allLists, deskList, editionList, listKeyFor, nearSame, toItems } from './lists'
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -48,21 +52,73 @@ const sample = {
 
 /* ---------- The answer as headlines ---------- */
 
-const parsed = parseGNews(sample)
-const items = toItems(parsed.articles, ['acme corp'])
+// The leads' parse is unchanged: a description of at most 300 characters, no picture, never the text.
+const forLeads = parseGNews(sample)
+assert.ok(forLeads.articles.every((a) => !('image' in a) && !('content' in a)), 'the leads keep no picture and no text')
+assert.ok(!JSON.stringify(forLeads).includes('FULL ARTICLE TEXT') && !JSON.stringify(forLeads).includes('img.example'))
+assert.ok(parseGNews({ articles: [art('x', 'A long description here', 'https://x.example/a', { description: 'word '.repeat(200) })] }).articles[0].description!.length <= 300)
+
+// The headlines' parse: the description read long and the picture's link; still never the text.
+const parsed = parseGNews(sample, { descriptionMax: 1000, image: true })
+assert.ok(parsed.articles.every((a) => !('content' in a)), 'parseGNews never keeps content')
+assert.equal(parsed.articles[0].image, 'https://img.example/1.jpg')
+assert.equal(parseGNews({ articles: [art('y', 'A picture that is not a web link', 'https://y.example/a', { image: 'javascript:alert(1)' })] }, { image: true }).articles[0].image, null, 'only http(s) pictures')
+const items = toItems(parsed.articles, ['acme corp'], 'KE')
 assert.deepEqual(items.map((i) => i.title), ['Kenya’s central bank cuts its main rate to 9%', 'Floods close the main road between Nairobi and Mombasa'])
-assert.deepEqual(Object.keys(items[0]).sort(), ['lang', 'publishedAt', 'source', 'title', 'url'])
+assert.deepEqual(Object.keys(items[0]).sort(), ['country', 'description', 'id', 'image', 'lang', 'publishedAt', 'source', 'title', 'url'])
 assert.deepEqual(Object.keys(items[0].source).sort(), ['name', 'url'])
+assert.equal(items[0].description, 'A short summary of the article.')
+assert.equal(items[0].country, 'KE')
+assert.equal(items[0].image, 'https://img.example/1.jpg')
 const text = JSON.stringify(items)
 assert.ok(!text.includes('FULL ARTICLE TEXT'), 'never the article text')
-assert.ok(!text.includes('img.example'), 'never a picture')
-assert.ok(!text.includes('short summary'), 'no description')
+
+/* ---------- Ids: stable, from the link ---------- */
+
+assert.ok(isItemId(items[0].id))
+assert.equal(items[0].id, itemId('https://outlet-1.example/economy/rate-cut'), 'tracking parameters and www do not change the id')
+assert.equal(itemId('https://a.example/x#top'), itemId('https://www.a.example/x'))
+assert.notEqual(itemId('https://a.example/x'), itemId('https://a.example/y'))
+assert.ok(!isItemId('../etc/passwd') && !isItemId('ABCDEF0123456789'))
+
+/* ---------- The outlet's description, trimmed on a sentence ---------- */
+
+const sentence = (n: number) => `Sentence number ${n} says something about the news of the day in a few words.`
+const long = Array.from({ length: 12 }, (_, n) => sentence(n)).join(' ')
+const cut = trimDescription(long)!
+assert.ok(cut.length <= DESCRIPTION_MAX && cut.endsWith('.') && long.startsWith(cut), `whole sentences: ${cut.length}`)
+assert.equal(trimDescription('Short and complete.'), 'Short and complete.')
+assert.equal(trimDescription('Ends with feed leftovers [+2345 chars]'), 'Ends with feed leftovers')
+assert.equal(trimDescription('Cut by the publisher...'), 'Cut by the publisher…')
+assert.equal(trimDescription('   '), null)
+assert.equal(trimDescription(null), null)
+const oneLong = trimDescription('word '.repeat(150))!
+assert.ok(oneLong.length <= DESCRIPTION_MAX && oneLong.endsWith('…'), 'no sentence: cut at a word')
+
+/* ---------- What leaves the server ---------- */
+
+const stored = { ...items[0], content: 'SECRET BODY', image: 'https://img.example/1.jpg', extra: 1 } as any
+assert.deepEqual(Object.keys(publicItem(stored, true)).sort(), ['country', 'description', 'id', 'image', 'lang', 'publishedAt', 'source', 'title', 'url'])
+assert.ok(!JSON.stringify(publicItem(stored, true)).includes('SECRET'), 'content never leaves')
+assert.equal(publicItem(stored, false).image, null, 'HEADLINES_IMAGES off: no picture')
+assert.equal(publicItem({ title: 'Old', url: 'https://old.example/a', source: { name: 'Old', url: null } } as any, true).id, itemId('https://old.example/a'), 'items stored before ids get one from their link')
+
+/* ---------- Nothing stores the article's text ---------- */
+
+const here = dirname(fileURLToPath(import.meta.url))
+const migrations = join(here, '../../migrations')
+const sql = readdirSync(migrations).filter((f) => /headline/.test(f)).map((f) => readFileSync(join(migrations, f), 'utf8').replace(/--.*$/gm, '')).join('\n')
+assert.ok(/CREATE TABLE headline_items/.test(sql), 'headline_items exists')
+assert.ok(!/\bcontent\b/i.test(sql), 'no column for the article text')
+const engineSrc = readFileSync(join(here, 'engine.ts'), 'utf8')
+assert.ok(!/content/.test(engineSrc.match(/INSERT INTO headline_items[\s\S]*?\)/)![0]), 'storeItems writes no content')
 assert.ok(items.every((i) => /^https?:\/\//.test(i.url)))
 assert.equal(items[0].publishedAt, '2026-12-10T07:30:00.000Z')
 assert.ok(nearSame('Floods close the main road', 'Floods close the main road!'))
 assert.ok(!nearSame('Floods close the main road', 'Elections set for March'))
-const many = parseGNews({ articles: Array.from({ length: 30 }, (_, i) => art(`m${i}`, `Distinct headline number ${i} about topic ${i * 7}`, `https://m.example/${i}`)) })
+const many = parseGNews({ articles: Array.from({ length: 30 }, (_, i) => art(`m${i}`, `${['Harbour', 'Senate', 'Copper', 'Vaccine', 'Drought', 'Striker'][i % 6]} story ${i} ${'abcdefghijklmnopqrstuvwxyzABCD'[i]}${i * 7} unrelated ${String.fromCharCode(65 + i)}${i}x`, `https://m.example/${i}`)) })
 assert.equal(toItems(many.articles, []).length, LIST_MAX)
+assert.equal(LIST_MAX, 25, 'a whole Essential answer is kept: more headlines for the same requests')
 
 /* ---------- Lists ---------- */
 
@@ -107,16 +163,39 @@ assert.ok(lists.every((l) => gnewsParams(l.request).get('nullable') === 'descrip
 
 /* ---------- What the route answers ---------- */
 
-const fresh = answer('ed:KE', 'Kenya', { items, fetched_at: new Date(Date.now() - 600000), age_s: 600 }, [])
-assert.deepEqual(Object.keys(fresh).sort(), ['configured', 'credit', 'fetchedAt', 'items', 'list', 'name', 'stale'])
+const fresh = answer('ed:KE', 'Kenya', { items, fetched_at: new Date(Date.now() - 600000), age_s: 600 }, [], { images: true })
+assert.deepEqual(Object.keys(fresh).sort(), ['configured', 'credit', 'fetchedAt', 'images', 'items', 'list', 'name', 'stale'])
+assert.equal(fresh.items[0].image, 'https://img.example/1.jpg')
+assert.equal(answer('ed:KE', 'Kenya', { items, fetched_at: new Date(), age_s: 0 }, [], { images: false }).items[0].image, null)
 assert.deepEqual(fresh.credit, { name: 'GNews', url: 'https://gnews.io' })
 assert.deepEqual(CREDIT, fresh.credit)
 assert.equal(fresh.stale, false)
 assert.equal(fresh.items.length, 2)
-assert.deepEqual(Object.keys(fresh.items[0]).sort(), ['lang', 'publishedAt', 'source', 'title', 'url'])
-// Stored items with extra fields still leave with only the five.
+assert.deepEqual(Object.keys(fresh.items[0]).sort(), ['country', 'description', 'id', 'image', 'lang', 'publishedAt', 'source', 'title', 'url'])
+// Stored items with extra fields still leave with only the listed ones.
 const leaky = answer('ed:KE', 'in Kenya', { items: [{ ...items[0], content: 'SECRET', image: 'x.jpg' } as any], fetched_at: new Date(), age_s: 0 }, [])
 assert.ok(!JSON.stringify(leaky).includes('SECRET') && !JSON.stringify(leaky).includes('x.jpg'))
+assert.equal(answer('ed:KE', 'Kenya', { items: many.articles.map((a) => ({ ...publicItem({ title: a.title, url: a.url, source: a.source } as any, false) })), fetched_at: new Date(), age_s: 0 }, [], { limit: 25 }).items.length, 25, 'a desk feed can ask for a whole list')
+
+/* ---------- The Africa desk: its own list and every African edition's, newest first ---------- */
+
+assert.ok(AFRICAN_EDITIONS.includes('RW') && AFRICAN_EDITIONS.includes('KE') && !AFRICAN_EDITIONS.includes('GB') && !AFRICAN_EDITIONS.includes('INT'))
+const at = (h: number) => new Date(Date.UTC(2026, 11, 10, h)).toISOString()
+const mk = (id: string, title: string, h: number, extra: object = {}) => publicItem({ title, url: `https://${id}.example/a`, source: { name: id, url: null }, publishedAt: at(h), ...extra } as any, true)
+const africa = merge('desk:africa', 'africa', [
+  { key: 'desk:africa', items: [mk('a', 'African Union summit opens in Addis Ababa', 8), mk('b', 'ECOWAS ministers meet over trade rules', 5)], fetched_at: new Date(), age_s: 300 },
+  { key: 'ed:RW', items: [mk('c', 'Rwanda opens a new hospital in Musanze', 9), mk('a', 'African Union summit opens in Addis Ababa', 8)], fetched_at: new Date(), age_s: 900 },
+  { key: 'ed:KE', items: [mk('d', 'Kenya rail line reopens after floods', 7)], fetched_at: new Date(), age_s: 1800 },
+  { key: 'ed:NG', items: [mk('e', 'Too old to show', 10)], fetched_at: new Date(), age_s: KEEP_S + 1 },
+], [], { images: true })
+assert.deepEqual(africa.items.map((i) => i.source.name), ['c', 'a', 'd', 'b'], 'newest first, once each, nothing too old')
+assert.equal(africa.items[0].country, 'RW', 'each headline names its country')
+assert.equal(africa.stale, false)
+
+/* ---------- Same event, other outlets ---------- */
+
+assert.ok(sameEvent('Kenya central bank cuts main lending rate to 9 percent', 'Central Bank of Kenya cuts lending rate to 9%'))
+assert.ok(!sameEvent('Kenya central bank cuts main lending rate', 'Floods close main road in Kenya'))
 assert.equal(answer('ed:KE', 'in Kenya', { items, fetched_at: new Date(), age_s: STALE_S + 60 }, []).stale, true, 'an old list is served, marked stale')
 assert.equal(answer('ed:KE', 'in Kenya', { items, fetched_at: new Date(), age_s: KEEP_S + 60 }, []).items.length, 0, 'too old: not shown')
 assert.equal(answer('ed:KE', 'in Kenya', null, []).items.length, 0)
@@ -152,7 +231,8 @@ assert.equal(budgetFactor(300, 350, 650, noon), 1)
 assert.ok(budgetFactor(600, 50, 650, noon) > 1)
 assert.equal(budgetFactor(650, 0, 650, noon), Infinity)
 // Idle lists alone stay well inside the share.
-const idlePerDay = lists.length * (86400 / IDLE_S)
+const deskCount = lists.filter((l) => l.key.startsWith('desk:')).length
+const idlePerDay = (lists.length - deskCount) * (86400 / IDLE_S) + deskCount * (86400 / DESK_IDLE_S)
 assert.ok(idlePerDay < 650, `idle lists use ${idlePerDay} a day`)
 
 console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min).`)

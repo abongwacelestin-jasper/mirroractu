@@ -3,6 +3,8 @@ import React from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
 import { AdSlot } from '@/components/ads/AdSlot'
 import { LiveBadge, LiveWire } from '@/components/live/LiveFeed'
+import { Headlines } from '@/components/feed/Headlines'
+import { useWire } from '@/live/feed'
 import { LiveHub } from '@/components/live/LiveHub'
 import { StoryVideo } from '@/components/story/StoryImage'
 import { Container, PageHeader, TextLink } from '@/components/ui'
@@ -10,6 +12,8 @@ import { getStory, storyPath } from '@/data'
 import { DEMO } from '@/lib/demo'
 
 export function LivePage() {
+  const wire = useWire({ max: 10 })
+  const wireEmpty = wire.status !== 'connecting' && wire.items.length === 0
   return (
     <>
       <PageHeader title="Live data" intro="Every figure names its provider and says how old it is. Old data is flagged, never hidden." />
@@ -18,6 +22,8 @@ export function LivePage() {
           <div className="mb-10 grid gap-8 lg:grid-cols-12 lg:gap-x-8">
             <div className="bg-white px-7 py-[26px] lg:col-span-8">
               <LiveWire max={10} />
+              {/* Nothing on our wire yet: the newest headlines from other outlets instead, labelled. */}
+              {wireEmpty && <Headlines compact title="The latest, from other outlets" />}
             </div>
             <div className="flex flex-col gap-6 lg:col-span-4">
               <div className="bg-ink p-7 text-white">

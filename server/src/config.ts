@@ -115,6 +115,8 @@
  *   GNEWS_HEADLINES_BUDGET  the headlines' share of GNEWS_DAILY_QUOTA. With GNEWS_BUDGET it
  *                         should add up to no more than the quota; the quota is enforced
  *                         across both either way                                       (650)
+ *   HEADLINES_IMAGES      "off" hides the publishers' pictures (hotlinked from the outlet,
+ *                         credited, never copied to our servers)                          (on)
  *
  * The 3D view
  *   SERVER_LOCATION       where the API runs, as "lat,lon,Label", e.g. "52.37,4.90,Amsterdam". On
@@ -260,6 +262,8 @@ export const config = {
   headlines: {
     on: !/^(off|false|0|no)$/i.test((env.HEADLINES ?? '').trim()),
     budget: int('GNEWS_HEADLINES_BUDGET', 650),
+    /** The publisher's picture with each headline (a link to the outlet's own file, credited). "off" hides them. */
+    images: !/^(off|false|0|no)$/i.test((env.HEADLINES_IMAGES ?? '').trim()),
   },
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',

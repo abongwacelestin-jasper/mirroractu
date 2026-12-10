@@ -120,6 +120,25 @@ export const storyDate = (s: Story, withYear = false) => s.dl || formatDate(s.d,
 export const newestFirst = (list: Story[]) => [...list].sort((a, b) => b.d.localeCompare(a.d))
 export const storiesIn = (c: CategoryId) => newestFirst(STORIES.filter((s) => s.cats.includes(c)))
 
+/* ---------- Freshness ----------
+   Newest first, and nothing old presented as current. When the newest story is older than
+   STALE_AFTER_HOURS (36, or VITE_STALE_AFTER_HOURS at build time), pages lead with the freshest
+   live content (other outlets' headlines, live data) and our stories move under a dated
+   heading, without their counts, figures or charts presented as today's. */
+
+export const STALE_AFTER_HOURS = Math.max(1, Number(import.meta.env.VITE_STALE_AFTER_HOURS) || 36)
+/** When a story counts as published: the end of its day, in the reader's time zone (stories carry a date, not a time). */
+export const storyTime = (s: Story) => new Date(`${s.d}T23:59:59`).getTime()
+/** Published within STALE_AFTER_HOURS. */
+export const isFresh = (s: Story | undefined, now = Date.now()) => !!s && now - storyTime(s) < STALE_AFTER_HOURS * 3600_000
+/** The newest story overall, or on one desk. */
+export const newestStory = (c?: CategoryId) => (c ? storiesIn(c) : newestFirst(STORIES))[0] as Story | undefined
+/** "22 November 2026": the date to put on anything taken from an older story. */
+export const longDate = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split('-')
+  return `${+d} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+m - 1]} ${y}`
+}
+
 /* ---------- URLs ----------
    Story addresses are readable slugs made from the headline:
      /story/cop31-opens-in-antalya-as-scientists-warn-of-a-1-5c-overshoot

@@ -14,7 +14,8 @@ import { ImageCard, Ledger } from '@/components/story/StoryParts'
 import { Button, Container, Hl, TextLink, buttonClass } from '@/components/ui'
 import { Viz } from '@/components/story/Viz'
 import { Comments } from '@/components/comments/Comments'
-import { STORIES, TIERS, VIZ, categoryName, formatDate, newestFirst, resolveStory, sectionPath, storyPath } from '@/data'
+import { Headlines } from '@/components/feed/Headlines'
+import { STORIES, TIERS, VIZ, categoryName, formatDate, isFresh, newestFirst, resolveStory, sectionPath, storyPath } from '@/data'
 import { useWire } from '@/live/feed'
 import { api } from '@/lib/api'
 import { useConsent } from '@/lib/consent'
@@ -207,6 +208,8 @@ export function StoryPage() {
               </div>
             )}
             <AdSlot format="mpu" slot={2} placement={`the ${sectionName} story page, right-hand column`} className="mb-10" />
+            {/* An older story: what is being reported on its desk now, by other outlets (labelled). */}
+            {!isFresh(story) && <Headlines desk={section} compact title={`${sectionName} now, from other outlets`} />}
             <SideBlock title="Spotted a mistake?">
               <CorrectionToggle key={story.id} storyTitle={story.h} />
             </SideBlock>

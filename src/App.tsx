@@ -21,6 +21,8 @@ const OffersPage = page(() => import('@/pages/OffersPage'), 'OffersPage')
 const OfferPage = page(() => import('@/pages/OffersPage'), 'OfferPage')
 const TrendsPage = page(() => import('@/pages/TrendsPage'), 'TrendsPage')
 const SearchPage = page(() => import('@/pages/SearchPage'), 'SearchPage')
+// Other outlets' headlines, each on a page of its own (not our reporting).
+const NewsPage = page(() => import('@/pages/NewsPage'), 'NewsPage')
 // The dashboard is compiled in only for the admin build and for local development. In the
 // public site build this is `null`, the import is removed, and none of its code is shipped.
 const AdminApp = import.meta.env.VITE_APP_TARGET !== 'site' ? page(() => import('@/admin/AdminApp'), 'AdminApp') : null
@@ -67,6 +69,7 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="how-we-work" element={<StandardsPage />} />
           <Route path="trends" element={<TrendsPage />} />
           <Route path="search" element={<SearchPage />} />
+          <Route path="news/:itemId" element={<NewsPage />} />
           <Route path="legal" element={<LegalPage />} />
           <Route path="newsletter/:action" element={<NewsletterPage />} />
           <Route path="account" element={<AccountPage />} />

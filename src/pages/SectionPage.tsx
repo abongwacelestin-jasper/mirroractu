@@ -8,12 +8,13 @@ import { SportHub } from '@/components/sport/SportHub'
 import { useToast } from '@/components/overlays/Toast'
 import { Commodities, DeskLive, Freshness, LeagueTable } from '@/components/live/LiveHub'
 import { WebTrends } from '@/components/feed/WebTrends'
-import { Headlines } from '@/components/feed/Headlines'
+import { DeskFeed } from '@/components/feed/Headlines'
 import { StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
 import { Button, Container, Hl, MonoDate, PageHeader, Pill, TextLink } from '@/components/ui'
-import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
+import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
+import { useHeadlines } from '@/live/headlines'
 import { DEMO } from '@/lib/demo'
 import { useFollowedSections } from '@/lib/store'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -48,8 +49,50 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   const sources = [...new Set(all.flatMap((s) => s.src.map((x) => x[1].split(',')[0])))]
   const mix = (['high', 'medium', 'low'] as Tier[]).map((t) => [t, all.filter((s) => s.tier === t).length] as const).filter(([, n]) => n)
 
+  // Newest first, nothing old presented as current: while the desk's newest story is recent, it leads with
+  // its counts, figures and charts; otherwise the desk's headlines from other outlets lead, and our stories
+  // follow under a dated heading without figures or charts.
+  const deskFresh = isFresh(all[0])
+  // The desk's feed from other outlets: its own list (Africa: with every African edition's), newest first.
+  const web = useHeadlines(id, id === 'africa' ? 80 : 25)
+  const hasWeb = !!web?.configured && web.items.length > 0
+
   const confirmed = all.reduce((n, s) => n + s.ok.length, 0)
   const unresolved = all.reduce((n, s) => n + s.un.length, 0)
+
+  // Our stories on this desk. `viz`: with their charts (only while they are current).
+  const ours = (viz: boolean) => (
+    <>
+          {lead && <StoryCard story={lead} size="xl" withViz={viz} />}
+          {second.length > 0 && (
+            <div className="mt-10 grid gap-8 border-t border-rule pt-9 sm:grid-cols-2">
+              {second.map((s) => <div key={s.id} className="min-w-0"><StoryCard story={s} withViz={viz} /></div>)}
+            </div>
+          )}
+          {more.length > 0 && (
+            <>
+              <h2 className="mt-[52px] border-b-2 border-ink pb-3.5 text-[22px]">More in {topic === 'All' ? cat.name : topic}</h2>
+              <ul>
+                {more.map((s, i) => (
+                  <React.Fragment key={s.id}>
+                  {i === 3 && <li className="border-b border-rule py-6"><AdSlot format="infeed" slot={3} placement={`the ${cat.name} story list`} /></li>}
+                  <li data-reveal className="border-b border-rule">
+                    <Link to={storyPath(s.id)} className="group grid items-baseline gap-1.5 py-[22px] sm:grid-cols-[86px_1fr_auto] sm:gap-5">
+                      <MonoDate className="text-muted">{storyDate(s)}</MonoDate>
+                      <div>
+                        <h3 className="text-[21px] leading-[1.2]"><Hl>{s.h}</Hl></h3>
+                        <p className="mt-1.5 max-w-[60ch] text-[15.5px] text-muted">{s.st}</p>
+                      </div>
+                      <Chip>{s.sub}</Chip>
+                    </Link>
+                  </li>
+                  </React.Fragment>
+                ))}
+              </ul>
+            </>
+          )}
+    </>
+  )
 
   return (
     <>
@@ -58,7 +101,10 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         intro={cat.blurb}
         aside={
           <div className="flex w-full flex-col gap-4 lg:w-auto lg:items-end lg:gap-5">
-            {all.length > 0 && <dl className="grid grid-cols-4 border-y border-rule-dark py-3 lg:flex lg:gap-x-9 lg:border-0 lg:py-0">
+            {all.length > 0 && !deskFresh && (
+              <p className="text-[14px] text-mirror-light lg:text-right">Our last {cat.name} story: <b className="font-semibold text-white">{storyDate(all[0], true)}</b></p>
+            )}
+            {all.length > 0 && deskFresh && <dl className="grid grid-cols-4 border-y border-rule-dark py-3 lg:flex lg:gap-x-9 lg:border-0 lg:py-0">
               {[
                 ['Stories', all.length],
                 ['Confirmed', confirmed],
@@ -86,7 +132,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       />
       <Container>
 
-      {figures.length > 0 && (
+      {deskFresh && figures.length > 0 && (
       <div className="grid grid-cols-2 gap-x-4 border-b border-b-rule sm:grid-cols-4">
         {figures.map(([value, caption, storyId]) => (
           <Link
@@ -106,7 +152,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       {id === 'sport' && <SportHub />}
 
       {/* Topic filters and order only when there are stories to filter. */}
-      {all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[68px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
+      {deskFresh && all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[68px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
         <div role="tablist" aria-label={`Topics in ${cat.name}`} className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto lg:flex-wrap">
           {topics.map((t) => (
             <Pill key={t} role="tab" selected={topic === t} onClick={() => setTopic(t)}>
@@ -130,42 +176,26 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
       <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
         <div className="min-w-0 lg:col-span-8">
-          {!lead && (
+          {!lead && !hasWeb && (
             <div className="border-t-2 border-ink pt-4">
               <h2 className="text-[24px]">No stories yet</h2>
               <p className="mt-2 max-w-[48ch] text-[16px] text-muted">Nothing has been published on the {cat.name} desk yet. Stories appear here as soon as editors publish them.</p>
             </div>
           )}
-          {/* Meanwhile, what other outlets are reporting on this desk, and the live data that belongs to it (rates, weather), each with its source. */}
-          {!all.length && <Headlines desk={id} lead />}
+          {deskFresh && ours(true)}
+          {/* What other outlets are reporting on this desk, newest first: each opens its own page here. */}
+          {hasWeb && <div className={deskFresh ? 'mt-16' : ''}><DeskFeed list={web!} deskName={cat.name} /></div>}
+          {/* The live data that belongs to the desk (rates, weather), each with its source. */}
           {!all.length && <DeskLive desk={id} />}
-          {lead && <StoryCard story={lead} size="xl" withViz />}
-          {second.length > 0 && (
-            <div className="mt-10 grid gap-8 border-t border-rule pt-9 sm:grid-cols-2">
-              {second.map((s) => <div key={s.id} className="min-w-0"><StoryCard story={s} withViz /></div>)}
-            </div>
-          )}
-          {more.length > 0 && (
-            <>
-              <h2 className="mt-[52px] border-b-2 border-ink pb-3.5 text-[22px]">More in {topic === 'All' ? cat.name : topic}</h2>
-              <ul>
-                {more.map((s, i) => (
-                  <React.Fragment key={s.id}>
-                  {i === 3 && <li className="border-b border-rule py-6"><AdSlot format="infeed" slot={3} placement={`the ${cat.name} story list`} /></li>}
-                  <li data-reveal className="border-b border-rule">
-                    <Link to={storyPath(s.id)} className="group grid items-baseline gap-1.5 py-[22px] sm:grid-cols-[86px_1fr_auto] sm:gap-5">
-                      <MonoDate className="text-muted">{storyDate(s)}</MonoDate>
-                      <div>
-                        <h3 className="text-[21px] leading-[1.2]"><Hl>{s.h}</Hl></h3>
-                        <p className="mt-1.5 max-w-[60ch] text-[15.5px] text-muted">{s.st}</p>
-                      </div>
-                      <Chip>{s.sub}</Chip>
-                    </Link>
-                  </li>
-                  </React.Fragment>
-                ))}
-              </ul>
-            </>
+          {!deskFresh && lead && (
+            <section aria-labelledby="earlier" className={hasWeb ? 'mt-16' : ''}>
+              <div className="mb-7 border-t-2 border-ink pt-4">
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Our last {cat.name} story is from {longDate(all[0].d)}</p>
+                <h2 id="earlier" className="mt-1 text-[clamp(24px,3vw,32px)] font-extrabold tracking-[-0.035em]">Earlier from MirrorActu</h2>
+                <p className="mt-1 max-w-[60ch] text-[14.5px] text-muted">Our own reporting, newest first. Each story is dated; its facts and figures are as of that date.</p>
+              </div>
+              {ours(false)}
+            </section>
           )}
         </div>
 
@@ -204,14 +234,12 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
 
           {id !== 'sport' && (
-            <div className="mb-10 border-t-2 border-ink pt-3">
+            <div className="mb-10 border-t-2 border-ink pt-3 empty:hidden">
               <LiveWire cat={id} max={4} title={`${cat.name} wire`} />
             </div>
           )}
 
-          {/* Other outlets' headlines for this desk (GNews), labelled as not our reporting. A desk with no stories
-              shows them in the main column instead. An empty list shows nothing. */}
-          {all.length > 0 && <Headlines desk={id} compact />}
+          {/* Other outlets' headlines for this desk are in the main column (DeskFeed). */}
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
 
