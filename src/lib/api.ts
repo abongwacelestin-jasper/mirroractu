@@ -14,8 +14,28 @@ export class ApiError extends Error {
 
 const BASE = '/api/v1'
 
+type Options = { method?: string; body?: unknown; timeoutMs?: number; headers?: Record<string, string> }
+
+/**
+ * Plain reads that are already on their way. Several parts of a page often ask for the same thing
+ * as they appear (the rates, the reader's trends, the edition's headlines); they share one request
+ * instead of each sending their own. A read is shared only while it is in flight, never afterwards,
+ * so anything asked for after a change still gets a fresh answer.
+ */
+const inFlight = new Map<string, Promise<unknown>>()
+
 /** Call the API. Throws ApiError with a message fit to show a person. */
-export async function api<T = any>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {}): Promise<T> {
+export function api<T = any>(path: string, options: Options = {}): Promise<T> {
+  const shared = options.body === undefined && (options.method ?? 'GET') === 'GET' && !options.headers
+  if (!shared) return send<T>(path, options)
+  const pending = inFlight.get(path)
+  if (pending) return pending as Promise<T>
+  const request = send<T>(path, options).finally(() => inFlight.delete(path))
+  inFlight.set(path, request)
+  return request
+}
+
+async function send<T>(path: string, options: Options): Promise<T> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? 10000)
   let res: Response

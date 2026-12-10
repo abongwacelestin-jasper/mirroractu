@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, m as motion } from 'framer-motion'
 import { Check, ChevronDown, Globe } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 

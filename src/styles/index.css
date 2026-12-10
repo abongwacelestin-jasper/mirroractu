@@ -273,6 +273,9 @@ body {
   60% { scale: 0.9; }
   100% { scale: 1; }
 }
+@keyframes ma-fade {
+  from { opacity: 0; }
+}
 @keyframes ma-burst {
   from { scale: 0.4; opacity: 0.7; }
   to { scale: 2.4; opacity: 0; }
@@ -315,6 +318,13 @@ body {
   }
 }
 
+/* Each page fades in as it opens (Layout.tsx). Opacity only, and nothing is left set once it has
+   finished, so fixed children such as the reading bar stay fixed to the window. */
+@utility page-in {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-fade 0.35s var(--ease-out-strong) backwards;
+  }
+}
 /* Page titles rise in, and the signal axis under them draws left to right. */
 @utility rise {
   @media (prefers-reduced-motion: no-preference) {

@@ -24,7 +24,7 @@ import { AtAGlance, BackgroundSection, CoverageTimeline, Fact, MostLiked, Sectio
 import { SITE_ORIGIN, ShareSheet, shareOrOpen } from '@/components/news/ShareSheet'
 import { Work, parseName } from '@/lib/cite'
 import { useTextSize } from '@/lib/store'
-import { SideBlock } from '@/pages/SectionPage'
+import { SideBlock } from '@/components/layout/SideBlock'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 const fullTime = (iso: string) => {

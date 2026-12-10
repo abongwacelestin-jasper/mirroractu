@@ -1,5 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 
 import { AdInfo, SiteActions, SiteActionsContext } from '@/lib/actions'
@@ -19,17 +18,36 @@ import { BrandSplash, PageSkeleton, SkeletonKind } from '@/components/loading/Lo
 import { Masthead } from '@/components/layout/Masthead'
 import { TabBar } from '@/components/layout/TabBar'
 import { ConsentModal } from '@/components/overlays/ConsentModal'
-import { CorrectionModal, NewsletterModal, WelcomeModal } from '@/components/overlays/Popups'
-import { EditionModal, LanguageOffer, TranslationBar } from '@/components/overlays/EditionModal'
-import { PartnerPromo } from '@/components/overlays/PartnerPromo'
 import { AppStatusBars, InstallPrompt } from '@/components/overlays/AppPrompts'
-import { HousePromo } from '@/components/overlays/HousePromo'
+// Not on demand: the translation bar and language offer from the same file show on most visits.
+import { EditionModal, LanguageOffer, TranslationBar } from '@/components/overlays/EditionModal'
 import { useReader } from '@/lib/reader'
-import { TrendsModal } from '@/components/overlays/TrendsModal'
-import { SearchDialog } from '@/components/layout/SearchDialog'
 import { ToastProvider } from '@/components/overlays/Toast'
 import { EditionNotice } from '@/components/layout/EditionNotice'
 import { HOUSE_ADS, PARTNER_PROMO } from '@/lib/features'
+
+/**
+ * A modal or prompt whose code is downloaded the first time it is wanted (when `wanted` first
+ * holds), not with the page: most visits never open most of them. Once loaded it stays mounted,
+ * so it still animates out when it closes.
+ */
+function onDemand<K extends string, P extends object>(load: () => Promise<Record<K, React.ComponentType<P>>>, name: K, wanted: (props: P) => boolean) {
+  const Lazy = lazy(() => load().then((m) => ({ default: m[name] })))
+  function OnDemand(props: P) {
+    const [used, setUsed] = useState(false)
+    if (!used && wanted(props)) setUsed(true)
+    return used ? <Suspense fallback={null}>{React.createElement(Lazy as unknown as React.ComponentType<P>, props)}</Suspense> : null
+  }
+  return Object.assign(OnDemand, { preload: load })
+}
+
+const SearchDialog = onDemand(() => import('@/components/layout/SearchDialog'), 'SearchDialog', (p) => p.open)
+const NewsletterModal = onDemand(() => import('@/components/overlays/Popups'), 'NewsletterModal', (p) => p.open)
+const WelcomeModal = onDemand(() => import('@/components/overlays/Popups'), 'WelcomeModal', (p) => p.open)
+const CorrectionModal = onDemand(() => import('@/components/overlays/Popups'), 'CorrectionModal', (p) => p.open)
+const TrendsModal = onDemand(() => import('@/components/overlays/TrendsModal'), 'TrendsModal', (p) => p.open)
+const HousePromo = onDemand(() => import('@/components/overlays/HousePromo'), 'HousePromo', (p) => p.enabled)
+const PartnerPromo = onDemand(() => import('@/components/overlays/PartnerPromo'), 'PartnerPromo', (p) => p.enabled)
 
 /**
  * SPLASH_MS: how long the React splash stays up where index.html has not already drawn one.
@@ -41,6 +59,7 @@ const WELCOME_AFTER_MS = 1500
 /** Today's trends offers itself once a day, a little after arrival. */
 const TRENDS_AFTER_MS = 12000
 const DAY_MS = 24 * 60 * 60 * 1000
+const SEARCH_PRELOAD_MS = 4000
 
 /** Pages that carry no advertising: the standards and legal pages. */
 const AD_FREE = ['/how-we-work', '/legal']
@@ -94,7 +113,12 @@ export function Layout() {
     initReveal()
     startPwa()
     const t = window.setTimeout(() => setBooting(false), SPLASH_MS)
-    return () => window.clearTimeout(t)
+    // Search is one tap away on every page: fetch its code once the page has settled.
+    const idle = window.setTimeout(() => SearchDialog.preload().catch(() => {}), SEARCH_PRELOAD_MS)
+    return () => {
+      window.clearTimeout(t)
+      window.clearTimeout(idle)
+    }
   }, [])
 
   // The page follows the language in its address, once the reader has allowed translation.
@@ -180,10 +204,11 @@ export function Layout() {
               skeleton
             ) : (
               <Suspense fallback={skeleton}>
-                {/* Opacity only: a transform here would break fixed children such as the reading bar. */}
-                <motion.div key={pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}>
+                {/* A CSS fade (page-in, styles/index.css), so the page shows before the animation code
+                    has loaded. Opacity only: a transform here would break fixed children such as the reading bar. */}
+                <div key={pathname} className="page-in">
                   <Outlet />
-                </motion.div>
+                </div>
               </Suspense>
             )}
           </main>

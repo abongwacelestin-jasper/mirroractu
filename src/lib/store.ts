@@ -4,7 +4,8 @@ import { useSyncExternalStore } from 'react'
 const listeners = new Set<() => void>()
 const memory: Record<string, string> = {}
 
-function read(key: string, fallback: string) {
+/** A stored preference, read once, outside React (useStoredValue is the live version). */
+export function read(key: string, fallback: string) {
   try {
     return localStorage.getItem(key) ?? memory[key] ?? fallback
   } catch {

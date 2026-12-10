@@ -9,7 +9,7 @@ import { LiveWire } from '@/components/live/LiveFeed'
 import { StoryImage } from '@/components/story/StoryImage'
 import { Container, Hl, PageHeader } from '@/components/ui'
 import { categoryName, getStory, storyPath, upcomingAgenda } from '@/data'
-import { Chip } from '@/pages/SectionPage'
+import { Chip } from '@/components/layout/SideBlock'
 import { Headlines } from '@/components/feed/Headlines'
 import { TvTonight } from '@/components/tv/TvTonight'
 

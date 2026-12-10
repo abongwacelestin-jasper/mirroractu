@@ -17,7 +17,7 @@ import { OursMark } from '@/components/story/StoryParts'
 import { Hl } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useReader } from '@/lib/reader'
-import { timeAgo } from './Comments'
+import { timeAgo } from './timeAgo'
 
 export type Discussion = { kind: 'story' | 'headline'; id: string; title: string; path: string; outlet: string | null; comments: number; recent: number; lastAt: string }
 

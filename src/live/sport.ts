@@ -134,10 +134,28 @@ function load(fresh = false) {
     })
 }
 
+/**
+ * The sport desk asks for the board before its first render (src/App.tsx), so the page is drawn
+ * with the matches rather than filling in, and moving, a moment later.
+ */
+let warmedAt = 0
+const WARM_MS = 20000
+export function warmSport(): Promise<void> {
+  warmedAt = Date.now()
+  return api<SportBoard>('/sport')
+    .then((b) => {
+      if (b?.configured) set({ status: 'ready', board: b })
+      else warmedAt = 0
+    })
+    .catch(() => {
+      warmedAt = 0
+    })
+}
+
 let users = 0
 let stop: (() => void) | null = null
 function start() {
-  load()
+  if (!state.board || Date.now() - warmedAt > WARM_MS) load()
   let nudge = 0
   const off = siteSocket.subscribe((m) => {
     if (m.t === 'sport.live') {

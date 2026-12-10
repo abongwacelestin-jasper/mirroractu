@@ -12,6 +12,7 @@ import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { useEdition } from '@/lib/edition'
 import { MatchState, Score, kickoffLabel } from '@/components/sport/live'
 import { TeamBadge } from '@/components/sport/TeamBadge'
+import { numberFormat } from '@/lib/intl'
 
 /** Freshness label. `stale` data stays visible with its age; `off` has no provider yet. */
 export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'stale' | 'off'; children: React.ReactNode }) {
@@ -199,7 +200,7 @@ export function useRates() {
   return rates
 }
 
-const fmtRate = (v: number) => new Intl.NumberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
+const fmtRate = (v: number) => numberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
 
 function RatesTile() {
   const { rates, asOf, source } = useRates()

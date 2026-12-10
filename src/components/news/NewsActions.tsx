@@ -8,6 +8,7 @@ import { apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 import { useFollowedSections, useHeadlineReaction, useHiddenOutlets, useSavedHeadlines, useTextSize } from '@/lib/store'
 import { Headline, fetchReaction, sendReaction, sendReport } from '@/live/headlines'
+import { numberFormat } from '@/lib/intl'
 
 /* ---------- Like and dislike ---------- */
 
@@ -61,7 +62,7 @@ export function Reactions({ id, initial, dark = false, className }: { id: string
       setBusy(false)
     }
   }
-  const n = (x: number | undefined) => (x === undefined ? '' : new Intl.NumberFormat('en', { notation: 'compact' }).format(x))
+  const n = (x: number | undefined) => (x === undefined ? '' : numberFormat('en', { notation: 'compact' }).format(x))
   const base = twMerge('flex h-10 items-center gap-2 px-3.5 text-[14px] lg:h-9 lg:px-3 lg:text-[13.5px] font-semibold tabular-nums transition-colors duration-150', dark ? 'text-mirror-light hover:text-white' : 'text-ink hover:bg-paper')
   return (
     <div role="group" aria-label="Your reaction" className={twMerge('inline-flex flex-none items-stretch overflow-hidden rounded-full border', dark ? 'border-rule-dark' : 'border-rule-strong', className)}>

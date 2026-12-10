@@ -51,7 +51,11 @@ ENV VITE_ADSENSE_CLIENT=$VITE_ADSENSE_CLIENT \
 # dashboard contains no public pages (see src/lib/target.ts).
 RUN npm run typecheck \
  && VITE_APP_TARGET=site  npx vite build --outDir dist-site \
- && VITE_APP_TARGET=admin npx vite build --outDir dist-admin
+ && VITE_APP_TARGET=admin npx vite build --outDir dist-admin \
+ && find dist-site/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -size +1k -exec gzip -9 -k {} +
+# The last step saves a compressed copy (.gz) of each of the public site's scripts and style sheets
+# next to it, made once at the strongest setting, which nginx sends as it is (gzip_static in
+# deploy/nginx.site.conf.template) instead of compressing the same file again for every request.
 
 # ---------- 2. Build the API ----------
 FROM node:22-alpine AS api-build

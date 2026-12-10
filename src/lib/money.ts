@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { CURRENCY_NAMES, FALLBACK_RATES, currencyOf } from '@/data/currency'
 import { api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
+import { numberFormat } from '@/lib/intl'
 
 type Rates = { asOf: string | null; source: 'live' | 'built-in'; rates: Record<string, number> }
 let current: Rates = { asOf: null, source: 'built-in', rates: FALLBACK_RATES }
@@ -47,7 +48,7 @@ export function useMoney() {
   const currency = currencyOf(country.code)
   const rate = rates.rates[currency] ?? 1
   const local = currency !== 'USD' && rate > 0
-  const fmt = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount)
+  const fmt = (amount: number) => numberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount)
 
   return {
     currency,
@@ -63,6 +64,6 @@ export function useMoney() {
     /** The dollar price a converted one came from, e.g. "about, from $189". Empty when nothing was converted. */
     from: (text: string) => (local && text.match(USD) ? `about, from ${text.match(USD)!.join(' and ')}` : ''),
     /** One dollar in the reader's currency, e.g. "RWF 1,452". */
-    perDollar: () => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: rate < 20 ? 2 : 0 }).format(rate),
+    perDollar: () => numberFormat('en', { style: 'currency', currency, maximumFractionDigits: rate < 20 ? 2 : 0 }).format(rate),
   }
 }

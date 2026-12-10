@@ -9,6 +9,7 @@ import { useEdition } from '@/lib/edition'
 import { Competition, Match, byWinRate, hasScore, inPlay, useSport } from '@/live/sport'
 import { degrees, useWeather, weatherIcon } from '@/live/weather'
 import { ago, useWebTrends } from '@/live/webTrends'
+import { numberFormat } from '@/lib/intl'
 
 /**
  * The front page's pulse: one line of what is moving right now, each cell from a live source and
@@ -31,7 +32,7 @@ function usePulseCells(): { kind: Kind; node: React.ReactNode }[] {
   // Money: the edition's currency against the dollar and the euro (or the euro and pound against the dollar).
   const cur = currencyOf(edition.code)
   const per = (from: string, to: string) => (rates[to] ?? 0) / (rates[from] || 1)
-  const fmt = (v: number) => new Intl.NumberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
+  const fmt = (v: number) => numberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
   if (source === 'live') {
     const pairs: [string, string][] = cur === 'USD' || !rates[cur] ? [['EUR', 'USD'], ['GBP', 'USD']] : [['USD', cur], ['EUR', cur]]
     cells.push({ kind: 'fx', node: (

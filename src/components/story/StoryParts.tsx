@@ -1,5 +1,5 @@
 import React from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { m as motion, useReducedMotion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 

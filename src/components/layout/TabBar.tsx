@@ -1,6 +1,6 @@
 import React from 'react'
 import { Bookmark, Home, Newspaper, Radio, TrendingUp } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { m as motion } from 'framer-motion'
 import { NavLink } from 'react-router-dom'
 
 import { useSavedStories } from '@/lib/store'

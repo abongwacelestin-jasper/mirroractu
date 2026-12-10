@@ -18,16 +18,20 @@ import { useEffect } from 'react'
 
 import { COUNTRIES, Country, TIMEZONE_COUNTRY, getCountry } from '@/data/countries'
 import { api, apiOnline } from '@/lib/api'
-import { useStoredValue } from '@/lib/store'
+import { read, useStoredValue } from '@/lib/store'
 
 const known = (code: string | null | undefined) => (code && COUNTRIES.some((c) => c.code === code.toUpperCase()) ? code.toUpperCase() : null)
+
+/** The device's time zone. Asked once: building a date formatter to find out is slow, and this runs on every render of everything that shows the edition. */
+let zoneCache: string | undefined
+const timeZone = () => (zoneCache ??= Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')
 
 /** Best guess from the device alone. */
 export function detectCountry(): string {
   try {
     const meta = known(document.querySelector<HTMLMetaElement>('meta[name="ma-country"]')?.content)
     if (meta) return meta
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const zone = timeZone()
     if (zone) {
       // A time zone we have no edition for means "international". The language setting is not
       // consulted here: "en-GB" is the phone default in many countries and would mislead.
@@ -42,6 +46,9 @@ export function detectCountry(): string {
   }
   return 'INT'
 }
+
+/** The edition's country code as useEdition works it out, for code that runs before the first render (src/App.tsx). */
+export const editionCode = () => known(read('ma-country', '')) ?? known(read('ma-country-geo', '')) ?? detectCountry()
 
 const GEO_ENDPOINT = import.meta.env.VITE_GEO_ENDPOINT as string | undefined
 let lookedUp = false

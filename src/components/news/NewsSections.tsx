@@ -11,6 +11,7 @@ import { getCountry } from '@/data/geo'
 import { Background, Headline, newsPath, Signal, useMostLiked } from '@/live/headlines'
 import { degrees, useWeather, weatherIcon } from '@/live/weather'
 import { ago } from '@/live/webTrends'
+import { numberFormat } from '@/lib/intl'
 
 /** A section's heading on a headline's page: the short ink bar, the title, a line under it. */
 export function SectionHead({ id, title, note, action }: { id: string; title: string; note?: React.ReactNode; action?: React.ReactNode }) {
@@ -158,7 +159,7 @@ function useMoneyLine(code: string | null): React.ReactNode {
   const cur = currencyOf(code)
   if (cur === 'USD' || !rates[cur]) return null
   const per = (from: string) => (rates[cur] ?? 0) / (rates[from] || 1)
-  const fmt = (v: number) => new Intl.NumberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0 }).format(v)
+  const fmt = (v: number) => numberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0 }).format(v)
   return (
     <>
       <p className="text-[12px] font-semibold text-muted">{getCountry(code).name}’s currency, live</p>

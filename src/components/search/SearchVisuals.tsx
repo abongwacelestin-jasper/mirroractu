@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
 import { ChevronDown, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -67,6 +67,9 @@ export function Pic({ h, ratio, className, dark = false, eager = false, credit =
           src={h.image!}
           alt=""
           loading={eager ? 'eager' : 'lazy'}
+          // The first picture on the page is usually the largest thing on it: fetched ahead of the rest.
+          // Lower case, which React 18 passes through as it is (it does not know fetchPriority yet).
+          {...(eager ? { fetchpriority: 'high' } : {})}
           decoding="async"
           referrerPolicy="no-referrer"
           onLoad={(e) => setState(e.currentTarget.naturalWidth < 40 ? 'failed' : 'ok')}

@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, m as motion, useIsPresent, useReducedMotion } from 'framer-motion'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -54,8 +54,13 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
     const wrap = wrapRef.current
     const ul = navRef.current
     if (!wrap || !ul) return
+    // Whether the desk names sit in a row (wide screens). Followed through the media query's change
+    // event rather than read from window.innerWidth on every measure, which makes the browser lay
+    // the whole page out first, and the live counts in the menu change many times a minute.
+    const query = window.matchMedia('(min-width: 1024px)')
+    let wide = query.matches
     const measure = () => {
-      if (window.innerWidth < 1024) return setShown(CATEGORIES.length)
+      if (!wide) return setShown(CATEGORIES.length)
       for (const li of ul.querySelectorAll<HTMLElement>('[data-nav]')) if (li.offsetWidth) widths.current[li.dataset.nav!] = li.offsetWidth
       const w = CATEGORIES.map((c) => widths.current[c.id] ?? 80)
       const room = wrap.clientWidth
@@ -72,9 +77,15 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
     const mo = new MutationObserver(() => window.requestAnimationFrame(measure))
     mo.observe(ul, { subtree: true, characterData: true, childList: true })
     document.fonts?.ready.then(measure).catch(() => {})
+    const onQuery = (e: MediaQueryListEvent) => {
+      wide = e.matches
+      measure()
+    }
+    query.addEventListener('change', onQuery)
     return () => {
       ro.disconnect()
       mo.disconnect()
+      query.removeEventListener('change', onQuery)
     }
   }, [])
 

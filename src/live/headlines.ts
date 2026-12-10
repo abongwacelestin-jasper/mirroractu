@@ -72,6 +72,32 @@ export const newsPath = (id: string) => `/news/${id}`
 
 const cache = new Map<string, unknown>()
 
+/**
+ * Answers asked for before the page that shows them was drawn (src/App.tsx asks for the arrival
+ * page's while the edition loads), so the page is drawn with them rather than filling in, and
+ * moving, a moment later. The parts that show one do not ask again straight away.
+ */
+const warmedAt = new Map<string, number>()
+const WARM_MS = 20000
+export function warm(path: string): Promise<void> {
+  if (cache.has(path)) return Promise.resolve()
+  warmedAt.set(path, Date.now())
+  return api(path)
+    .then((d) => void cache.set(path, d))
+    .catch(() => void warmedAt.delete(path))
+}
+const justWarmed = (path: string) => cache.has(path) && Date.now() - (warmedAt.get(path) ?? 0) < WARM_MS
+
+/** The address useHeadlines asks: the edition's headlines, or a desk's. */
+export function headlinesPath(country: string, desk?: string, limit = 10) {
+  const p = new URLSearchParams({ country })
+  if (desk) p.set('cat', desk)
+  if (limit !== 10) p.set('limit', String(limit))
+  return `/headlines?${p}`
+}
+/** The address useHeadlineItem asks, or null for an id that cannot be one. */
+export const headlineItemPath = (id: string | undefined) => (id && /^[a-f0-9]{16}$/.test(id) ? `/headlines/item/${id}` : null)
+
 /** Load an API answer, again when the API says headlines changed (the 'headlines' nudge), and every 10 minutes. */
 function useLive<T>(path: string | null): T | null {
   const [data, setData] = useState<T | null>(path ? ((cache.get(path) as T) ?? null) : null)
@@ -86,7 +112,7 @@ function useLive<T>(path: string | null): T | null {
           if (alive) setData(d)
         })
         .catch(() => {})
-    load()
+    if (!justWarmed(path)) load()
     const off = siteSocket.subscribe((m) => (m.t === 'headlines' || m.t === 'resync') && load())
     const t = window.setInterval(load, 600000)
     return () => {
@@ -106,10 +132,7 @@ function useLive<T>(path: string | null): T | null {
  */
 export function useHeadlines(desk?: string, limit = 10): HeadlineList | null {
   const [country] = useEdition()
-  const p = new URLSearchParams({ country: country.code })
-  if (desk) p.set('cat', desk)
-  if (limit !== 10) p.set('limit', String(limit))
-  const list = useLive<HeadlineList>(`/headlines?${p}`)
+  const list = useLive<HeadlineList>(headlinesPath(country.code, desk, limit))
   const [hidden] = useHiddenOutlets()
   const key = hidden.join('|')
   return useMemo(() => (list && hidden.length ? { ...list, items: withoutHidden(list.items, hidden) } : list), [list, key])
@@ -141,13 +164,14 @@ export function useDeskTops(): DeskTops | null {
 
 /** One headline's page (GET /api/v1/headlines/item/:id). `undefined` while loading, null when there is no such headline (any more). */
 export function useHeadlineItem(id: string | undefined): HeadlineItemAnswer | null | undefined {
-  const path = id && /^[a-f0-9]{16}$/.test(id) ? `/headlines/item/${id}` : null
+  const path = headlineItemPath(id)
   const [state, setState] = useState<{ path: string | null; data: HeadlineItemAnswer | null } | null>(path && cache.has(path) ? { path, data: cache.get(path) as HeadlineItemAnswer } : null)
   useEffect(() => {
     if (!path) return setState({ path, data: null })
     if (!apiOnline) return setState({ path, data: null })
     let alive = true
     if (cache.has(path)) setState({ path, data: cache.get(path) as HeadlineItemAnswer })
+    if (justWarmed(path)) return
     api<HeadlineItemAnswer>(path)
       .then((d) => {
         cache.set(path, d)

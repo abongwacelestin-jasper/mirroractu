@@ -1,15 +1,36 @@
-import React, { Suspense, lazy } from 'react'
+import React, { Suspense, lazy, useState } from 'react'
+import { LazyMotion } from 'framer-motion'
 import { Route, Routes } from 'react-router-dom'
 
 import { Layout } from '@/components/layout/Layout'
 import { PreviewContext, PreviewState } from '@/lib/preview'
 import { OFFERS } from '@/lib/features'
-// The front page ships in the main bundle; every other page is loaded when first visited.
-import { HomePage } from '@/pages/HomePage'
+import { localeFromPath } from '@/lib/translate'
+import { CATEGORIES } from '@/data'
+import { editionCode } from '@/lib/edition'
+import { headlineItemPath, headlinesPath, warm } from '@/live/headlines'
+import { warmSport } from '@/live/sport'
 
-const page = <T extends string>(load: () => Promise<Record<T, React.ComponentType>>, name: T) =>
-  lazy(() => load().then((m) => ({ default: m[name] })))
+/**
+ * Every page, the front page included, is a chunk of its own, loaded when first visited. The page
+ * a reader arrives on is fetched straight away: index.html asks for its files alongside the main
+ * bundle (vite.config.ts, routePreload) and the `pageFor` call below starts loading it while the
+ * edition is still on its way, so by the first render it is usually there and is drawn at once,
+ * without a skeleton in between.
+ */
+const page = <T extends string>(load: () => Promise<Record<T, React.ComponentType>>, name: T) => {
+  let ready: React.ComponentType | undefined
+  const preload = (): Promise<React.ComponentType> => load().then((m) => (ready = m[name] as React.ComponentType))
+  const Lazy = lazy(() => preload().then((c) => ({ default: c })))
+  function Page() {
+    // Decided once per visit to the page, so it never switches between the two and remounts.
+    const [Ready] = useState(() => ready)
+    return Ready ? <Ready /> : <Lazy />
+  }
+  return Object.assign(Page, { preload })
+}
 
+const HomePage = page(() => import('@/pages/HomePage'), 'HomePage')
 const StoryPage = page(() => import('@/pages/StoryPage'), 'StoryPage')
 const SectionPage = page(() => import('@/pages/SectionPage'), 'SectionPage')
 const BriefPage = page(() => import('@/pages/BriefPage'), 'BriefPage')
@@ -34,6 +55,47 @@ const NotFoundPage = page(() => import('@/pages/NotFoundPage'), 'NotFoundPage')
 const AccountPage = page(() => import('@/pages/AccountPage'), 'AccountPage')
 const CommunityPage = page(() => import('@/pages/CommunityPage'), 'CommunityPage')
 
+/** The page for an address (without its language prefix), as the route table below picks it. */
+function pageFor(path: string) {
+  const [first = '', second] = path.split('/').filter(Boolean)
+  if (!first) return HomePage
+  const fixed: Record<string, { preload: () => Promise<unknown> }> = {
+    story: StoryPage, news: NewsPage, search: SearchPage, live: LivePage, trends: TrendsPage, brief: BriefPage,
+    'coming-up': AgendaPage, saved: SavedPage, 'how-we-work': StandardsPage, legal: LegalPage, account: AccountPage, community: CommunityPage,
+  }
+  if (fixed[first]) return fixed[first]
+  if (first === 'newsletter' && second) return NewsletterPage
+  return second ? null : SectionPage
+}
+/** The headlines the arrival page draws first, asked for alongside the edition (see warm in live/headlines.ts). */
+function warmFor(path: string): Promise<void>[] {
+  const [first = '', second] = path.split('/').filter(Boolean)
+  const edition = () => headlinesPath(editionCode(), undefined, 25)
+  if (!first) return [warm(edition()), warm(headlinesPath(editionCode())), warm('/headlines/desks')]
+  if (first === 'news') {
+    const item = headlineItemPath(second)
+    return item ? [warm(item)] : []
+  }
+  if (first === 'search') return [warm(edition()), warm('/headlines/desks')]
+  if (!second && CATEGORIES.some((c) => c.id === first)) return [warm(headlinesPath(editionCode(), first, first === 'africa' ? 80 : 25)), ...(first === 'sport' ? [warmSport()] : [])]
+  return []
+}
+
+/** The longest the first render waits for the arrival page's code and headlines (they usually come with the edition). */
+const WARM_WAIT_MS = 800
+
+// Start loading the page the reader arrived on now, not when React first draws it, and hold the
+// first render (main.tsx renders once this module has run) until its code and headlines are in, or briefly
+// at most: a page drawn without them would draw again, and jump, a moment later.
+if (!ADMIN_ONLY) {
+  const { rest } = localeFromPath()
+  const pending: Promise<unknown>[] = [...warmFor(rest), pageFor(rest)?.preload().catch(() => {}) ?? Promise.resolve()]
+  await Promise.race([Promise.all(pending), new Promise((done) => window.setTimeout(done, WARM_WAIT_MS))])
+}
+
+// The animation engine (lib/motionFeatures.ts) arrives after the page's own code: see there.
+const motionFeatures = () => import('@/lib/motionFeatures').then((m) => m.default)
+
 /**
  * MirrorActu route table. Mount inside any router:
  * <BrowserRouter><App /></BrowserRouter> in production, MemoryRouter in previews.
@@ -41,6 +103,7 @@ const CommunityPage = page(() => import('@/pages/CommunityPage'), 'CommunityPage
 export function App({ preview = 'live' }: { preview?: PreviewState }) {
   return (
     <PreviewContext.Provider value={preview}>
+      <LazyMotion features={motionFeatures}>
       <Routes>
         {/* The staff dashboard has its own shell: no masthead, adverts or reader popups.
             Admin build: it is the whole app, at the root. Development: it sits under /admin.
@@ -84,6 +147,7 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
         </Route>
         )}
       </Routes>
+      </LazyMotion>
     </PreviewContext.Provider>
   )
 }

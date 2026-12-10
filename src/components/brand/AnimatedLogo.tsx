@@ -1,5 +1,5 @@
 import React, { useId } from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { m as motion, useReducedMotion } from 'framer-motion'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 

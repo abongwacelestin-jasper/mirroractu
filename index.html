@@ -39,6 +39,12 @@
     <link rel="preload" href="/src/assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/src/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
     <!--
+      Today's edition. src/main.tsx waits for it before the first render, so it is asked for here,
+      while the scripts download, rather than after they have run. Same address, mode and
+      credentials as the fetch in src/lib/api.ts, so the browser hands that fetch this response.
+    -->
+    <link rel="preload" href="/api/v1/bootstrap" as="fetch" crossorigin />
+    <!--
       First-load splash. It is plain HTML and CSS so the logo is on screen before any JavaScript
       arrives. src/lib/boot.ts fades it out once the app has mounted.
       Its React twin is BrandSplash in src/components/loading/Loading.tsx: keep the two in step.

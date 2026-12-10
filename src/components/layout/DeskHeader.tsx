@@ -19,6 +19,7 @@ import { useEdition } from '@/lib/edition'
 import { Headline, HeadlineList, newsPath } from '@/live/headlines'
 import { degrees, useWeather, weatherIcon } from '@/live/weather'
 import { ago, useWebTrends } from '@/live/webTrends'
+import { numberFormat } from '@/lib/intl'
 
 export type DeskStat = [label: string, value: number | string]
 
@@ -176,7 +177,7 @@ export function SignalCell({ to, label, note, live = false, wide = false, childr
   )
 }
 
-const fmtRate = (v: number) => new Intl.NumberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
+const fmtRate = (v: number) => numberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
 
 function Pairs({ pairs, per }: { pairs: [string, string][]; per: (a: string, b: string) => number }) {
   return (

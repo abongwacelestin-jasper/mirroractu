@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { detectCountry } from '@/lib/edition'
 import { Link } from 'react-router-dom'
-import { motion, useReducedMotion } from 'framer-motion'
+import { m as motion, useReducedMotion } from 'framer-motion'
 
 import { useSiteActions } from '@/lib/actions'
 import { TARGET } from '@/lib/target'

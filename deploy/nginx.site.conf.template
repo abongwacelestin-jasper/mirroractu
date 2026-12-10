@@ -267,6 +267,8 @@ server {
 
   # ---------- Built assets ----------
   location /assets/ {
+    # The image keeps a ready-made .gz copy of each script and style sheet (Dockerfile).
+    gzip_static on;
     try_files $uri =404;
   }
 

@@ -1,5 +1,5 @@
 import React from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { m as motion, useReducedMotion } from 'framer-motion'
 import { twMerge } from 'tailwind-merge'
 
 import { AnimatedLogo } from '@/components/brand/AnimatedLogo'

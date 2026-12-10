@@ -12,6 +12,7 @@ import { Competition, Match, Sport, hasScore, inPlay, useSport, useTick } from '
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { ago } from '@/live/webTrends'
 import { useEdition } from '@/lib/edition'
+import { numberFormat } from '@/lib/intl'
 
 /* ---------- The header: what this page is, and how live each source is ---------- */
 
@@ -143,7 +144,7 @@ export function WeatherPanel({ w }: { w: Weather }) {
   )
 }
 
-const fmtRate = (v: number) => new Intl.NumberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
+const fmtRate = (v: number) => numberFormat('en', { maximumFractionDigits: v < 10 ? 4 : v < 100 ? 2 : 0, minimumFractionDigits: v < 10 ? 4 : 0 }).format(v)
 
 /** Exchange rates in the edition's currency (against the dollar and euro), then euro and pound against the dollar. */
 export function RatesPanel() {

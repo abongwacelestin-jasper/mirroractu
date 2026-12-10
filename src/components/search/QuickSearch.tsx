@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
+import { m as motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, Loader2, Search, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 

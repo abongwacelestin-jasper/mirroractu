@@ -29,6 +29,9 @@ import { ApiError, api } from '@/lib/api'
 import { Reader, refreshReader, setBlocked, updateReader, useReader } from '@/lib/reader'
 import { useWatchStory } from '@/live/socket'
 import { SignInDialog } from './SignInDialog'
+import { timeAgo } from './timeAgo'
+
+export { timeAgo }
 
 type Author = { id: number; name: string; subscriber: boolean }
 export type PublicComment = {
@@ -59,14 +62,6 @@ const MAX = 2000
 const EDIT_MS = 10 * 60000
 const SORTS: [Sort, string][] = [['top', 'Top'], ['newest', 'Newest'], ['oldest', 'Oldest']]
 
-export const timeAgo = (iso: string) => {
-  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m} min ago`
-  if (m < 1440) return `${Math.round(m / 60)} h ago`
-  if (m < 7 * 1440) return `${Math.round(m / 1440)} d ago`
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-}
 const fullDate = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 

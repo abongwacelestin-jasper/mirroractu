@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
 import { Download, RefreshCw, Share, WifiOff, Zap } from 'lucide-react'
 
 import { AnimatedLogo } from '@/components/brand/AnimatedLogo'

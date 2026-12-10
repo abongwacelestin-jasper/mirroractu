@@ -37,6 +37,9 @@ export function StoryImage({
           src={m.src}
           alt={m.alt}
           loading={eager ? 'eager' : 'lazy'}
+          // The first picture on the page is usually the largest thing on it: fetched ahead of the rest.
+          // Lower case, which React 18 passes through as it is (it does not know fetchPriority yet).
+          {...(eager ? { fetchpriority: 'high' } : {})}
           decoding="async"
           onLoad={() => setLoaded(true)}
           ref={(el) => {

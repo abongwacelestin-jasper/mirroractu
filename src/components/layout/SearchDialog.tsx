@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, m as motion } from 'framer-motion'
 
 import { QuickSearch } from '@/components/search/QuickSearch'
 import { Container } from '@/components/ui'
