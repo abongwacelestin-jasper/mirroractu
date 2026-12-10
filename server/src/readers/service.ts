@@ -111,13 +111,14 @@ export const cleanName = (raw: string) => raw.normalize('NFKC').trim().replace(/
 export async function exportAccount(readerId: number) {
   const reader = await readerById(readerId)
   const comments = await q(
-    `SELECT c.id, c.story_id, s.data->>'h' AS story, c.parent_id, c.body, c.status, c.created_at, c.edited_at, c.moderated_at, c.moderation_note, c.appeal, c.appealed_at
-     FROM comments c LEFT JOIN stories s ON s.id = c.story_id WHERE c.reader_id = $1 ORDER BY c.created_at`,
+    `SELECT c.id, c.story_id, s.data->>'h' AS story, c.headline_id, h.title AS headline, h.url AS headline_url, c.parent_id, c.body, c.status, c.created_at, c.edited_at, c.moderated_at, c.moderation_note, c.appeal, c.appealed_at
+     FROM comments c LEFT JOIN stories s ON s.id = c.story_id LEFT JOIN headline_threads h ON h.id = c.headline_id WHERE c.reader_id = $1 ORDER BY c.created_at`,
     [readerId]
   )
   const blocks = await q('SELECT blocked_id FROM reader_blocks WHERE reader_id = $1', [readerId])
   const reports = await q("SELECT comment_id, reason, note, created_at FROM comment_reports WHERE reporter = $1 ORDER BY created_at", [`r:${readerId}`])
-  return { exportedAt: new Date().toISOString(), profile: reader, comments, blockedReaders: blocks.map((b) => Number(b.blocked_id)), reports }
+  const likes = await q('SELECT comment_id, at FROM comment_likes WHERE reader_id = $1 ORDER BY at', [readerId])
+  return { exportedAt: new Date().toISOString(), profile: reader, comments, blockedReaders: blocks.map((b) => Number(b.blocked_id)), reports, likes }
 }
 
 /**
@@ -130,6 +131,8 @@ export async function deleteAccount(readerId: number) {
   await q('DELETE FROM comments c WHERE c.reader_id = $1 AND NOT EXISTS (SELECT 1 FROM comments x WHERE x.parent_id = c.id OR x.root_id = c.id)', [readerId])
   await q("UPDATE comments SET body = '[deleted]', status = 'deleted', appeal = NULL, ip_hash = NULL WHERE reader_id = $1", [readerId])
   await q('DELETE FROM comment_reports WHERE reporter = $1', [`r:${readerId}`])
+  // Their likes go with the account (ON DELETE); take them off the counts first.
+  await q('UPDATE comments c SET like_count = greatest(0, c.like_count - 1) FROM comment_likes l WHERE l.comment_id = c.id AND l.reader_id = $1', [readerId])
   await q('DELETE FROM reader_tokens WHERE email = $1', [reader.email])
   // Sessions, blocks and the link to the remaining comments go with the row (ON DELETE).
   await q('DELETE FROM readers WHERE id = $1', [readerId])

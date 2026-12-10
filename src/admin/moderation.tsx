@@ -16,10 +16,19 @@ import { Btn, BulkBar, Check, Empty, Field, Notice, Panel, Pill, Segmented, ago,
 type Queue = 'pending' | 'reported' | 'appealed' | 'published' | 'rejected' | 'removed'
 type Row = {
   id: number
-  story_id: string
-  story_slug: string
-  story_headline: string
-  story_tier: string
+  story_id: string | null
+  headline_id: string | null
+  story_slug: string | null
+  story_headline: string | null
+  story_tier: string | null
+  /** Which page the comment is on: one of our stories, or a headline from another outlet */
+  page_kind: 'story' | 'headline'
+  page_title: string | null
+  page_path: string
+  page_outlet: string | null
+  page_original: string | null
+  reply_count: number
+  like_count: number
   parent_id: number | null
   parent_body: string | null
   body: string
@@ -58,7 +67,7 @@ const PRESETS = [
   'Breaks our rule on spam and advertising.',
   'Breaks our rule on election misinformation: it presents a false claim about voting as fact.',
   'States a damaging claim about a real person as fact without support (possible defamation).',
-  'Not about this story.',
+  'Not about this story or headline.',
 ]
 
 const ACTIONS: Record<Queue, Action[]> = {
@@ -70,16 +79,16 @@ const ACTIONS: Record<Queue, Action[]> = {
   removed: ['restore'],
 }
 
-const siteLink = (slug: string) => `${SITE_URL || ''}/story/${slug}`
+const siteLink = (path: string, comment?: number) => `${SITE_URL || ''}${path}${comment ? `?c=${comment}#c${comment}` : ''}`
 
 export function Moderation() {
   const [view, setView] = useState<'queue' | 'readers' | 'stories' | 'terms'>('queue')
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Segmented label="Comments" value={view} onChange={setView} options={[['queue', 'Queue'], ['readers', 'Readers'], ['stories', 'Stories'], ['terms', 'Filter words']]} />
+      <Segmented label="Comments" value={view} onChange={setView} options={[['queue', 'Queue'], ['readers', 'Readers'], ['stories', 'Stories and headlines'], ['terms', 'Filter words']]} />
       {view === 'queue' && <QueueView />}
       {view === 'readers' && <Readers />}
-      {view === 'stories' && <StoryModes />}
+      {view === 'stories' && <><StoryModes /><HeadlineModes /></>}
       {view === 'terms' && <Terms />}
     </div>
   )
@@ -157,9 +166,15 @@ function QueueView() {
                     <span title={when(r.created_at)}>{ago(r.created_at)}</span>
                     {r.edited_at && <span>edited</span>}
                   </div>
-                  <a href={siteLink(r.story_slug)} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-muted hover:text-ink">
-                    {r.story_headline}{r.story_tier === 'high' && <Pill tone="warn" className="ml-1">High risk</Pill>}<ExternalLink className="size-3.5" />
-                  </a>
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px]">
+                    <Pill tone={r.page_kind === 'story' ? 'ink' : 'neutral'}>{r.page_kind === 'story' ? 'Our story' : `Headline${r.page_outlet ? ` from ${r.page_outlet}` : ' from another outlet'}`}</Pill>
+                    <a href={siteLink(r.page_path, r.status === 'published' ? r.id : undefined)} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 font-semibold text-muted hover:text-ink">
+                      <span className="min-w-0">{r.page_title ?? 'Untitled page'}</span><ExternalLink className="size-3.5 flex-none" />
+                    </a>
+                    {r.story_tier === 'high' && <Pill tone="warn">High risk</Pill>}
+                    {r.page_original && <a href={r.page_original} target="_blank" rel="noopener noreferrer nofollow" className="text-[12.5px] text-muted underline underline-offset-2 hover:text-ink">Outlet's article</a>}
+                    {r.reply_count > 0 && <span className="text-[12.5px] text-muted">{r.reply_count} {r.reply_count === 1 ? 'reply' : 'replies'} under it</span>}
+                  </p>
                   {r.parent_body && <p className="mt-2 border-l-[3px] border-rule pl-3 text-[13px] text-muted">In reply to: {r.parent_body.length > 160 ? `${r.parent_body.slice(0, 157)}…` : r.parent_body}</p>}
                   {/* Plain text: what readers type is never read as HTML here either. */}
                   <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed">{r.body}</p>
@@ -315,6 +330,51 @@ function StoryModes() {
                 aria-label={`Comments on “${s.headline}”`}
                 value={s.mode}
                 onChange={(e) => api(`/admin/stories/${encodeURIComponent(s.id)}/comments`, { method: 'PUT', body: { mode: e.target.value } }).then(load).catch((er: ApiError) => setError(er.message))}
+                className="border border-ink/25 bg-white px-2.5 py-1.5 text-[13px] font-semibold"
+              >
+                <option value="open">Open</option>
+                <option value="closed">Closed</option>
+                <option value="off">Off</option>
+              </select>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+/* ---------- Per headline thread ---------- */
+
+type HeadlineRow = { id: string; title: string; url: string; source_name: string | null; mode: 'open' | 'closed' | 'off'; last_at: string | null; published_count: string; pending_count: string }
+
+/** Other outlets' headlines that readers have discussed (a thread starts with the first comment). */
+function HeadlineModes() {
+  const [rows, setRows] = useState<HeadlineRow[] | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => {
+    api<{ headlines: HeadlineRow[] }>('/admin/comments/headlines').then((d) => setRows(d.headlines)).catch((e: ApiError) => setError(e.message))
+  }, [])
+  useEffect(load, [load])
+  return (
+    <Panel flush title="Discussions of other outlets' headlines" kicker="Open · Closed (shown, no new ones) · Off (hidden)">
+      {error && <Notice kind="error" className="mx-4 mb-3">{error}</Notice>}
+      {!rows ? <div className="shimmer h-[160px] bg-paper-2" /> : rows.length === 0 ? <Empty title="No headline has been discussed yet." /> : (
+        <ul>
+          {rows.map((h) => (
+            <li key={h.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule px-4 py-3 sm:px-5">
+              <span className="min-w-0 flex-1">
+                <a href={siteLink(`/news/${h.id}`)} target="_blank" rel="noopener noreferrer" className="block text-[14.5px] font-semibold hover:underline">{h.title}</a>
+                <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">
+                  {h.source_name && <span>{h.source_name}</span>}
+                  <span>{h.published_count} published · {h.pending_count} waiting</span>
+                  {h.last_at && <span title={when(h.last_at)}>last comment {ago(h.last_at)}</span>}
+                </span>
+              </span>
+              <select
+                aria-label={`Discussion of “${h.title}”`}
+                value={h.mode}
+                onChange={(e) => api(`/admin/headline-threads/${h.id}/comments`, { method: 'PUT', body: { mode: e.target.value } }).then(load).catch((er: ApiError) => setError(er.message))}
                 className="border border-ink/25 bg-white px-2.5 py-1.5 text-[13px] font-semibold"
               >
                 <option value="open">Open</option>

@@ -74,7 +74,8 @@ function Verify() {
   )
 }
 
-type Mine = OwnComment & { story: { slug: string; headline: string } }
+/** Where each comment is: one of our stories, or a headline from another outlet (/news/:id). */
+type Mine = OwnComment & { page: { kind: 'story' | 'headline'; title: string; path: string; outlet: string | null } }
 
 function Account() {
   const { loaded, reader } = useReader()
@@ -98,7 +99,7 @@ function Account() {
   if (!reader) {
     return (
       <>
-        <PageHeader title="Your account" intro="Sign in to comment under our stories. We email you a link: there is no password." />
+        <PageHeader title="Your account" intro="Sign in to comment under our stories and other outlets' headlines. We email you a link: there is no password." />
         <Container className="py-12 lg:py-16">
           <div className="max-w-[62ch]">
             <p className="text-[18px] text-muted">You are not signed in on this device.</p>
@@ -173,7 +174,10 @@ function MyComment({ comment: c, highlight, onChanged }: { comment: Mine; highli
       <p className="flex flex-wrap items-center gap-x-2.5 text-[13px]">
         <b className={c.status === 'published' ? 'font-semibold' : 'font-semibold text-signal'}>{STATUS[c.status]}</b>
         <span className="text-muted">{timeAgo(c.createdAt)}</span>
-        <span className="text-muted">on <Link to={`/story/${c.story.slug}`} className="underline underline-offset-2 hover:text-ink">{c.story.headline}</Link></span>
+        <span className="min-w-0 text-muted">
+          on <Link to={c.status === 'published' ? `${c.page.path}?c=${c.id}#c${c.id}` : c.page.path} className="underline underline-offset-2 hover:text-ink">{c.page.title}</Link>
+          {c.page.kind === 'headline' && <span>{c.page.outlet ? <>, a headline from <span translate="no">{c.page.outlet}</span></> : ', a headline from another outlet'}</span>}
+        </span>
       </p>
       <p className="mt-1.5 whitespace-pre-wrap break-words text-[15.5px] leading-relaxed">{c.body}</p>
       {c.reason && <p className="mt-2 text-[14px] text-muted"><b className="text-ink">Moderator’s reason:</b> {c.reason}</p>}

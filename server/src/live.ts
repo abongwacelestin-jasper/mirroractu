@@ -171,8 +171,9 @@ function accept(socket: WebSocket, req: FastifyRequest, admin: boolean) {
     try {
       const m = JSON.parse(String(raw))
       if (m?.t === 'hello') client.country = typeof m.country === 'string' && /^[A-Z]{2}$/.test(m.country) ? m.country : null
-      // Which story's comments the page shows. One at a time: a new one replaces the last.
-      if (m?.t === 'watch') client.story = typeof m.story === 'string' && /^[\w-]{1,80}$/.test(m.story) ? m.story : null
+      // Which conversation the page shows: a story's id, or "h:<id>" for a headline from another
+      // outlet. One at a time: a new one replaces the last.
+      if (m?.t === 'watch') client.story = typeof m.story === 'string' && /^(h:[a-f0-9]{16}|[\w-]{1,80})$/.test(m.story) ? m.story : null
     } catch {
       /* ignored */
     }

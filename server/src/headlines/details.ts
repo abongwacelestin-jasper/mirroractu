@@ -191,7 +191,8 @@ export async function headlineDetails(id: string): Promise<DetailsAnswer | null>
   if (!item) return null
   const run = async (): Promise<DetailsAnswer> => {
     const [meta, bg, signals, reactions] = await Promise.all([
-      publisherMeta(id, item.url),
+      // A headline kept only as a discussion's copy has no row to file the publisher's details under.
+      item.archived ? Promise.resolve(null) : publisherMeta(id, item.url),
       background(item.title, item.country).catch(() => []),
       signalsFor(item.title, item.country).catch(() => []),
       reactionCounts(id),

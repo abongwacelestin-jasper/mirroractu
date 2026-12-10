@@ -143,7 +143,12 @@ let lastPrune = 0
 async function prune() {
   if (Date.now() - lastPrune < HOUR * 1000) return
   lastPrune = Date.now()
-  await q(`DELETE FROM headline_items WHERE last_seen < now() - interval '${ITEM_KEEP_DAYS} days'`)
+  await pruneItems()
+}
+
+/** Delete headlines not seen for ITEM_KEEP_DAYS. One readers have discussed keeps its page (and its row) for as long as the discussion lasts. */
+export async function pruneItems() {
+  return (await q<{ id: string }>(`DELETE FROM headline_items h WHERE h.last_seen < now() - interval '${ITEM_KEEP_DAYS} days' AND NOT EXISTS (SELECT 1 FROM headline_threads t WHERE t.id = h.id) RETURNING h.id`)).map((r) => r.id)
 }
 
 async function tryLead() {
@@ -386,12 +391,19 @@ type ItemRow = { id: string; url: string; title: string; description: string | n
 const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
   publicItem({ id: r.id, title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url }, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, lang: r.lang, description: r.description, image: r.image, country: r.country }, images)
 
-/** One stored headline, if it is still kept and no blocked word has been added since. Used by the route and by seo.ts. */
-export async function findItem(id: string): Promise<(HeadlineItem & { lists: string[]; firstSeen: string; lastSeen: string }) | null> {
+/**
+ * One stored headline, if it is still kept and no blocked word has been added since. Used by the
+ * route, by seo.ts and by comments. A headline readers have discussed (headline_threads) is kept
+ * past ITEM_KEEP_DAYS; should its row be gone all the same, the discussion's own copy of the title,
+ * link and outlet stands in (`archived`), so its page and discussion still open.
+ */
+export async function findItem(id: string): Promise<(HeadlineItem & { lists: string[]; firstSeen: string; lastSeen: string; archived?: boolean }) | null> {
   if (!isItemId(id)) return null
-  const r = await one<ItemRow>(`SELECT * FROM headline_items WHERE id = $1 AND last_seen > now() - interval '${ITEM_KEEP_DAYS} days'`, [id])
+  const r =
+    (await one<ItemRow>(`SELECT * FROM headline_items h WHERE h.id = $1 AND (h.last_seen > now() - interval '${ITEM_KEEP_DAYS} days' OR EXISTS (SELECT 1 FROM headline_threads t WHERE t.id = h.id))`, [id])) ??
+    (await one<ItemRow>(`SELECT id, url, title, NULL AS description, NULL AS image, source_name, source_url, published_at, lang, country, '{}'::text[] AS lists, created_at AS first_seen, created_at AS last_seen, true AS archived FROM headline_threads WHERE id = $1`, [id]))
   if (!r || !cleanItems([{ title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url } }], await blockedTerms()).length) return null
-  return { ...rowItem(r, imagesOn()), lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString() }
+  return { ...rowItem(r, imagesOn()), lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(), ...((r as ItemRow & { archived?: boolean }).archived ? { archived: true } : {}) }
 }
 
 const STOP = new Set('the a an and or of to in on for at by with from as is are was were be been has have had it its this that after over into about says said new more than not but will would could can may up out off who what how why when where vs de la le les des du et en un une el los las y al da di il'.split(' '))

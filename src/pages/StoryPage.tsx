@@ -175,7 +175,7 @@ export function StoryPage() {
             </div>
 
             {/* Reader comments (components/comments). Plain text, moderated, not verified by us. */}
-            <Comments key={story.id} storyId={story.id} />
+            <Comments key={story.id} target={{ kind: 'story', id: story.id }} />
 
             {upNext.length > 0 && (
               <section data-reveal aria-label="Keep reading" className="mt-16 border-t-2 border-ink pt-4">

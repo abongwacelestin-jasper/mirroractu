@@ -1,5 +1,5 @@
 /**
- * Comment moderation, for staff. Registered inside the dashboard API (routes/admin.ts), so
+ * Comment moderation, for staff, for comments on our stories and on other outlets' headlines. Registered inside the dashboard API (routes/admin.ts), so
  * every route here is behind the admin gateway and needs a signed-in member of staff. Every
  * decision is written to the audit log; rejecting or removing a comment needs a reason, which
  * is sent to its author with a way to appeal.
@@ -12,38 +12,15 @@ import { publish } from '../bus'
 import { bump } from '../cache'
 import { one, q } from '../db'
 import { forgetCustomTerms } from '../comments/filter'
-import { type ModAction, moderate } from '../comments/service'
-
-const QUEUES = ['pending', 'reported', 'published', 'rejected', 'removed', 'appealed'] as const
+import { type ModAction, QUEUES, moderate, moderationQueue } from '../comments/service'
 
 export async function moderationRoutes(admin: FastifyInstance) {
   /** The queue, and how many are waiting in each tab. */
   admin.get('/comments', async (req) => {
     const p = z
-      .object({ status: z.enum(QUEUES).default('pending'), story: z.string().max(200).optional(), reader: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().min(1).max(200).default(100) })
+      .object({ status: z.enum(QUEUES).default('pending'), story: z.string().max(200).optional(), reader: z.coerce.number().int().positive().optional(), kind: z.enum(['story', 'headline']).optional(), limit: z.coerce.number().int().min(1).max(200).default(100) })
       .parse(req.query)
-    const where =
-      p.status === 'reported' ? "$1::text = 'reported' AND c.report_count > 0 AND c.status IN ('pending', 'published')"
-      : p.status === 'appealed' ? "$1::text = 'appealed' AND c.appeal IS NOT NULL AND c.status IN ('rejected', 'removed')"
-      : 'c.status = $1'
-    const rows = await q(
-      `SELECT c.id::int AS id, c.story_id, c.parent_id::int AS parent_id, c.root_id::int AS root_id, c.body, c.status, c.hold_reasons, c.report_count, c.created_at, c.edited_at, c.moderated_at, c.moderation_note, c.appeal, c.appealed_at,
-         s.slug AS story_slug, s.data->>'h' AS story_headline, s.tier AS story_tier,
-         r.id::int AS reader_id, r.display_name AS reader_name, r.email AS reader_email, r.status AS reader_status, r.trust AS reader_trust, r.approved_count, r.rejected_count,
-         EXISTS (SELECT 1 FROM subscribers x WHERE x.email = r.email AND x.status = 'confirmed') AS reader_subscriber,
-         u.name AS moderated_by_name,
-         (SELECT p.body FROM comments p WHERE p.id = c.parent_id) AS parent_body,
-         (SELECT coalesce(json_agg(json_build_object('reason', cr.reason, 'note', cr.note, 'at', cr.created_at) ORDER BY cr.created_at), '[]') FROM comment_reports cr WHERE cr.comment_id = c.id) AS reports
-       FROM comments c JOIN stories s ON s.id = c.story_id LEFT JOIN readers r ON r.id = c.reader_id LEFT JOIN users u ON u.id = c.moderated_by
-       WHERE ${where} AND ($2::text IS NULL OR s.id = $2 OR s.slug = $2) AND ($3::bigint IS NULL OR c.reader_id = $3)
-       ORDER BY ${p.status === 'pending' || p.status === 'appealed' ? 'c.created_at ASC' : 'c.id DESC'} LIMIT $4`,
-      [p.status, p.story ?? null, p.reader ?? null, p.limit]
-    )
-    const counts = await one(`SELECT count(*) FILTER (WHERE status = 'pending') AS pending,
-        count(*) FILTER (WHERE report_count > 0 AND status IN ('pending', 'published')) AS reported,
-        count(*) FILTER (WHERE appeal IS NOT NULL AND status IN ('rejected', 'removed')) AS appealed
-      FROM comments`)
-    return { comments: rows, counts: { pending: Number(counts?.pending ?? 0), reported: Number(counts?.reported ?? 0), appealed: Number(counts?.appealed ?? 0) } }
+    return moderationQueue(p)
   })
 
   /** Approve, reject, remove or restore several at once. Reject and remove need a reason. */
@@ -113,6 +90,30 @@ export async function moderationRoutes(admin: FastifyInstance) {
     await audit(userOf(req), 'story.comments', id, { mode: body.data.mode })
     await bump('comments')
     publish('comments', { storyId: id, id: 0 })
+    return { ok: true }
+  })
+
+  /* ---------- Per headline thread (other outlets' headlines readers discussed) ---------- */
+
+  admin.get('/comments/headlines', async () => ({
+    headlines: await q(
+      `SELECT h.id, h.title, h.url, h.source_name, h.comments AS mode, h.created_at,
+         (SELECT count(*) FROM comments c WHERE c.headline_id = h.id AND c.status = 'published') AS published_count,
+         (SELECT count(*) FROM comments c WHERE c.headline_id = h.id AND c.status = 'pending') AS pending_count,
+         (SELECT max(c.created_at) FROM comments c WHERE c.headline_id = h.id) AS last_at
+       FROM headline_threads h ORDER BY last_at DESC NULLS LAST LIMIT 300`
+    ),
+  }))
+
+  admin.put('/headline-threads/:id/comments', async (req, reply) => {
+    const { id } = z.object({ id: z.string().regex(/^[a-f0-9]{16}$/) }).parse(req.params)
+    const body = z.object({ mode: z.enum(['open', 'closed', 'off']) }).safeParse(req.body)
+    if (!body.success) return reply.code(400).send({ error: 'Choose open, closed or off.' })
+    const row = await one('UPDATE headline_threads SET comments = $2 WHERE id = $1 RETURNING id', [id, body.data.mode])
+    if (!row) return reply.code(404).send({ error: 'No discussion on that headline.' })
+    await audit(userOf(req), 'headline.comments', id, { mode: body.data.mode })
+    await bump('comments')
+    publish('comments', { storyId: `h:${id}`, id: 0 })
     return { ok: true }
   })
 

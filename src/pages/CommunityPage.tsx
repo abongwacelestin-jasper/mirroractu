@@ -1,10 +1,12 @@
 /**
- * /community: the community guidelines for comments, and how moderation and appeals work.
+ * /community: where readers are talking now (active discussions on our stories and on other
+ * outlets' headlines), the community guidelines for comments, and how moderation and appeals work.
  * Readers accept these when they create an account, so the version date matters: change it,
  * and TERMS_VERSION on the server, whenever the rules change.
  */
 import React from 'react'
 
+import { ActiveDiscussions } from '@/components/comments/Discussions'
 import { Container, PageHeader, TextLink } from '@/components/ui'
 
 export const GUIDELINES_VERSION = '27 November 2026'
@@ -21,7 +23,7 @@ const NOT_ALLOWED: [string, string][] = [
 ]
 
 const STEPS: [string, string][] = [
-  ['Before a comment appears', 'A filter looks at every comment first. Comments from new readers, comments on stories we class as high risk, and comments with links, phone numbers or flagged words wait for a moderator. Only you see your comment while it waits, marked “Pending review”.'],
+  ['Before a comment appears', 'A filter looks at every comment first, on our stories and under other outlets’ headlines alike. Comments from new readers, comments on stories we class as high risk, and comments with links, phone numbers or flagged words wait for a moderator. Only you see your comment while it waits, marked “Pending review”.'],
   ['When readers report', 'Anyone can report a comment. When several different people report the same one, it is hidden until a moderator has read it.'],
   ['When a moderator decides', 'A person on the MirrorActu team makes every decision to reject or remove a comment, against these guidelines. We email you the decision and the reason: this is our statement of reasons.'],
   ['Appeals', 'You can appeal each decision once, from the link in that email or from your account page. Where we can, a different moderator looks again. If we put the comment back, we email you.'],
@@ -34,6 +36,8 @@ export function CommunityPage() {
       <PageHeader title="Community guidelines" intro="Comments are for readers to add what they know, disagree, and ask. These are the rules, and how we apply them." />
       <Container className="grid gap-x-10 gap-y-10 pb-14 pt-8 lg:grid-cols-12 lg:pt-12">
         <div className="min-w-0 lg:col-span-8">
+          <ActiveDiscussions className="mb-10" />
+
           <p className="border-l-[3px] border-signal bg-paper px-4 py-3 text-[16px]">
             Comments are from readers and are not verified by MirrorActu. They are not our reporting, and a published comment is not a sign that we agree with it or have checked it.
           </p>

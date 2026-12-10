@@ -1,4 +1,5 @@
 import { MostLiked } from '@/components/news/NewsSections'
+import { MostDiscussed } from '@/components/comments/Discussions'
 import React from 'react'
 import { CountUp } from '@/components/ui/CountUp'
 import { Link } from 'react-router-dom'
@@ -145,6 +146,9 @@ export function HappeningRail() {
 
       {/* Headlines from other outlets that readers liked this week (hidden until there are some). */}
       <MostLiked className="mb-0" />
+
+      {/* Where readers are talking, on our stories and other outlets' headlines (hidden until there is some). */}
+      <MostDiscussed className="mb-0" />
 
       <AdSlot format="mpu" slot={1} placement="the front page, right-hand column" />
 

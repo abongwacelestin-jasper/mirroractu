@@ -1,0 +1,176 @@
+/**
+ * Checks for comments on stories and on other outlets' headlines.
+ *
+ *   npx tsx src/comments/check.ts
+ *       No database: which page a comment belongs to (exactly one of story or headline), which
+ *       replies of a deep thread readers see (markers kept only above published replies), live
+ *       keys, and hold reasons.
+ *
+ *   CHECK_DATABASE_URL=postgres://… npx tsx src/comments/check.ts
+ *       Also against a THROWAWAY database (every migration is applied, rows are written): the
+ *       exactly-one-target constraint, a headline comment and its thread copy, a deep reply tree
+ *       with a deleted comment in the middle, a headline discussion surviving the 14-day prune
+ *       (and its copy standing in when the headline row is gone), likes, the moderation queue
+ *       listing both kinds, and active discussions. Never point it at a real database.
+ */
+import assert from 'node:assert/strict'
+
+const dbUrl = process.env.CHECK_DATABASE_URL
+if (dbUrl) process.env.DATABASE_URL = dbUrl
+process.env.REDIS_URL = ''
+
+const S = await import('./service')
+
+/* ---------- Without a database ---------- */
+
+// Exactly one target.
+assert.deepEqual(S.targetColumns({ kind: 'story', id: 's-abc' }), { story_id: 's-abc', headline_id: null })
+assert.deepEqual(S.targetColumns({ kind: 'headline', id: '0123456789abcdef' }), { story_id: null, headline_id: '0123456789abcdef' })
+assert.throws(() => S.targetColumns({ kind: 'headline', id: 'not-an-id' }))
+assert.throws(() => S.targetColumns({ kind: 'story', id: '' }))
+for (const t of [{ kind: 'story' as const, id: 'x' }, { kind: 'headline' as const, id: 'fedcba9876543210' }]) {
+  const cols = S.targetColumns(t)
+  assert.equal([cols.story_id, cols.headline_id].filter((v) => v !== null).length, 1)
+}
+
+// Live keys: a story by its id, a headline thread as h:<id>, never mixed up.
+assert.equal(S.liveKey('story', 's-1'), 's-1')
+assert.equal(S.liveKey('headline', '0123456789abcdef'), 'h:0123456789abcdef')
+assert.equal(S.liveKeyOf({ story_id: null, headline_id: '0123456789abcdef' }), 'h:0123456789abcdef')
+assert.equal(S.liveKeyOf({ story_id: 's-1', headline_id: null }), 's-1')
+
+// Hold reasons: same rules for headlines as for an ordinary story.
+assert.deepEqual(S.holdReasons({ trust: 'new' }, { tier: 'normal' }), ['new_reader'])
+assert.deepEqual(S.holdReasons({ trust: 'trusted' }, { tier: 'normal' }), [])
+assert.deepEqual(S.holdReasons({ trust: 'trusted' }, { tier: 'high' }), ['high_tier'])
+
+// Which replies of a thread readers see. Root 1:
+//   2 published ─ 3 deleted ─ 4 published ─ 5 removed (leaf)
+//   6 removed (leaf)    7 pending (held after reports) ─ 8 published
+const rows = [
+  { id: 2, parent_id: 1, status: 'published' },
+  { id: 3, parent_id: 2, status: 'deleted' },
+  { id: 4, parent_id: 3, status: 'published' },
+  { id: 5, parent_id: 4, status: 'removed' },
+  { id: 6, parent_id: 1, status: 'removed' },
+  { id: 7, parent_id: 1, status: 'pending' },
+  { id: 8, parent_id: 7, status: 'published' },
+]
+assert.deepEqual(S.visibleReplies(1, rows).map((r) => r.id), [2, 3, 4, 7, 8])
+// A very deep thread (5,000 levels) does not overflow the stack: every deleted comment above a
+// published one stays as a marker, and the two deleted ones at the very end go.
+const deep = Array.from({ length: 5000 }, (_, i) => ({ id: i + 2, parent_id: i + 1, status: i % 3 === 0 || i === 4999 ? 'deleted' : 'published' }))
+assert.equal(S.visibleReplies(1, deep).length, 4998)
+// A marker with nothing published under it is dropped, at any depth.
+assert.deepEqual(S.visibleReplies(1, [{ id: 2, parent_id: 1, status: 'deleted' }, { id: 3, parent_id: 2, status: 'removed' }]), [])
+
+let dbChecked = 'no database (set CHECK_DATABASE_URL to a throwaway database for more)'
+
+/* ---------- With a throwaway database ---------- */
+
+if (dbUrl) {
+  const { migrate, one, q, pool } = await import('../db')
+  const E = await import('../headlines/engine')
+  await migrate()
+  const run = Date.now().toString(36)
+
+  const staff = await one<{ id: string }>("INSERT INTO users (email, name, role, password_hash) VALUES ($1, 'Check Moderator', 'admin', 'x') RETURNING id", [`mod-${run}@example.com`])
+  const readerA = await one<{ id: string }>("INSERT INTO readers (email, display_name, trust) VALUES ($1, $2, 'trusted') RETURNING id", [`a-${run}@example.com`, `Ama ${run}`])
+  const readerB = await one<{ id: string }>("INSERT INTO readers (email, display_name, trust) VALUES ($1, $2, 'new') RETURNING id", [`b-${run}@example.com`, `Kofi ${run}`])
+  const storyId = `check-${run}`
+  await q("INSERT INTO stories (id, slug, data, cats, tier, story_date) VALUES ($1, $1, $2, '{world}', 'low', current_date)", [storyId, JSON.stringify({ h: 'A check story' })])
+  const hid = run.padStart(16, '0').slice(-16).replace(/[^a-f0-9]/g, 'a')
+  // A headline last seen 20 days ago: past ITEM_KEEP_DAYS.
+  await q("INSERT INTO headline_items (id, url, title, source_name, last_seen, first_seen) VALUES ($1, 'https://example.com/a', 'Rains return to the Sahel after a long drought', 'Example Times', now() - interval '20 days', now() - interval '21 days')", [hid])
+  const stale = '9'.repeat(16)
+  await q("INSERT INTO headline_items (id, url, title, last_seen) VALUES ($1, 'https://example.com/b', 'An undiscussed old headline', now() - interval '20 days') ON CONFLICT (id) DO UPDATE SET last_seen = EXCLUDED.last_seen", [stale])
+
+  // Before anyone comments, an old headline is gone from the site, as before.
+  assert.equal(await E.findItem(hid), null)
+  // Bring it back into the window, comment on it, then let it age past the window again.
+  await q("UPDATE headline_items SET last_seen = now() WHERE id = $1", [hid])
+  const target = await S.headlineTarget(hid)
+  assert.ok(target && target.kind === 'headline' && target.live === `h:${hid}` && target.mode === 'open')
+  assert.equal(await S.ensureHeadlineThread(hid), true)
+
+  // Exactly one target, enforced by the database.
+  await assert.rejects(q("INSERT INTO comments (reader_id, body, status) VALUES ($1, 'neither page', 'published')", [readerA!.id]), /comments_one_target/)
+  await assert.rejects(q("INSERT INTO comments (story_id, headline_id, reader_id, body, status) VALUES ($1, $2, $3, 'both pages', 'published')", [storyId, hid, readerA!.id]), /comments_one_target/)
+  await assert.rejects(q("INSERT INTO comments (headline_id, reader_id, body) VALUES ('bad', $1, 'bad id')", [readerA!.id]))
+
+  // A thread on the headline: root ← reply ← reply-to-reply (deleted later) ← deeper reply.
+  const add = async (where: { story_id: string | null; headline_id: string | null }, reader: string, body: string, parent?: { id: string; root_id: string | null }, status = 'published') =>
+    (await one<{ id: string; root_id: string | null }>('INSERT INTO comments (story_id, headline_id, parent_id, root_id, reader_id, body, status) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, root_id', [
+      where.story_id, where.headline_id, parent?.id ?? null, parent ? (parent.root_id ?? parent.id) : null, reader, body, status,
+    ]))!
+  const H = S.targetColumns({ kind: 'headline', id: hid })
+  const root = await add(H, readerA!.id, 'Is this the first rain since March?')
+  const r1 = await add(H, readerB!.id, 'Yes, in the north at least.', root)
+  const r2 = await add(H, readerA!.id, 'Thanks, that matches what I heard.', r1)
+  const r3 = await add(H, readerB!.id, 'The south had some in June.', r2)
+  await add(H, readerB!.id, 'Waiting for a moderator', root, 'pending')
+  assert.equal(String(r3.root_id), String(root.id))
+  await q("UPDATE comments SET status = 'deleted' WHERE id = $1", [r2.id])
+
+  const page = await S.thread({ kind: 'headline', id: hid }, 'newest')
+  assert.equal(page.total, 3)
+  assert.equal(page.comments.length, 1)
+  const replies = page.comments[0].replies!
+  assert.deepEqual(replies.map((r) => r.status), ['published', 'deleted', 'published'])
+  assert.equal(replies.find((r) => r.status === 'deleted')!.body, '')
+  assert.equal(replies.find((r) => r.id === Number(r3.id))!.parentId, Number(r2.id))
+  assert.equal(page.comments[0].replyCount, 2)
+  // A permalink to the deep reply opens its whole thread.
+  const ctx = await S.commentContext(Number(r3.id))
+  assert.ok(ctx && ctx.target.path === `/news/${hid}` && ctx.thread.id === Number(root.id))
+  assert.equal(await S.commentContext(Number(r2.id)).then((c) => !!c), true, 'a deleted comment with replies is still a place in the thread')
+
+  // A story thread, for the listings.
+  const St = S.targetColumns({ kind: 'story', id: storyId })
+  const sroot = await add(St, readerB!.id, 'Held for a moderator on the story', undefined, 'pending')
+  await add(St, readerA!.id, 'Published on the story')
+
+  // Likes: once per reader, never your own; Top puts the liked comment first.
+  assert.deepEqual(await S.setLike(Number(r1.id), Number(readerA!.id), true), { likes: 1 })
+  assert.deepEqual(await S.setLike(Number(r1.id), Number(readerA!.id), true), { likes: 1 })
+  assert.deepEqual(await S.setLike(Number(r1.id), Number(readerB!.id), true), { error: 'own' })
+  assert.deepEqual(await S.setLike(Number(r1.id), Number(readerA!.id), false), { likes: 0 })
+  const mineA = await S.mine({ kind: 'headline', id: hid }, Number(readerA!.id))
+  assert.ok(mineA.comments.some((c) => c.id === Number(root.id)))
+
+  // The moderation queue lists both kinds, each with its page.
+  const queue = await S.moderationQueue({ status: 'pending', limit: 200 })
+  const kinds = new Set(queue.comments.filter((c: any) => c.story_id === storyId || c.headline_id === hid).map((c: any) => `${c.page_kind}:${c.page_path}`))
+  assert.ok(kinds.has(`story:/story/${storyId}`) && kinds.has(`headline:/news/${hid}`), [...kinds].join(', '))
+  const onlyHeadlines = await S.moderationQueue({ status: 'pending', kind: 'headline', limit: 200 })
+  assert.ok(onlyHeadlines.comments.every((c: any) => c.page_kind === 'headline'))
+  const approved = await S.moderate([Number(sroot.id)], 'approve', null, Number(staff!.id))
+  assert.equal(approved.changed, 1)
+  assert.deepEqual(approved.stories, [storyId])
+
+  // Active discussions: both kinds, with their pages.
+  const active = await S.discussions('active', 30)
+  assert.ok(active.some((d) => d.kind === 'headline' && d.path === `/news/${hid}` && d.comments === 3 && d.outlet === 'Example Times'))
+  assert.ok(active.some((d) => d.kind === 'story' && d.path === `/story/${storyId}` && d.comments === 2))
+
+  // The 14-day prune: the discussed headline stays, the undiscussed one goes.
+  await q("UPDATE headline_items SET last_seen = now() - interval '30 days' WHERE id = $1", [hid])
+  const pruned = await E.pruneItems()
+  assert.ok(pruned.includes(stale) && !pruned.includes(hid))
+  const kept = await E.findItem(hid)
+  assert.ok(kept && kept.title.startsWith('Rains return') && !kept.archived)
+  // Even with the headline's own row gone, the discussion's copy keeps its page working.
+  await q('DELETE FROM headline_items WHERE id = $1', [hid])
+  const copy = await E.findItem(hid)
+  assert.ok(copy && copy.archived && copy.url === 'https://example.com/a' && copy.source.name === 'Example Times')
+  assert.equal((await S.thread({ kind: 'headline', id: hid }, 'oldest')).total, 3)
+
+  // Exactly-one-target holds for every row written.
+  const bad = await one<{ n: string }>('SELECT count(*) AS n FROM comments WHERE num_nonnulls(story_id, headline_id) <> 1')
+  assert.equal(Number(bad?.n), 0)
+  await pool.end()
+  dbChecked = 'database: one-target constraint, headline thread and copy, deep tree with a deleted middle, permalinks, likes, moderation queue with both kinds, active discussions, prune keeps discussed headlines'
+}
+
+console.log(`Comments check passed (${dbChecked}).`)
+process.exit(0)

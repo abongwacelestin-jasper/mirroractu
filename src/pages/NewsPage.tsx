@@ -15,6 +15,8 @@ import { CategoryId, getCategory, isFresh, newestFirst, sectionPath, STORIES, st
 import { getCountry } from '@/data/geo'
 import { ago } from '@/live/webTrends'
 import { useHeadlineDetails, useHeadlineItem, useVisibleHeadlines } from '@/live/headlines'
+import { Comments } from '@/components/comments/Comments'
+import { MostDiscussed } from '@/components/comments/Discussions'
 import { CiteDialog, Coins } from '@/components/news/CiteDialog'
 import { NewsActionBar, ReportDialog, useSpeech } from '@/components/news/NewsActions'
 import { AtAGlance, BackgroundSection, CoverageTimeline, Fact, MostLiked, SectionHead, WhyNow } from '@/components/news/NewsSections'
@@ -66,7 +68,9 @@ const domainOf = (url: string | null) => {
  *     figures when relevant; Coverage: the same story across outlets as a timeline;
  *   - Background: Wikipedia's summaries (CC BY-SA 4.0) of the country and names in the headline;
  *   - actions: like/dislike (counted), save, share (with a QR code), listen, cite (the original
- *     article), follow, hide the outlet, report a problem.
+ *     article), follow, hide the outlet, report a problem;
+ *   - Discussion: MirrorActu readers' threaded comments on the outlet's report, moderated like
+ *     comments on our stories (components/comments). Never in the server-rendered copy.
  * Labelled as not our reporting; search engines are told not to index it and that the outlet's
  * page is the original (server/src/seo.ts writes the same for the first load).
  */
@@ -78,6 +82,8 @@ export function NewsPage() {
   const [shareOpen, setShareOpen] = useState(false)
   const [citeOpen, setCiteOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  /** Comments in the discussion below; null until known, or when comments are off */
+  const [discussion, setDiscussion] = useState<number | null>(null)
   const sentinel = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
   const meta = details?.publisher.status === 'ok' ? details.publisher : null
@@ -275,6 +281,7 @@ export function NewsPage() {
             onShare={share}
             onCite={() => setCiteOpen(true)}
             onReport={() => setReportOpen(true)}
+            discussion={{ count: discussion, onOpen: () => document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             desk={desk ? { id: desk.id, name: desk.name } : null}
             place={place ? { code: place.code, name: place.name } : null}
             middle={
@@ -340,6 +347,9 @@ export function NewsPage() {
               </div>
             )}
 
+            {/* MirrorActu readers' discussion of the outlet's report (components/comments). */}
+            <Comments key={item.id} target={{ kind: 'headline', id: item.id, outlet }} onTotal={setDiscussion} />
+
             {related.length > 0 && (
               <section aria-labelledby="related" data-reveal className="mt-8">
                 <SectionHead id="related" title={`More from ${desk ? desk.name : from.name}`} action={desk && <TextLink to={sectionPath(desk.id as CategoryId)} className="text-[13.5px]">All {desk.name}</TextLink>} />
@@ -363,6 +373,7 @@ export function NewsPage() {
               <AtAGlance facts={facts} note={glanceNote} footer={glanceFooter} className="max-lg:hidden" />
 
               <MostLiked exclude={item.id} />
+              <MostDiscussed exclude={item.id} />
 
               {ours.length > 0 && (
                 <SideBlock title={`From MirrorActu${desk ? `, ${desk.name}` : ''}`}>

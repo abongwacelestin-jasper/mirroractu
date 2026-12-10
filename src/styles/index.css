@@ -367,3 +367,15 @@ body {
     animation: ma-score-flash 2.4s var(--ease-out-strong) both;
   }
 }
+
+/* Comments: a reply or comment that just arrived (live, or your own) is washed in the signal tint
+   once, then settles. Reduced motion: no wash; the "New" mark beside its time still says so. */
+@keyframes ma-comment-arrive {
+  0% { background-color: rgb(255 90 54 / 0.14); }
+  100% { background-color: rgb(255 90 54 / 0); }
+}
+@utility comment-arrive {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-comment-arrive 3.2s var(--ease-out-strong) both;
+  }
+}

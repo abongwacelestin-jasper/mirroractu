@@ -181,7 +181,8 @@ async function describe(raw: string): Promise<Page> {
     return {
       path: url,
       type: 'article',
-      seo: { title: d.h, description: clip(`${d.st} ${d.what}`), keywords: tags },
+      // A comment's permalink (?c=<id>) shows the same story: kept out of search results, canonical to the story.
+      seo: { title: d.h, description: clip(`${d.st} ${d.what}`), keywords: tags, ...(raw.endsWith('?c') ? { noindex: true } : {}) },
       image: media ? { url: abs(media.src), alt: media.alt } : defaultImage(),
       crumbs,
       article: { published: published(r), modified: modified(r), section: cat?.name ?? 'News', tags },
@@ -309,7 +310,7 @@ async function describe(raw: string): Promise<Page> {
 }
 
 const page = (raw: string) => {
-  const key = raw.split('?')[0].toLowerCase().slice(0, 300) + (raw.includes('?') ? '?' : '')
+  const key = raw.split('?')[0].toLowerCase().slice(0, 300) + (raw.endsWith('?c') ? '?c' : raw.includes('?') ? '?' : '')
   return cached('content', `seo:${key}`, 120, () => describe(raw))
 }
 

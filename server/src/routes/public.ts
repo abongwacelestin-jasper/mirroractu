@@ -144,7 +144,8 @@ export async function publicRoutes(app: FastifyInstance) {
   /* ---------- Search engines and link previews (see ../seo.ts) ---------- */
   // The web server calls these for every page it serves, so they are not rate limited.
   const open = { config: { rateLimit: false as const } }
-  const pathOf = (req: { params: unknown; url: string }) => `/${String((req.params as any)['*'] ?? '')}${req.url.includes('?') ? '?' : ''}`
+  // Only whether there is a query is passed on, and whether it is a comment's permalink (?c=<id>, never indexed).
+  const pathOf = (req: { params: unknown; url: string }) => `/${String((req.params as any)['*'] ?? '')}${/[?&]c=\d/.test(req.url) ? '?c' : req.url.includes('?') ? '?' : ''}`
   app.get('/seo/head/*', open, async (req, reply) => reply.type('text/html; charset=utf-8').send(await headHtml(pathOf(req))))
   app.get('/seo/body/*', open, async (req, reply) => reply.type('text/html; charset=utf-8').send(await bodyHtml(pathOf(req))))
   app.get('/seo/robots.txt', open, async (_req, reply) => reply.type('text/plain; charset=utf-8').header('Cache-Control', 'public, max-age=3600').send(robotsTxt()))

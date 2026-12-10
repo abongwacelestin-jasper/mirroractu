@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, Bookmark, EyeOff, Flag, Globe2, Link2, MoreHorizontal, Pause, Play, Plus, Quote, Share2, Square, ThumbsDown, ThumbsUp, Type, Volume2 } from 'lucide-react'
+import { ArrowUpRight, Bookmark, EyeOff, Flag, Globe2, Link2, MessageSquare, MoreHorizontal, Pause, Play, Plus, Quote, Share2, Square, ThumbsDown, ThumbsUp, Type, Volume2 } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 
 import { Modal } from '@/components/overlays/Modal'
@@ -341,6 +341,8 @@ function BarButton({ label, icon, pressed, onClick, className, hideLabel = false
 
 export type NewsBarProps = {
   item: Headline
+  /** The discussion under the page: how many comments (null while unknown or when switched off), and how to go to it */
+  discussion?: { count: number | null; onOpen: () => void }
   reactions?: { up: number; down: number }
   speech: ReturnType<typeof useSpeech>
   onShare: () => void
@@ -353,7 +355,7 @@ export type NewsBarProps = {
 }
 
 /** Everything a reader can do with a headline's page, in one bar under the headline. */
-export function NewsActionBar({ item, reactions, speech, onShare, onCite, onReport, desk, place, middle }: NewsBarProps) {
+export function NewsActionBar({ item, reactions, speech, onShare, onCite, onReport, desk, place, middle, discussion }: NewsBarProps) {
   const save = useSaveHeadline(item)
   const hideOutlet = useHideOutlet()
   const [follows, toggleFollow] = useFollowedSections()
@@ -382,6 +384,19 @@ export function NewsActionBar({ item, reactions, speech, onShare, onCite, onRepo
     <div className="flex items-center justify-between gap-1 sm:justify-start sm:gap-1.5">
       <Reactions id={item.id} initial={reactions} />
       <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-rule-strong sm:block" />
+      {discussion && discussion.count !== null && (
+        <button
+          type="button"
+          onClick={discussion.onOpen}
+          data-track="news:discussion"
+          aria-label={discussion.count ? `Discussion: ${discussion.count} ${discussion.count === 1 ? 'comment' : 'comments'}` : 'Discussion: start it'}
+          className="flex h-10 flex-none items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-muted transition-colors duration-150 hover:bg-paper hover:text-ink lg:h-9 lg:text-[13.5px]"
+        >
+          <MessageSquare className="size-[18px]" aria-hidden="true" />
+          {discussion.count > 0 ? <span className="tabular-nums text-ink">{discussion.count.toLocaleString('en-GB')}</span> : <span className="max-sm:sr-only">Comment</span>}
+          {discussion.count > 0 && <span className="max-sm:sr-only">{discussion.count === 1 ? 'comment' : 'comments'}</span>}
+        </button>
+      )}
       <BarButton label={save.isSaved ? 'Saved' : 'Save'} pressed={save.isSaved} onClick={save.toggle} icon={<Bookmark key={String(save.isSaved)} className={twMerge('size-[18px]', save.isSaved && 'pop')} fill={save.isSaved ? 'currentColor' : 'none'} aria-hidden="true" />} />
       <BarButton label="Share" onClick={onShare} icon={<Share2 className="size-[18px]" aria-hidden="true" />} />
       {speech && (
