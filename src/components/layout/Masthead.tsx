@@ -258,17 +258,21 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, transition: { duration: 0.1 } }}
             transition={{ duration: 0.18, ease: EASE }}
-            className="absolute left-0 top-full z-10 min-w-[220px] rounded-b-[var(--radius-media)] border border-t-0 border-rule-dark bg-ink py-1.5 shadow-[0_24px_48px_-24px_rgba(14,20,36,.6)]"
+            className="absolute left-0 top-full z-10 w-[340px] rounded-b-[var(--radius-media)] border border-t-0 border-rule-dark bg-ink py-1.5 shadow-[0_24px_48px_-24px_rgba(14,20,36,.6)]"
           >
             {ids.map((id) => {
               const c = CATEGORIES.find((x) => x.id === id)!
-              const at = tops?.desks[id]?.items[0]?.publishedAt ?? null
+              const top = tops?.desks[id]?.items[0]
+              const at = top?.publishedAt ?? null
               return (
                 <li key={id}>
-                  <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('flex items-center gap-3 px-4 py-2 text-[14.5px] font-medium text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', active === id && 'text-white')}>
-                    {c.name}
-                    {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
-                    {at && <span className="ml-auto pl-3 text-[12px] font-normal tabular-nums text-mirror/80"><span className="sr-only">Newest headline </span>{agoShort(at)}</span>}
+                  <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('group block px-4 py-2.5 text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', active === id && 'text-white')}>
+                    <span className="flex items-center gap-2 text-[14.5px] font-medium">
+                      {c.name}
+                      {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
+                      {at && <span className="ml-auto pl-3 text-[12px] font-normal tabular-nums text-mirror/80"><span className="sr-only">Newest headline </span>{agoShort(at)}</span>}
+                    </span>
+                    {top?.title && <span className="mt-0.5 line-clamp-1 text-[12.5px] text-mirror transition-colors duration-150 group-hover:text-mirror-light">{top.title}</span>}
                   </NavLink>
                 </li>
               )
@@ -335,6 +339,7 @@ function DeskPanel({ id }: { id: CategoryId }) {
   const items = web?.items ?? []
   const lead = items.find((h) => h.image && !broken.includes(h.id)) ?? items[0]
   const rest = items.filter((h) => h !== lead).slice(0, Math.max(0, 3 - ours.length))
+  const also = items.filter((h) => h !== lead && !rest.includes(h)).slice(0, 2)
   // A short skeleton while the headlines load; if they never come, the panel says so instead of shimmering on.
   const [waited, setWaited] = useState(false)
   useEffect(() => {
@@ -357,7 +362,20 @@ function DeskPanel({ id }: { id: CategoryId }) {
     >
       <div className="flex min-w-0 flex-col">
         <h3 className="text-[26px] font-extrabold leading-none tracking-[-0.035em]">{cat.name}</h3>
-        {id === 'sport' ? <NextMatches /> : <p className="mt-2.5 max-w-[30ch] text-[14px] leading-[1.45] text-muted">{cat.blurb}</p>}
+        {id === 'sport' ? <NextMatches /> : <p className="mt-2 max-w-[32ch] text-[13.5px] leading-[1.4] text-muted">{cat.blurb}</p>}
+        {id !== 'sport' && also.length > 0 && (
+          <motion.ul variants={list} initial="hidden" animate="show" className="mt-3 grid gap-1.5 border-t border-rule pt-2.5">
+            <li className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">Also now</li>
+            {also.map((h) => (
+              <motion.li key={h.id} variants={row}>
+                <Link to={newsPath(h.id)} className="group block text-[13.5px] font-semibold leading-[1.3]">
+                  <span className="line-clamp-1 transition-colors duration-150 group-hover:text-signal-deep">{h.title}</span>
+                  <span className="block truncate text-[11.5px] font-normal text-muted">{h.source.name}{h.publishedAt ? ` · ${ago(h.publishedAt)}` : ''}</span>
+                </Link>
+              </motion.li>
+            ))}
+          </motion.ul>
+        )}
         {web?.fetchedAt && (
           <p className="mt-auto flex items-center gap-2 pt-4 text-[12.5px] text-muted">
             <LiveDot /> Updated {ago(web.fetchedAt)}
