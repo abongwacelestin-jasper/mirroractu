@@ -1,3 +1,4 @@
+import { MostLiked } from '@/components/news/NewsSections'
 import React from 'react'
 import { CountUp } from '@/components/ui/CountUp'
 import { Link } from 'react-router-dom'
@@ -141,6 +142,9 @@ export function HappeningRail() {
           <button type="button" onClick={openTrends} className="font-semibold text-muted hover:text-ink">Quick look</button>
         </p>
       </RailBlock>}
+
+      {/* Headlines from other outlets that readers liked this week (hidden until there are some). */}
+      <MostLiked className="mb-0" />
 
       <AdSlot format="mpu" slot={1} placement="the front page, right-hand column" />
 

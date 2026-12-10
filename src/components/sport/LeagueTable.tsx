@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 import { FormChips, LiveDot } from './live'
+import { TeamBadge, crestOf } from './TeamBadge'
 import { Competition, Standing, byWinRate, inPlay } from '@/live/sport'
 import type { Analytics, Outcome, Split } from '@/live/sportStats'
 
@@ -129,8 +130,9 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
                 <tr key={r.team} className={twMerge('border-t border-rule', r.pos === 1 && sort.key === 'pos' && !sort.desc && 'font-semibold')}>
                   {cols.map((k) =>
                     k === 'team' ? (
-                      <th key={k} scope="row" className={twMerge('sticky left-0 z-[1] max-w-[170px] bg-white px-1.5 py-[8px] text-left', r.pos === 1 && sort.key === 'pos' && !sort.desc ? 'font-semibold' : 'font-normal')}>
-                        <span className="flex items-center gap-1.5">
+                      <th key={k} scope="row" className={twMerge('sticky left-0 z-[1] max-w-[200px] bg-white px-1.5 py-[7px] text-left', r.pos === 1 && sort.key === 'pos' && !sort.desc ? 'font-semibold' : 'font-normal')}>
+                        <span className="flex items-center gap-2">
+                          <TeamBadge team={r.team} logo={crestOf(comp, r.team)} size={20} />
                           {onTeam ? (
                             <button type="button" onClick={() => onTeam(r.team)} className="truncate text-left decoration-signal decoration-2 underline-offset-4 hover:underline">{r.team}</button>
                           ) : (

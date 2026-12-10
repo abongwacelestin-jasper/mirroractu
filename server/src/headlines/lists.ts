@@ -174,8 +174,21 @@ export const byNewest = (a: HeadlineItem, b: HeadlineItem) => (b.publishedAt ?? 
  * stored (and never `content`). Items stored before ids, descriptions and pictures were kept get
  * their id from the link. `images` false: no picture.
  */
+/**
+ * True for a "picture" that is really the outlet's icon or logo (some send their favicon when the
+ * article has no photo, e.g. Yahoo's favicon_y24_48x48.svg). Those are dropped so the card shows
+ * its no-picture layout instead of a blown-up logo.
+ */
+export function isIconImage(url: string): boolean {
+  let path: string
+  try { path = new URL(url).pathname.toLowerCase() } catch { return true }
+  if (/\.(svg|ico)$/.test(path)) return true
+  const file = path.slice(path.lastIndexOf('/') + 1)
+  return /(^|[^a-z])(favicon|apple-touch-icon|logo|placeholder|default[-_]?(image|thumb|og))/.test(file)
+}
+
 export function publicItem(i: Partial<HeadlineItem> & { title: string; url: string }, images: boolean, country: string | null = null): HeadlineItem {
-  const image = images && typeof i.image === 'string' && /^https?:\/\//i.test(i.image) ? i.image : null
+  const image = images && typeof i.image === 'string' && /^https?:\/\//i.test(i.image) && !isIconImage(i.image) ? i.image : null
   return {
     id: i.id && isItemId(i.id) ? i.id : itemId(i.url),
     title: i.title,

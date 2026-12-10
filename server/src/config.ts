@@ -120,6 +120,14 @@
  *                         across both either way                                       (650)
  *   HEADLINES_IMAGES      "off" hides the publishers' pictures (hotlinked from the outlet,
  *                         credited, never copied to our servers)                          (on)
+ *   NEWS_DETAILS          "off" stops reading publishers' metadata and Wikipedia for /news
+ *                         pages (they then show GNews's data only)                        (on)
+ *   NEWS_DETAILS_USER_AGENT  how the fetcher names itself to publishers and Wikipedia
+ *                         (MirrorActu/1.0 (+https://mirroractu.net/how-we-work))
+ *   NEWS_DETAILS_BUDGET   requests a day to publishers' sites, robots.txt included       (2000)
+ *   NEWS_WIKIPEDIA_BUDGET requests a day to Wikipedia's summary API                        (300)
+ *   NEWS_PREVIEW_IMAGE    "outlet" puts the outlet's picture in link previews of /news
+ *                         pages; otherwise our own card                                  (ours)
  *
  * The 3D view
  *   SERVER_LOCATION       where the API runs, as "lat,lon,Label", e.g. "52.37,4.90,Amsterdam". On
@@ -269,6 +277,20 @@ export const config = {
     budget: int('GNEWS_HEADLINES_BUDGET', 650),
     /** The publisher's picture with each headline (a link to the outlet's own file, credited). "off" hides them. */
     images: !/^(off|false|0|no)$/i.test((env.HEADLINES_IMAGES ?? '').trim()),
+  },
+  /**
+   * A headline's page made complete (server/src/headlines/publisher.ts, wiki.ts): the publisher's own
+   * metadata about its article (never its text), and Wikipedia's summaries for context.
+   */
+  newsDetails: {
+    on: !/^(off|false|0|no)$/i.test((env.NEWS_DETAILS ?? '').trim()),
+    userAgent: (env.NEWS_DETAILS_USER_AGENT ?? '').trim() || 'MirrorActu/1.0 (+https://mirroractu.net/how-we-work)',
+    /** Requests a day to publishers' sites (article pages and robots.txt together). */
+    budget: int('NEWS_DETAILS_BUDGET', 2000),
+    /** Requests a day to Wikipedia's summary API. */
+    wikiBudget: int('NEWS_WIKIPEDIA_BUDGET', 300),
+    /** Link previews of /news pages: our own card (default) or the outlet's picture ("outlet"). */
+    previewImage: (env.NEWS_PREVIEW_IMAGE ?? '').trim().toLowerCase() === 'outlet' ? 'outlet' : 'ours',
   },
   /** Where the API runs, for the dashboard's 3D view: "lat,lon,Label". Worked out from Railway's region if not set. */
   serverLocation: env.SERVER_LOCATION ?? '',

@@ -11,6 +11,7 @@ import { ago } from '@/live/webTrends'
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { useEdition } from '@/lib/edition'
 import { MatchState, Score, kickoffLabel } from '@/components/sport/live'
+import { TeamBadge } from '@/components/sport/TeamBadge'
 
 /** Freshness label. `stale` data stays visible with its age; `off` has no provider yet. */
 export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'stale' | 'off'; children: React.ReactNode }) {
@@ -112,7 +113,7 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
               {shown.map((r, i) => (
                 <tr key={`${r.pos}-${r.team}`} className={twMerge('border-t border-rule', i === 0 && 'font-semibold')}>
                   <td className="w-[26px] py-[9px] text-muted">{r.pos}</td>
-                  <td className="px-1.5 py-[9px]">{r.team}</td>
+                  <td className="px-1.5 py-[9px]"><span className="flex items-center gap-2"><TeamBadge team={r.team} logo={r.logo} size={20} /><span className="truncate">{r.team}</span></span></td>
                   {full && (
                     <>
                       <td className="px-1.5 py-[9px] text-right text-muted">{r.p}</td>
@@ -157,7 +158,7 @@ export function MatchRow({ m, dark = false, compId }: { m: Match; dark?: boolean
   const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
   return (
     <li className={twMerge('grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t py-2.5 text-[15px] first:border-t-0', dark ? 'border-rule-dark' : 'border-rule')}>
-      <span className={twMerge('truncate', homeWon && 'font-semibold')}>{m.home}</span>
+      <span className={twMerge('flex min-w-0 items-center gap-2', homeWon && 'font-semibold')}><TeamBadge team={m.home} logo={m.homeLogo} size={20} /><span className="truncate">{m.home}</span></span>
       {scored ? (
         <span className="flex items-baseline gap-1.5 tabular-nums">
           {compId ? <Score compId={compId} m={m} side="home" className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')} /> : <b className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.hs}</b>}
@@ -167,7 +168,7 @@ export function MatchRow({ m, dark = false, compId }: { m: Match; dark?: boolean
       ) : (
         <span className="text-muted">v</span>
       )}
-      <span className={twMerge('truncate text-right', awayWon && 'font-semibold')}>{m.away}</span>
+      <span className={twMerge('flex min-w-0 items-center justify-end gap-2 text-right', awayWon && 'font-semibold')}><span className="truncate">{m.away}</span><TeamBadge team={m.away} logo={m.awayLogo} size={20} /></span>
       <span className="col-span-3 -mt-1 flex justify-center">{inPlay(m) ? <MatchState m={m} /> : <span className="text-[12px] text-muted">{matchState(m)}</span>}</span>
     </li>
   )

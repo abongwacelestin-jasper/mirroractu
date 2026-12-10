@@ -63,6 +63,64 @@ export function useReadStories(): [string[], (id: string) => void] {
   return [list, markRead]
 }
 
+/**
+ * Headlines from other outlets the reader saved: a small copy of each (headline, outlet, link,
+ * time, picture link), so /saved can list them after the headline's page has gone. Newest first.
+ */
+export type SavedHeadline = { id: string; title: string; url: string; source: { name: string | null; url: string | null }; publishedAt: string | null; image: string | null; country: string | null; lang: string | null; savedAt: string }
+export function useSavedHeadlines(): [SavedHeadline[], (h: Omit<SavedHeadline, 'savedAt'>) => boolean] {
+  const list: SavedHeadline[] = JSON.parse(useStored('ma-saved-headlines', '[]'))
+  /** Save, or unsave if already saved. Returns true when it is now saved. */
+  const toggle = (h: Omit<SavedHeadline, 'savedAt'>) => {
+    const now: SavedHeadline[] = JSON.parse(read('ma-saved-headlines', '[]'))
+    const had = now.some((x) => x.id === h.id)
+    const { id, title, url, source, publishedAt, image, country, lang } = h
+    write('ma-saved-headlines', JSON.stringify(had ? now.filter((x) => x.id !== h.id) : [{ id, title, url, source, publishedAt, image, country, lang, savedAt: new Date().toISOString() }, ...now].slice(0, 200)))
+    return !had
+  }
+  return [list, toggle]
+}
+
+/** Outlets the reader chose not to see, by name, in every list of headlines from other outlets. */
+export function useHiddenOutlets(): [string[], (name: string) => void, (name: string) => void] {
+  const list: string[] = JSON.parse(useStored('ma-hidden-outlets', '[]'))
+  const hide = (name: string) => {
+    const now: string[] = JSON.parse(read('ma-hidden-outlets', '[]'))
+    if (!now.includes(name)) write('ma-hidden-outlets', JSON.stringify([...now, name].slice(-100)))
+  }
+  const unhide = (name: string) => write('ma-hidden-outlets', JSON.stringify((JSON.parse(read('ma-hidden-outlets', '[]')) as string[]).filter((x) => x !== name)))
+  return [list, hide, unhide]
+}
+
+/**
+ * A random id for this browser, made the first time it is needed, for one like or dislike per
+ * headline without an account. The server keeps only a salted hash of it; it names nobody.
+ */
+export function deviceId(): string {
+  let id = read('ma-device', '')
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+    const bytes = new Uint8Array(18)
+    crypto.getRandomValues(bytes)
+    id = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    write('ma-device', id)
+  }
+  return id
+}
+
+/** This browser's own like (1) or dislike (-1) of each headline, so the buttons show it at once. */
+export function useHeadlineReaction(id: string): [-1 | 0 | 1, (v: -1 | 0 | 1) => void] {
+  const all: Record<string, number> = JSON.parse(useStored('ma-reactions', '{}'))
+  const set = (v: -1 | 0 | 1) => {
+    const now: Record<string, number> = JSON.parse(read('ma-reactions', '{}'))
+    if (v) now[id] = v
+    else delete now[id]
+    const keys = Object.keys(now)
+    if (keys.length > 300) keys.slice(0, keys.length - 300).forEach((k) => delete now[k])
+    write('ma-reactions', JSON.stringify(now))
+  }
+  return [((all[id] ?? 0) as -1 | 0 | 1), set]
+}
+
 /** Stories the reader liked. Kept in this browser; there is no public count. */
 export const useLikedStories = () => useToggleList('ma-liked')
 /** Stories the reader asked not to see in their feed. */

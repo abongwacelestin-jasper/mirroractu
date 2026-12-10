@@ -15,14 +15,14 @@ export class ApiError extends Error {
 const BASE = '/api/v1'
 
 /** Call the API. Throws ApiError with a message fit to show a person. */
-export async function api<T = any>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+export async function api<T = any>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {}): Promise<T> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), options.timeoutMs ?? 10000)
   let res: Response
   try {
     res = await fetch(BASE + path, {
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
-      headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: { ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...options.headers },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       credentials: 'same-origin',
       signal: controller.signal,

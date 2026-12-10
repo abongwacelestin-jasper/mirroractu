@@ -16,6 +16,9 @@ type OverviewTrend = OverviewData['trends'][number]
 import { Avatar, Btn, BulkBar, Check, ConfirmBtn, DayBars, Empty, Field, Kpi, Notice, Panel, Pill, RankBars, Segmented, ago, inputClass, useSelection, when } from './ui'
 
 /** Load something from the API, with a way to load it again. */
+// Readers' reports about headlines from other outlets (/news pages), loaded when opened.
+const HeadlineReports = React.lazy(() => import('./headlineReports').then((m) => ({ default: m.HeadlineReports })))
+
 function useLoad<T>(path: string, topics: string[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
@@ -568,7 +571,7 @@ function CloseReport({ correction, onDone }: { correction: { id: number; email: 
 export function InboxView() {
   const { corrections, reload } = useAdmin()
   const enquiries = useLoad<{ enquiries: { id: number; advertiser_id: string; offer_id: string; email: string; created_at: string }[] }>('/admin/enquiries', ['inbox'])
-  const [tab, setTab] = useState<'waiting' | 'done' | 'enquiries'>('waiting')
+  const [tab, setTab] = useState<'waiting' | 'done' | 'enquiries' | 'headlines'>('waiting')
   const waiting = corrections.filter((c) => c.status === 'open' || c.status === 'checking')
   const done = corrections.filter((c) => c.status === 'corrected' || c.status === 'no_change')
   const list = tab === 'waiting' ? waiting : done
@@ -580,8 +583,10 @@ export function InboxView() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Segmented label="Inbox" value={tab} onChange={setTab} options={[['waiting', 'Waiting', waiting.length], ['done', 'Handled', done.length], ['enquiries', 'Offer enquiries', n]]} />
-      {tab !== 'enquiries' ? (
+      <Segmented label="Inbox" value={tab} onChange={setTab} options={[['waiting', 'Waiting', waiting.length], ['done', 'Handled', done.length], ['enquiries', 'Offer enquiries', n], ['headlines', 'Headline reports']]} />
+      {tab === 'headlines' ? (
+        <React.Suspense fallback={<div className="shimmer h-40 bg-paper-2" />}><HeadlineReports /></React.Suspense>
+      ) : tab !== 'enquiries' ? (
         <Panel flush>
           {list.length === 0 ? (
             <Empty title={tab === 'waiting' ? 'Nothing is waiting.' : 'Nothing handled yet.'}>{tab === 'waiting' ? 'Corrections readers report from any story appear here.' : 'Reports marked Corrected or No change needed move here.'}</Empty>

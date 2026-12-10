@@ -5,6 +5,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { LeagueTable } from './LeagueTable'
 import { LiveConnection, LiveDot, MatchState, Score, justChanged, matchLabel } from './live'
+import { TeamBadge, crestOf } from './TeamBadge'
 import { MatchCentre } from './MatchCentre'
 import { SportAnalytics } from './SportAnalytics'
 import { TeamView } from './TeamView'
@@ -30,38 +31,6 @@ function BoardFreshness({ sport }: { sport: SportState }) {
   return <Freshness>Updated {ago(times.at(-1)!)}</Freshness>
 }
 
-/** Every match in play, across competitions, with its minute. Each opens the match centre. */
-function LiveStrip({ comps, onMatch }: { comps: Competition[]; onMatch: (comp: Competition, id: string) => void }) {
-  const live = comps.flatMap((c) => c.matches.rows.filter(inPlay).map((m) => ({ m, c })))
-  if (!live.length) return null
-  return (
-    <div className="mb-6 bg-ink p-4 text-white">
-      <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold"><LiveDot dark /> In play now <span className="font-normal text-mirror">({live.length})</span></p>
-      <ul className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4">
-        {live.map(({ m, c }) => (
-          <li key={`${c.id}:${m.id}`} className="w-[236px] flex-none">
-            <button
-              type="button"
-              onClick={() => onMatch(c, m.id)}
-              aria-label={matchLabel(m)}
-              className={twMerge('block w-full border border-rule-dark px-3 py-2 text-left transition-colors duration-150 hover:border-mirror', justChanged(c.id, m) && 'score-flash')}
-            >
-              <span className="flex items-baseline justify-between gap-2 text-[12px]">
-                <span className="truncate text-mirror">{c.name}</span>
-                <b className="flex items-center gap-1.5 text-signal">{m.status === 'ht' ? 'HT' : (m.minute ?? 'Live')}</b>
-              </span>
-              <span className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-[14.5px] tabular-nums">
-                <span className="truncate">{m.home}</span><Score compId={c.id} m={m} side="home" />
-                <span className="truncate">{m.away}</span><Score compId={c.id} m={m} side="away" />
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 /** One fixture or result, as a row that opens the match centre. */
 function FixtureRow({ comp, m, onOpen, note }: { comp: Competition; m: Match; onOpen: () => void; note?: React.ReactNode }) {
   const scored = hasScore(m)
@@ -75,7 +44,7 @@ function FixtureRow({ comp, m, onOpen, note }: { comp: Competition; m: Match; on
         aria-label={matchLabel(m)}
         className={twMerge('grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-1 py-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-paper/70', justChanged(comp.id, m) && 'score-flash')}
       >
-        <span className={twMerge('truncate', homeWon && 'font-semibold')}>{m.home}</span>
+        <span className={twMerge('flex min-w-0 items-center gap-2', homeWon && 'font-semibold')}><TeamBadge team={m.home} logo={m.homeLogo ?? crestOf(comp, m.home)} size={22} /><span className="truncate">{m.home}</span></span>
         {scored ? (
           <span className="flex items-baseline gap-1 text-[20px] font-extrabold">
             <Score compId={comp.id} m={m} side="home" className={awayWon ? 'font-normal text-muted' : ''} />
@@ -85,7 +54,7 @@ function FixtureRow({ comp, m, onOpen, note }: { comp: Competition; m: Match; on
         ) : (
           <span className="text-muted">v</span>
         )}
-        <span className={twMerge('truncate text-right', awayWon && 'font-semibold')}>{m.away}</span>
+        <span className={twMerge('flex min-w-0 items-center justify-end gap-2 text-right', awayWon && 'font-semibold')}><span className="truncate">{m.away}</span><TeamBadge team={m.away} logo={m.awayLogo ?? crestOf(comp, m.away)} size={22} /></span>
         <span className="col-span-3 -mt-0.5 flex flex-wrap items-center justify-center gap-x-2 text-center">
           <MatchState m={m} />
           {note}
@@ -136,7 +105,7 @@ function MatchesPanel({ comp, analytics, onMatch }: { comp: Competition; analyti
  * and the sport wire. Every block names its source and age. With no provider connected it says so
  * and shows no figures.
  */
-export function SportHub() {
+export function SportHub({ between }: { between?: React.ReactNode }) {
   const sport = useSport()
   useTick(15000)
   const comps = sport.status === 'ready' ? sport.board!.competitions : []
@@ -144,7 +113,7 @@ export function SportHub() {
   const [chosen, setChosen] = useState<string | null>(null)
   const comp = comps.find((c) => c.id === chosen) ?? comps[0]
   const analytics = useSportAnalytics(comp && !sample ? comp.id : undefined)
-  const { items: wire, status } = useWire({ cat: 'sport', max: 4 })
+  const { items: wire } = useWire({ cat: 'sport', max: 4 })
   const playing = comps.some((c) => c.matches.rows.some(inPlay))
 
   // The match centre and team view live in the address (?match=, ?team=), so they can be shared and Back closes them.
@@ -183,29 +152,31 @@ export function SportHub() {
       </div>
 
       {comps.length > 1 && (
-        <div role="tablist" aria-label="Competition" className="mb-5 flex gap-5 overflow-x-auto border-b border-rule">
-          {comps.map((c) => (
-            <button
-              key={c.id}
-              role="tab"
-              type="button"
-              aria-selected={c.id === comp?.id}
-              onClick={() => setChosen(c.id)}
-              className="-mb-px flex flex-none items-center gap-1.5 border-b-[3px] border-transparent pb-2.5 text-left text-[15px] font-semibold text-muted transition-colors duration-150 hover:text-ink aria-selected:border-signal aria-selected:text-ink"
-            >
-              {c.name}
-              {c.matches.rows.some(inPlay) && (
-                <>
-                  <LiveDot />
-                  <span className="sr-only">(matches in play)</span>
-                </>
-              )}
-            </button>
-          ))}
+        <div className="relative -mx-[18px] mb-6 sm:-mx-6 lg:mx-0">
+          <div role="tablist" aria-label="Competition" className="no-scrollbar flex gap-1.5 overflow-x-auto px-[18px] pb-0.5 sm:px-6 lg:flex-wrap lg:px-0 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]">
+            {comps.map((c) => {
+              return (
+                <button
+                  key={c.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={c.id === comp?.id}
+                  onClick={() => setChosen(c.id)}
+                  className="group flex flex-none items-center gap-2 whitespace-nowrap rounded-full bg-white px-4 py-[7px] text-[14px] font-semibold text-muted ring-1 ring-inset ring-rule transition-[color,background-color,box-shadow] duration-150 hover:text-ink hover:ring-rule-strong aria-selected:bg-ink aria-selected:text-white aria-selected:ring-ink"
+                >
+                  {c.name}
+                  {c.matches.rows.some(inPlay) && (
+                    <>
+                      <LiveDot />
+                      <span className="sr-only">(matches in play)</span>
+                    </>
+                  )}
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
-
-      <LiveStrip comps={comps} onMatch={openMatch} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {comp ? (
@@ -243,19 +214,17 @@ export function SportHub() {
         )}
       </div>
 
+      {between}
+
       {comp && analytics.data && <SportAnalytics comp={comp} analytics={analytics.data} onTeam={(t) => openTeam(comp, t)} />}
 
-      {/* Sport wire */}
-      <div data-reveal className="mt-6 bg-ink p-5 text-white">
+      {/* Sport wire: only when it has something to say. */}
+      {wire.length > 0 && <div data-reveal className="mt-6 bg-ink p-5 text-white">
         <div className="mb-3 flex items-center justify-between gap-3 border-b border-rule-dark pb-2.5">
           <h3 className="text-[15px] tracking-normal">Sport wire</h3>
           <LiveBadge dark note={false} />
         </div>
-        {status === 'connecting' ? (
-          <p className="py-3 text-[14.5px] text-mirror">Connecting to the wire…</p>
-        ) : !wire.length ? (
-          <p className="py-3 text-[14.5px] text-mirror">No sport updates yet.</p>
-        ) : (
+        {(
           <ol className="grid gap-x-8 md:grid-cols-2">
             {wire.map((w) => (
               <li key={w.id} className="border-b border-rule-dark last:border-b-0 md:[&:nth-last-child(2)]:border-b-0">
@@ -267,7 +236,7 @@ export function SportHub() {
             ))}
           </ol>
         )}
-      </div>
+      </div>}
 
       <MatchCentre comp={centreComp} matchId={centreComp ? matchId : null} sample={sample} onClose={() => open('match', null)} onTeam={sample || !centreComp ? undefined : (t) => openTeam(centreComp, t)} />
       <TeamView

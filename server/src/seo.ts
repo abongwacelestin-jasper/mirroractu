@@ -20,6 +20,7 @@ import { config } from './config'
 import { one, q } from './db'
 import { siteUrl } from './mail/send'
 import { findItem } from './headlines/engine'
+import { highwireDate } from '../../src/lib/cite'
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const xml = (s: unknown) => esc(s).replace(/'/g, '&apos;')
@@ -42,6 +43,10 @@ type Page = {
   article?: { published: string; modified: string; section: string; tags: string[] }
   /** Another site's address as canonical (a headline's page names the outlet's original article). */
   canonical?: string
+  /** For reference managers (Highwire Press and Dublin Core tags): the work as it should be cited. */
+  cite?: { title: string; authors: string[]; date: string | null; online?: string | null; publisher: string; url: string; lang?: string | null }
+  /** Link previews only: og:type article without the article:* tags (a headline from another outlet). */
+  ogType?: 'article'
   /** Plain content for <noscript>: a heading, paragraphs, and links */
   content: { h1: string; lead?: string; paras?: [label: string, text: string][]; lists?: [label: string, items: string[]][]; links?: [label: string, items: Link[]][] }
 }
@@ -162,6 +167,7 @@ async function describe(raw: string): Promise<Page> {
       image: media ? { url: abs(media.src), alt: media.alt } : defaultImage(),
       crumbs,
       article: { published: published(r), modified: modified(r), section: cat?.name ?? 'News', tags },
+      cite: { title: d.h, authors: [SITE_NAME], date: published(r), online: modified(r), publisher: SITE_NAME, url: abs(url), lang: 'en' },
       jsonld: [
         {
           '@context': 'https://schema.org',
@@ -203,11 +209,19 @@ async function describe(raw: string): Promise<Page> {
     if (!item) return notFound()
     const outlet = item.source.name ?? 'another outlet'
     const seo: PageSeo = { title: `${item.title} (${outlet})`, description: clip(`Reported by ${outlet}, not by ${SITE_NAME}. ${item.description ?? ''}`), keywords: [], noindex: true }
+    // The publisher's own bylines, when its page has been read (headlines/publisher.ts); never its text.
+    const meta = await one<{ authors: string[]; published_at: Date | null }>("SELECT authors, published_at FROM headline_meta WHERE id = $1 AND status = 'ok'", [item.id]).catch(() => undefined)
+    const date = item.publishedAt ?? (meta?.published_at ? new Date(meta.published_at).toISOString() : null)
+    // The outlet's picture is theirs: link previews show ours, unless NEWS_PREVIEW_IMAGE=outlet (and pictures are on).
+    const outletImage = config.newsDetails.previewImage === 'outlet' && config.headlines.images && item.image ? { url: item.image, alt: `Picture from ${outlet}` } : null
     return {
       ...base,
       seo,
+      ogType: 'article',
+      ...(outletImage ? { image: outletImage } : {}),
       canonical: item.url,
-      // The outlet's picture is theirs: link previews show ours.
+      // Described as the outlet's article, for reference managers: the original is what should be cited.
+      cite: { title: item.title, authors: meta?.authors?.length ? meta.authors : [outlet], date, publisher: outlet, url: item.url, lang: item.lang },
       crumbs: [['Home', '/'], [item.title, path]],
       jsonld: [],
       content: {
@@ -281,6 +295,33 @@ const page = (raw: string) => {
   return cached('content', `seo:${key}`, 120, () => describe(raw))
 }
 
+/**
+ * Reference-manager tags (Zotero, Mendeley, Google Scholar-style readers): Highwire Press and
+ * Dublin Core. For a headline from another outlet they describe the outlet's original article.
+ */
+function citeTags(p: Page): string[] {
+  const c = p.cite
+  if (!c) return []
+  const m = (name: string, content: string | null | undefined) => (content ? `<meta name="${name}" content="${esc(content)}" />` : '')
+  return [
+    m('citation_title', c.title),
+    ...c.authors.map((a) => m('citation_author', a)),
+    m('citation_publication_date', highwireDate(c.date)),
+    m('citation_online_date', highwireDate(c.online ?? c.date)),
+    m('citation_publisher', c.publisher),
+    m('citation_journal_title', c.publisher),
+    m('citation_public_url', c.url),
+    m('citation_language', c.lang ?? null),
+    m('DC.title', c.title),
+    ...c.authors.map((a) => m('DC.creator', a)),
+    m('DC.date', c.date ? c.date.slice(0, 10) : null),
+    m('DC.publisher', c.publisher),
+    m('DC.identifier', c.url),
+    m('DC.type', 'Text'),
+    m('DC.language', c.lang ?? null),
+  ].filter(Boolean)
+}
+
 /** The tags for <head>. */
 export async function headHtml(raw: string): Promise<string> {
   const p = await page(raw)
@@ -300,7 +341,7 @@ export async function headHtml(raw: string): Promise<string> {
     `<link rel="alternate" type="application/rss+xml" title="${esc(SITE_NAME)}: latest stories" href="${esc(abs('/feed.xml'))}" />`,
     `<meta property="og:site_name" content="${esc(SITE_NAME)}" />`,
     `<meta property="og:locale" content="en_GB" />`,
-    `<meta property="og:type" content="${p.type}" />`,
+    `<meta property="og:type" content="${p.ogType ?? p.type}" />`,
     `<meta property="og:title" content="${esc(p.seo.title)}" />`,
     `<meta property="og:description" content="${esc(p.seo.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
@@ -321,6 +362,7 @@ export async function headHtml(raw: string): Promise<string> {
     `<meta name="twitter:description" content="${esc(p.seo.description)}" />`,
     `<meta name="twitter:image" content="${esc(p.image.url)}" />`,
     `<meta name="twitter:image:alt" content="${esc(p.image.alt)}" />`,
+    ...citeTags(p),
     ...p.jsonld.map((j) => `<script type="application/ld+json" data-seo>${json(j)}</script>`),
   ]
   return tags.filter(Boolean).join('\n    ')

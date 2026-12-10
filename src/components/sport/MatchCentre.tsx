@@ -8,6 +8,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { PairBars } from './charts'
 import { FormChips, LiveDot, MatchState, Score } from './live'
+import { TeamBadge, crestOf } from './TeamBadge'
 import { Modal } from '@/components/overlays/Modal'
 import { SportCredit, SportFreshness, kickoffLabel } from '@/components/live/LiveHub'
 import { Competition, Match, inPlay } from '@/live/sport'
@@ -49,12 +50,12 @@ function Section({ title, children, aside }: { title: string; children: React.Re
   )
 }
 
-function Games({ games }: { games: TeamGame[] }) {
+function Games({ games, comp }: { games: TeamGame[]; comp: Competition }) {
   return (
     <ul className="mt-2 text-[13px] tabular-nums">
       {games.map((g) => (
         <li key={g.id} className="flex justify-between gap-2 border-t border-rule py-1.5 first:border-t-0">
-          <span className="truncate"><span className="text-muted">{g.venue === 'H' ? 'v' : '@'}</span> {g.opp}</span>
+          <span className="flex min-w-0 items-center gap-1.5"><span className="text-muted">{g.venue === 'H' ? 'v' : '@'}</span><TeamBadge team={g.opp} logo={crestOf(comp, g.opp)} size={16} /><span className="truncate">{g.opp}</span></span>
           <span className="flex-none"><b className="font-semibold">{g.res}</b> {g.gf}–{g.ga}</span>
         </li>
       ))}
@@ -82,14 +83,20 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
             {comp!.name}
             {m.round && m.round < 100 ? `, matchday ${m.round}` : ''}
           </p>
-          <div className={twMerge('mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3', inPlay(m) && 'text-ink')}>
-            <button type="button" onClick={() => onTeam?.(m.home)} disabled={!onTeam} className="text-left text-[19px] font-bold leading-tight decoration-signal decoration-2 underline-offset-4 enabled:hover:underline sm:text-[22px]">{m.home}</button>
+          <div className={twMerge('mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-3', inPlay(m) && 'text-ink')}>
+            <button type="button" onClick={() => onTeam?.(m.home)} disabled={!onTeam} className="group flex flex-col items-start gap-2 text-left text-[19px] font-bold leading-tight sm:text-[22px]">
+              <TeamBadge team={m.home} logo={m.homeLogo ?? crestOf(comp, m.home)} size={56} />
+              <span className="decoration-signal decoration-2 underline-offset-4 group-enabled:group-hover:underline">{m.home}</span>
+            </button>
             <span className="flex items-baseline gap-1.5 text-[38px] font-extrabold leading-none tracking-[-0.03em] sm:text-[46px]" aria-live="polite">
               <Score compId={comp!.id} m={m} side="home" />
               <span className="text-[24px] font-normal text-muted">–</span>
               <Score compId={comp!.id} m={m} side="away" />
             </span>
-            <button type="button" onClick={() => onTeam?.(m.away)} disabled={!onTeam} className="text-right text-[19px] font-bold leading-tight decoration-signal decoration-2 underline-offset-4 enabled:hover:underline sm:text-[22px]">{m.away}</button>
+            <button type="button" onClick={() => onTeam?.(m.away)} disabled={!onTeam} className="group flex flex-col items-end gap-2 text-right text-[19px] font-bold leading-tight sm:text-[22px]">
+              <TeamBadge team={m.away} logo={m.awayLogo ?? crestOf(comp, m.away)} size={56} />
+              <span className="decoration-signal decoration-2 underline-offset-4 group-enabled:group-hover:underline">{m.away}</span>
+            </button>
           </div>
           <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
             <MatchState m={m} className="text-[14px]" />
@@ -129,7 +136,7 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
               <div className="grid grid-cols-2 gap-4 text-[13px]">
                 {(['home', 'away'] as const).map((side) => (
                   <div key={side}>
-                    <p className="mb-1 font-semibold">{side === 'home' ? m.home : m.away}</p>
+                    <p className="mb-1 flex items-center gap-2 font-semibold"><TeamBadge team={side === 'home' ? m.home : m.away} logo={crestOf(comp, side === 'home' ? m.home : m.away)} size={18} /><span className="truncate">{side === 'home' ? m.home : m.away}</span></p>
                     <ul>
                       {detail.lineup.filter((p) => p.side === side && !p.sub).map((p) => (
                         <li key={p.player} className="flex gap-2 py-0.5"><span className="w-5 flex-none text-right font-mono text-[11.5px] text-muted">{p.number ?? ''}</span>{p.player}</li>
@@ -156,9 +163,9 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
               <div className="grid grid-cols-2 gap-4">
                 {([['home', m.home], ['away', m.away]] as const).map(([side, team]) => (
                   <div key={side}>
-                    <p className="mb-1.5 truncate text-[13px] font-semibold">{team}</p>
+                    <p className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold"><TeamBadge team={team} logo={crestOf(comp, team)} size={18} /><span className="truncate">{team}</span></p>
                     <FormChips form={[...d.form[side]].reverse().map((g) => g.res)} />
-                    <Games games={d.form[side]} />
+                    <Games games={d.form[side]} comp={comp!} />
                   </div>
                 ))}
               </div>

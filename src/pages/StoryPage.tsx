@@ -24,6 +24,9 @@ import { useReadStories, useSavedStories, useTextSize } from '@/lib/store'
 import { currentLanguage } from '@/lib/translate'
 import { SideBlock } from '@/pages/SectionPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { CiteDialog, Coins } from '@/components/news/CiteDialog'
+import { SITE_ORIGIN } from '@/components/news/ShareSheet'
+import { Quote } from 'lucide-react'
 
 export function StoryPage() {
   const { storyId: param } = useParams()
@@ -32,6 +35,7 @@ export function StoryPage() {
   const [saved, toggleSaved] = useSavedStories()
   const [size, setSize] = useTextSize()
   const [shareOpen, setShareOpen] = useState(false)
+  const [citeOpen, setCiteOpen] = useState(false)
   const toast = useToast()
   const [progress, setProgress] = useState(0)
   const [read, markRead] = useReadStories()
@@ -76,6 +80,19 @@ export function StoryPage() {
   const words = [story.what, story.why, ...story.ok, ...story.un].join(' ').split(/\s+/).length
   const minutes = Math.max(1, Math.round(words / 200))
   const large = size === 'l'
+  // How to cite this story: MirrorActu as the group author, its permanent address, version and dates.
+  const work = {
+    id: story.slug ?? story.id,
+    title: story.h,
+    authors: [{ literal: 'MirrorActu' }],
+    site: 'MirrorActu',
+    publisher: 'MirrorActu',
+    published: story.d,
+    updated: story.updatedAt ?? null,
+    version: story.version ?? null,
+    url: SITE_ORIGIN + storyPath(story.id),
+    lang: 'en',
+  }
 
   return (
     <article>
@@ -107,7 +124,12 @@ export function StoryPage() {
                 </button>
               ))}
             </span>
-            <StoryActions story={story} onShare={() => setShareOpen(true)} className="-mr-2.5 gap-0 sm:gap-1" />
+            <span className="flex items-center">
+              <button type="button" onClick={() => setCiteOpen(true)} data-track="story:cite" className="flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-[13.5px] font-semibold text-muted transition-colors duration-150 hover:bg-paper hover:text-ink sm:px-3">
+                <Quote className="size-[18px]" aria-hidden="true" /><span className="max-[400px]:sr-only">Cite</span>
+              </button>
+              <StoryActions story={story} onShare={() => setShareOpen(true)} className="-mr-2.5 gap-0 sm:gap-1" />
+            </span>
           </span>
         </div>
 
@@ -200,7 +222,9 @@ export function StoryPage() {
                 <dt className="text-muted">Topic</dt><dd>{story.sub}</dd>
                 <dt className="text-muted">Risk tier</dt><dd><b className="font-semibold">{tierName}</b>. {tierRule}</dd>
                 <dt className="text-muted">Version</dt><dd>{(story.version ?? 1) > 1 ? `${story.version}, edited since it was first published` : '1, as first published'}</dd>
+                <dt className="text-muted">Permalink</dt><dd className="min-w-0 break-all text-[13.5px]"><a href={work.url} className="underline decoration-rule-strong underline-offset-2 hover:decoration-ink">{work.url.replace('https://', '')}</a></dd>
               </dl>
+              <p className="mt-3 text-[13px] text-muted">The permalink always shows the latest version; earlier versions are not kept as separate pages, so cite the version and date. <button type="button" onClick={() => setCiteOpen(true)} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">Cite this story</button></p>
             </SideBlock>
             {liveUpdates && (
               <div className="mb-10 border-t-2 border-ink pt-3">
@@ -220,6 +244,8 @@ export function StoryPage() {
         </div>
       </Container>
       <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} title={story.h} path={storyPath(story.id)} onCopied={(m) => toast(m)} />
+      <CiteDialog open={citeOpen} onClose={() => setCiteOpen(false)} work={work} />
+      <Coins work={work} />
     </article>
   )
 }

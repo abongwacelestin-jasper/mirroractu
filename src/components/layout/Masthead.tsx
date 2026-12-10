@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -38,6 +38,39 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
     return () => window.removeEventListener('scroll', on)
   }, [])
 
+  // How many desks fit in the row (wide screens). Widths are remembered from when each was shown.
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLUListElement>(null)
+  const widths = useRef<Record<string, number>>({})
+  const [shown, setShown] = useState(CATEGORIES.length)
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    const ul = navRef.current
+    if (!wrap || !ul) return
+    const measure = () => {
+      if (window.innerWidth < 1024) return setShown(CATEGORIES.length)
+      for (const li of ul.querySelectorAll<HTMLElement>('[data-nav]')) if (li.offsetWidth) widths.current[li.dataset.nav!] = li.offsetWidth
+      const w = CATEGORIES.map((c) => widths.current[c.id] ?? 80)
+      const room = wrap.clientWidth
+      if (w.reduce((a, b) => a + b, 0) <= room) return setShown(CATEGORIES.length)
+      let used = MORE_W
+      let n = 0
+      while (n < w.length && used + w[n] <= room) used += w[n++]
+      setShown(Math.max(1, n))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(wrap)
+    // The names can change width after load: web fonts arriving, or a page translator rewriting them.
+    const mo = new MutationObserver(() => window.requestAnimationFrame(measure))
+    mo.observe(ul, { subtree: true, characterData: true, childList: true })
+    document.fonts?.ready.then(measure).catch(() => {})
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  }, [])
+
   const hover = (id: CategoryId | null) => {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setMenu(id), id ? 80 : 120)
@@ -46,21 +79,21 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
   return (
     <>
       <div className="hidden border-b border-rule-dark bg-ink text-[13px] text-mirror lg:block">
-        <Container className="flex justify-between gap-6 py-[9px]">
-          <span className="hidden sm:inline">
+        <Container className="flex justify-between gap-6 whitespace-nowrap py-[9px]">
+          <span className="hidden min-w-0 items-center sm:flex">
             {EDITION_DATE}
             <button type="button" onClick={openEdition} className="ml-4 font-semibold text-mirror-light hover:text-white">
               {country.name} edition ▾
             </button>
             <WeatherChip country={country.code} />
           </span>
-          <nav aria-label="Reader tools" className="flex gap-6">
+          <nav aria-label="Reader tools" className="flex flex-none gap-5 xl:gap-6">
             <NavLink to="/saved" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Saved stories{saved.length ? ` (${saved.length})` : ''}</NavLink>
             <NavLink to="/trends" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Trends</NavLink>
             <NavLink to="/brief" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>The Brief</NavLink>
-            <NavLink to="/coming-up" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Coming up</NavLink>
+            <NavLink to="/coming-up" className={({ isActive }) => `hidden hover:text-white xl:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Coming up</NavLink>
             <NavLink to="/live" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Live data</NavLink>
-            <NavLink to="/how-we-work" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>How we work</NavLink>
+            <NavLink to="/how-we-work" className={({ isActive }) => `hidden hover:text-white xl:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>How we work</NavLink>
             {OFFERS && <NavLink to="/offers" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Offers <span className="ml-1 rounded-[3px] bg-mirror/20 px-1 py-px text-[10.5px] font-semibold">Ad</span></NavLink>}
             <NavLink to="/account" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</NavLink>
           </nav>
@@ -79,25 +112,30 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             </span>
           </Link>
 
-          <ul className="no-scrollbar order-last -mx-[18px] mt-1 flex h-10 basis-full overflow-x-auto px-[9px] sm:-mx-6 sm:px-[15px] lg:order-none lg:mx-0 lg:mt-0 lg:h-full lg:min-w-0 lg:flex-1 lg:basis-auto lg:overflow-visible lg:px-0">
-            {CATEGORIES.map((c) => (
-              <li key={c.id} className="flex" onMouseEnter={() => hover(c.id)} onFocus={() => setMenu(c.id)}>
-                <NavLink
-                  to={sectionPath(c.id)}
-                  aria-current={activeSection === c.id ? 'page' : undefined}
-                  className={({ isActive }) =>
-                    twMerge(
-                      'relative flex items-center whitespace-nowrap px-[9px] text-[14.5px] font-medium text-mirror-light transition-colors duration-150 hover:text-white xl:px-[13px] xl:text-[15px]',
-                      'after:absolute after:inset-x-[9px] after:bottom-0 after:h-0.5 after:origin-left after:scale-x-0 after:bg-signal after:transition-transform after:duration-200 after:ease-out hover:after:scale-x-100 xl:after:inset-x-[13px]',
-                      (isActive || activeSection === c.id || menu === c.id) && 'text-white after:scale-x-100'
-                    )
-                  }
-                >
-                  {c.name}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
+          {/* The desks. On wide screens every desk that fits is shown and the rest go under "More", so
+              the row never runs into the tools beside it, whatever the width, font or language. */}
+          <div ref={wrapRef} className="order-last -mx-[18px] mt-1 flex h-10 min-w-0 basis-full sm:-mx-6 lg:order-none lg:mx-0 lg:mt-0 lg:h-full lg:flex-1 lg:basis-auto">
+            <ul ref={navRef} className="no-scrollbar flex min-w-0 overflow-x-auto px-[9px] sm:px-[15px] lg:h-full lg:flex-none lg:overflow-visible lg:px-0">
+              {CATEGORIES.map((c, i) => (
+                <li key={c.id} data-nav={c.id} className={twMerge('flex', i >= shown && 'lg:hidden')} onMouseEnter={() => hover(c.id)} onFocus={() => setMenu(c.id)}>
+                  <NavLink
+                    to={sectionPath(c.id)}
+                    aria-current={activeSection === c.id ? 'page' : undefined}
+                    className={({ isActive }) =>
+                      twMerge(
+                        'relative flex items-center whitespace-nowrap px-[9px] text-[14.5px] font-medium text-mirror-light transition-colors duration-150 hover:text-white xl:px-[13px] xl:text-[15px]',
+                        'after:absolute after:inset-x-[9px] after:bottom-0 after:h-0.5 after:origin-left after:scale-x-0 after:bg-signal after:transition-transform after:duration-200 after:ease-out hover:after:scale-x-100 xl:after:inset-x-[13px]',
+                        (isActive || activeSection === c.id || menu === c.id) && 'text-white after:scale-x-100'
+                      )
+                    }
+                  >
+                    {c.name}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+            {shown < CATEGORIES.length && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} />}
+          </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3">
             <NavLink
@@ -128,6 +166,62 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
         </AnimatePresence>
       </header>
     </>
+  )
+}
+
+/** Room kept for the "More" button when some desks do not fit. */
+const MORE_W = 84
+
+/** The desks that did not fit in the row, in a small menu. Lit when the page is one of them. */
+function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string; onOpen: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  const lit = !!active && ids.includes(active as CategoryId)
+  return (
+    <div ref={ref} className="relative hidden h-full flex-none lg:flex" onMouseEnter={onOpen}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen(!open)}
+        className={twMerge(
+          'relative flex items-center gap-1 whitespace-nowrap px-[9px] text-[14.5px] font-medium text-mirror-light transition-colors duration-150 hover:text-white xl:px-[13px] xl:text-[15px]',
+          'after:absolute after:inset-x-[9px] after:bottom-0 after:h-0.5 after:bg-signal after:transition-transform after:duration-200 xl:after:inset-x-[13px]',
+          lit || open ? 'text-white after:scale-x-100' : 'after:scale-x-0'
+        )}
+      >
+        {lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}
+        <svg viewBox="0 0 12 12" className={twMerge('size-3 transition-transform duration-150', open && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
+      </button>
+      {open && (
+        <ul className="absolute left-0 top-full z-10 min-w-[180px] rounded-b-[var(--radius-media)] border border-t-0 border-rule-dark bg-ink py-1.5 shadow-[0_24px_48px_-24px_rgba(14,20,36,.6)]">
+          {ids.map((id) => {
+            const c = CATEGORIES.find((x) => x.id === id)!
+            return (
+              <li key={id}>
+                <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('flex items-center justify-between gap-4 px-4 py-2 text-[14.5px] font-medium text-mirror-light hover:bg-white/[0.06] hover:text-white', active === id && 'text-white')}>
+                  {c.name}
+                  {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
+                </NavLink>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
   )
 }
 

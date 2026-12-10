@@ -5,7 +5,16 @@
  *   GET /api/v1/headlines/desks                     public: each desk's newest headlines
  *   GET /api/v1/headlines/item/:id                  public: one headline's own page (/news/:id)
  *   GET /api/v1/headlines/search?q=…                public: headlines kept in the last week
+ *   GET /api/v1/headlines/item/:id/details          public: the publisher's metadata, Wikipedia
+ *                                                   background, matching trends, reaction counts
+ *   GET /api/v1/headlines/reactions?ids=a,b         public: like/dislike counts (cached 15 s)
+ *   GET /api/v1/headlines/item/:id/reaction         private: the caller's own reaction (X-Device-Id)
+ *   POST /api/v1/headlines/item/:id/reaction        from the site: { value: 1 | -1 | 0, device }
+ *   GET /api/v1/headlines/most-liked?limit=5        public: most liked this week
+ *   POST /api/v1/headlines/item/:id/report          from the site: { reason, note?, device? }
  *   GET /api/v1/admin/headlines                     staff: the engine's budget and health
+ *   GET /api/v1/admin/headlines/reports?status=     staff: readers' reports about headline pages
+ *   PATCH /api/v1/admin/headlines/reports/:id       staff: { status: open | done | dismissed }
  *
  * The public answer: { configured, list, name, fetchedAt, stale, images, credit: { name, url },
  * items: [{ id, title, url, source: { name, url }, publishedAt, lang, description, image,
@@ -18,8 +27,13 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
-import { requireUser, throughAdminGateway } from '../auth'
+import { audit, requireUser, sameOrigin, throughAdminGateway, userOf, visitorHash } from '../auth'
+import { bump, cached } from '../cache'
+import { q } from '../db'
+import { currentReader } from '../readers/session'
 import { countryFromHeaders } from '../trends'
+import { REPORT_REASONS, headlineDetails, mostLiked, myReaction, reactionCounts, reportItem, setReaction, voterId } from './details'
+import { detailsUsage } from './publisher'
 import { ANSWER_MAX, deskTops, headlineItem, headlines, headlinesStatus, searchHeadlines } from './engine'
 
 const query = z.object({
@@ -54,6 +68,86 @@ export async function headlinesRoutes(app: FastifyInstance) {
     return found
   })
 
+  /* ---------- The rest of a headline's page ---------- */
+
+  const itemParam = (req: { params: unknown }) => {
+    const id = String((req.params as { id?: string }).id ?? '')
+    return /^[a-f0-9]{16}$/.test(id) ? id : null
+  }
+  const device = (req: { headers: Record<string, unknown> }, body?: unknown) => {
+    const d = (body as { device?: unknown })?.device ?? req.headers['x-device-id']
+    return typeof d === 'string' ? d : null
+  }
+  const notSite = { error: 'Request did not come from the MirrorActu site.' }
+
+  app.get('/headlines/item/:id/details', async (req, reply) => {
+    const id = itemParam(req)
+    if (!id) return reply.code(404).send({ error: 'Not found.' })
+    const found = await headlineDetails(id)
+    if (!found) return reply.code(404).send({ error: 'Not found.' })
+    reply.header('Cache-Control', 'public, max-age=30')
+    reply.header('X-Robots-Tag', 'noindex')
+    return found
+  })
+
+  app.get('/headlines/reactions', async (req, reply) => {
+    const p = z.object({ ids: z.string().max(400) }).safeParse(req.query ?? {})
+    if (!p.success) return reply.code(400).send({ error: 'Bad request.' })
+    const ids = [...new Set(p.data.ids.split(',').filter((x) => /^[a-f0-9]{16}$/.test(x)))].sort().slice(0, 20)
+    reply.header('Cache-Control', 'public, max-age=15')
+    const counts: Record<string, { up: number; down: number }> = {}
+    for (const id of ids) counts[id] = await cached('reactions', `counts:${id}`, 15, () => reactionCounts(id))
+    return { counts }
+  })
+
+  /** The caller's own reaction: never shared, never cached. */
+  app.get('/headlines/item/:id/reaction', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    const id = itemParam(req)
+    if (!id) return reply.code(404).send({ error: 'Not found.' })
+    const reader = await currentReader(req)
+    const voter = voterId(reader ? Number(reader.id) : null, device(req))
+    return { ...(await reactionCounts(id)), mine: await myReaction(id, voter) }
+  })
+
+  app.post('/headlines/item/:id/reaction', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    const id = itemParam(req)
+    if (!id) return reply.code(404).send({ error: 'Not found.' })
+    const p = z.object({ value: z.union([z.literal(1), z.literal(-1), z.literal(0)]), device: z.string().max(64).optional() }).safeParse(req.body ?? {})
+    if (!p.success) return reply.code(400).send({ error: 'Bad request.' })
+    const reader = await currentReader(req)
+    const voter = voterId(reader ? Number(reader.id) : null, device(req, p.data))
+    if (!voter) return reply.code(400).send({ error: 'This browser could not be recognised. Allow site storage and try again.' })
+    const known = await q('SELECT 1 FROM headline_items WHERE id = $1', [id])
+    if (!known.length) return reply.code(404).send({ error: 'Not found.' })
+    const answer = await setReaction(id, voter, p.data.value)
+    await bump('reactions')
+    return answer
+  })
+
+  app.get('/headlines/most-liked', async (req, reply) => {
+    const p = z.object({ limit: z.coerce.number().int().min(1).max(10).optional() }).safeParse(req.query ?? {})
+    reply.header('Cache-Control', 'public, max-age=60')
+    return mostLiked(p.success ? (p.data.limit ?? 5) : 5)
+  })
+
+  app.post('/headlines/item/:id/report', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    if (!sameOrigin(req)) return reply.code(403).send(notSite)
+    const id = itemParam(req)
+    if (!id) return reply.code(404).send({ error: 'Not found.' })
+    const p = z.object({ reason: z.enum(REPORT_REASONS), note: z.string().trim().max(500).optional(), device: z.string().max(64).optional() }).safeParse(req.body ?? {})
+    if (!p.success) return reply.code(400).send({ error: 'Choose what is wrong.' })
+    const reader = await currentReader(req)
+    // One report per reason per reader (or browser, or failing both, per address for the day).
+    const reporter = voterId(reader ? Number(reader.id) : null, device(req, p.data)) ?? `v:${visitorHash(req)}`
+    const ok = await reportItem(id, p.data.reason, p.data.note || null, reporter)
+    if (!ok) return reply.code(404).send({ error: 'Not found.' })
+    return { ok: true }
+  })
+
   app.get('/headlines/search', async (req, reply) => {
     const p = z.object({ q: z.string().trim().min(2).max(100) }).safeParse(req.query ?? {})
     if (!p.success) return reply.code(400).send({ error: 'Bad request.' })
@@ -69,6 +163,27 @@ export async function headlinesRoutes(app: FastifyInstance) {
     admin.addHook('onSend', async (_req, reply) => {
       reply.header('Cache-Control', 'no-store')
     })
-    admin.get('/admin/headlines', async () => headlinesStatus())
+    admin.get('/admin/headlines', async () => ({ ...(await headlinesStatus()), details: await detailsUsage() }))
+    admin.get('/admin/headlines/reports', async (req) => {
+      const p = z.object({ status: z.enum(['open', 'done', 'dismissed', 'all']).default('open') }).parse(req.query ?? {})
+      const rows = await q(
+        `SELECT r.id, r.item_id, r.title, r.url, r.outlet, r.reason, r.note, r.status, r.created_at, r.handled_at, u.name AS handled_by_name,
+           (SELECT count(*)::int FROM headline_reports x WHERE x.item_id = r.item_id AND x.status = 'open') AS open_for_item
+         FROM headline_reports r LEFT JOIN users u ON u.id = r.handled_by
+         WHERE ($1 = 'all' OR r.status = $1) ORDER BY r.created_at DESC LIMIT 200`,
+        [p.status]
+      )
+      const counts = await q<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM headline_reports GROUP BY status')
+      return { reports: rows, counts: Object.fromEntries(counts.map((c) => [c.status, c.n])) }
+    })
+    admin.patch('/admin/headlines/reports/:id', async (req, reply) => {
+      const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params)
+      const { status } = z.object({ status: z.enum(['open', 'done', 'dismissed']) }).parse(req.body ?? {})
+      const user = userOf(req)
+      const r = await q('UPDATE headline_reports SET status = $2, handled_by = $3, handled_at = CASE WHEN $2 = \'open\' THEN NULL ELSE now() END WHERE id = $1 RETURNING id, item_id', [id, status, user.id])
+      if (!r.length) return reply.code(404).send({ error: 'Not found.' })
+      await audit(user, 'headline_report.' + status, String(id), { item: r[0].item_id })
+      return { ok: true }
+    })
   })
 }

@@ -10,6 +10,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { LineChart, SERIES, ShareBar, niceTicks } from './charts'
 import { FormChips } from './live'
+import { TeamBadge, crestOf } from './TeamBadge'
 import { ordinal } from './TeamView'
 import { Competition } from '@/live/sport'
 import type { Analytics, Result } from '@/live/sportStats'
@@ -53,10 +54,10 @@ export function SportAnalytics({ comp, analytics, onTeam }: { comp: Competition;
   const maxPts = Math.max(0, ...race.flatMap((x) => x.pts.filter((v): v is number => v !== null)))
 
   // In form: points (or wins) from the last five games.
-  const inForm = [...a.teams].filter((t) => t.form.length >= 3).sort((x, y) => (football ? formPoints(y.form) - formPoints(x.form) : y.form.filter((f) => f === 'W').length - x.form.filter((f) => f === 'W').length) || y.all.p - x.all.p).slice(0, 5)
+  const inForm = [...a.teams].filter((t) => t.form.length >= 3).sort((x, y) => (football ? formPoints(y.form) - formPoints(x.form) : y.form.filter((f) => f === 'W').length - x.form.filter((f) => f === 'W').length) || y.all.p - x.all.p).slice(0, 8)
 
   const proj = a.projection
-  const projRows = proj ? (allProjection ? proj.rows : proj.rows.slice(0, 6)) : []
+  const projRows = proj ? (allProjection ? proj.rows : proj.rows.slice(0, 8)) : []
 
   return (
     <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -116,7 +117,7 @@ export function SportAnalytics({ comp, analytics, onTeam }: { comp: Competition;
             {inForm.map((t, i) => (
               <li key={t.team} className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-2 border-t border-rule py-2 first:border-t-0">
                 <span className="text-[13px] text-muted tabular-nums">{i + 1}</span>
-                <button type="button" onClick={() => onTeam(t.team)} className="truncate text-left text-[14.5px] decoration-signal decoration-2 underline-offset-4 hover:underline">{t.team}</button>
+                <button type="button" onClick={() => onTeam(t.team)} className="flex min-w-0 items-center gap-2 text-left text-[14.5px] decoration-signal decoration-2 underline-offset-4 hover:underline"><TeamBadge team={t.team} logo={crestOf(comp, t.team)} size={20} /><span className="truncate">{t.team}</span></button>
                 <span className="flex items-center gap-2">
                   <FormChips form={t.form} small />
                   <b className="w-8 text-right text-[14px] tabular-nums">{football ? formPoints(t.form) : t.form.filter((f) => f === 'W').length}</b>
@@ -143,7 +144,7 @@ export function SportAnalytics({ comp, analytics, onTeam }: { comp: Competition;
               {a.scorers.rows.slice(0, 8).map((r) => (
                 <tr key={`${r.player}-${r.team}`} className="border-t border-rule">
                   <td className="py-1.5 text-muted">{r.rank}</td>
-                  <td className="py-1.5"><span className="block truncate">{r.player}</span><span className="block truncate text-[12px] text-muted">{r.team}</span></td>
+                  <td className="py-1.5"><span className="block truncate">{r.player}</span><span className="flex items-center gap-1.5 truncate text-[12px] text-muted"><TeamBadge team={r.team} logo={crestOf(comp, r.team)} size={14} /><span className="truncate">{r.team}</span></span></td>
                   <td className="px-1.5 text-right font-semibold">{r.goals}</td>
                   <td className="px-1.5 text-right text-muted">{r.assists ?? '–'}</td>
                 </tr>
@@ -174,7 +175,7 @@ export function SportAnalytics({ comp, analytics, onTeam }: { comp: Competition;
               {projRows.map((r) => (
                 <tr key={r.team} className="border-t border-rule">
                   <td className="py-1.5 text-muted">{r.projectedPos}</td>
-                  <td className="truncate py-1.5"><button type="button" onClick={() => onTeam(r.team)} className="text-left hover:underline">{r.team}</button></td>
+                  <td className="py-1.5"><button type="button" onClick={() => onTeam(r.team)} className="flex min-w-0 items-center gap-2 text-left hover:underline"><TeamBadge team={r.team} logo={crestOf(comp, r.team)} size={18} /><span className="truncate">{r.team}</span></button></td>
                   <td className="px-1.5 text-right text-muted">{r.ppg.toFixed(2)}</td>
                   <td className="px-1.5 text-right font-semibold">{r.projectedPts}</td>
                   <td className="pl-1 text-right text-[12px] text-muted">

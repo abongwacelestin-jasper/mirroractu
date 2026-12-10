@@ -8,6 +8,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { LineChart, positionTicks } from './charts'
 import { FormChips, MatchState } from './live'
+import { TeamBadge, crestOf } from './TeamBadge'
 import { Modal } from '@/components/overlays/Modal'
 import { Competition, byWinRate, hasScore } from '@/live/sport'
 import type { Analytics, Split, TeamGame } from '@/live/sportStats'
@@ -54,7 +55,7 @@ export function TeamView({ comp, team, analytics, onClose, onMatch }: { comp: Co
       {open && (
         <>
           <p className="pr-10 text-[12.5px] font-semibold uppercase tracking-[0.12em] text-muted">{comp!.name}</p>
-          <h2 className="mt-1 pr-10 text-[28px] font-extrabold tracking-[-0.03em]">{team}</h2>
+          <h2 className="mt-2 flex items-center gap-3.5 pr-10 text-[28px] font-extrabold tracking-[-0.03em]"><TeamBadge team={team!} logo={crestOf(comp, team!)} size={48} />{team}</h2>
           {row && (
             <p className="mt-1 text-[15px] text-muted">
               {row.group ? `${row.group}, ` : ''}
@@ -147,8 +148,8 @@ export function TeamView({ comp, team, analytics, onClose, onMatch }: { comp: Co
                   <ul className="text-[14px] tabular-nums">
                     {s.last.map((g) => (
                       <li key={g.id} className="flex items-center justify-between gap-3 border-t border-rule py-1.5 first:border-t-0">
-                        <button type="button" onClick={() => onMatch?.(g.id)} disabled={!onMatch} className="truncate text-left enabled:hover:underline">
-                          <span className="text-muted">{g.venue === 'H' ? 'v' : 'at'}</span> {g.opp}
+                        <button type="button" onClick={() => onMatch?.(g.id)} disabled={!onMatch} className="flex min-w-0 items-center gap-2 text-left enabled:hover:underline">
+                          <span className="text-muted">{g.venue === 'H' ? 'v' : 'at'}</span> <TeamBadge team={g.opp} logo={crestOf(comp, g.opp)} size={18} /><span className="truncate">{g.opp}</span>
                         </button>
                         <span className="flex-none"><b className={twMerge('mr-1.5 font-semibold', g.res === 'L' && 'text-muted')}>{g.res}</b>{g.gf}–{g.ga}</span>
                       </li>
@@ -166,7 +167,7 @@ export function TeamView({ comp, team, analytics, onClose, onMatch }: { comp: Co
                 {fixtures.filter((m) => m.status !== 'ft').map((m) => (
                   <li key={m.id} className="border-t border-rule first:border-t-0">
                     <button type="button" onClick={() => onMatch?.(m.id)} className="flex w-full items-center justify-between gap-3 py-1.5 text-left hover:underline">
-                      <span className="truncate">{m.home === team ? `v ${m.away}` : `at ${m.home}`}{hasScore(m) ? `, ${m.hs}–${m.as}` : ''}</span>
+                      <span className="flex min-w-0 items-center gap-2"><span className="text-muted">{m.home === team ? 'v' : 'at'}</span><TeamBadge team={m.home === team ? m.away : m.home} logo={m.home === team ? m.awayLogo : m.homeLogo} size={18} /><span className="truncate">{m.home === team ? m.away : m.home}{hasScore(m) ? `, ${m.hs}–${m.as}` : ''}</span></span>
                       <MatchState m={m} />
                     </button>
                   </li>

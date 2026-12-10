@@ -1,10 +1,12 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { LiveWire } from '@/components/live/LiveFeed'
 import { SportHub } from '@/components/sport/SportHub'
+import { MatchStrip, SportHero, SportNews } from '@/components/sport/SportFront'
+import { DeskHeader } from '@/components/layout/DeskHeader'
 import { useToast } from '@/components/overlays/Toast'
 import { Commodities, DeskLive, Freshness, LeagueTable } from '@/components/live/LiveHub'
 import { TrendingList, WebTrends } from '@/components/feed/WebTrends'
@@ -13,7 +15,7 @@ import { DeskFeed } from '@/components/feed/Headlines'
 import { OursMark, StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
-import { Button, Container, Hl, MonoDate, PageHeader, Pill, TextLink } from '@/components/ui'
+import { Container, Hl, MonoDate, Pill, TextLink } from '@/components/ui'
 import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
 import { useHeadlines } from '@/live/headlines'
 import { DEMO } from '@/lib/demo'
@@ -57,6 +59,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   // The desk's feed from other outlets: its own list (Africa: with every African edition's), newest first.
   const web = useHeadlines(id, id === 'africa' ? 80 : 25)
   const hasWeb = !!web?.configured && web.items.length > 0
+  // The newest headline leads the header; the feed below starts from the next one.
+  const deskList = useMemo(() => (web ? { ...web, items: web.items.slice(1) } : null), [web])
 
   const confirmed = all.reduce((n, s) => n + s.ok.length, 0)
   const unresolved = all.reduce((n, s) => n + s.un.length, 0)
@@ -97,39 +101,18 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
   return (
     <>
-      <PageHeader
-        title={cat.name}
-        intro={cat.blurb}
-        aside={
-          <div className="flex w-full flex-col gap-4 lg:w-auto lg:items-end lg:gap-5">
-            {all.length > 0 && !deskFresh && (
-              <p className="text-[14px] text-mirror-light lg:text-right">Our last {cat.name} story: <b className="font-semibold text-white">{storyDate(all[0], true)}</b></p>
-            )}
-            {all.length > 0 && deskFresh && <dl className="grid grid-cols-4 border-y border-rule-dark py-3 lg:flex lg:gap-x-9 lg:border-0 lg:py-0">
-              {[
-                ['Stories', all.length],
-                ['Confirmed', confirmed],
-                ['Still open', unresolved],
-                ['Latest', all[0] ? storyDate(all[0]) : '—'],
-              ].map(([t, v]) => (
-                <div key={t}>
-                  <dt className="text-[12px] text-mirror sm:text-[13px]">{t}</dt>
-                  <dd className="whitespace-nowrap text-[20px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[26px]">{typeof v === 'number' ? <CountUp value={v} /> : v}</dd>
-                </div>
-              ))}
-            </dl>}
-            <Button
-              variant={following ? 'solid' : 'line'}
-              aria-pressed={following}
-              className="w-full border-white/35 text-white hover:border-white hover:bg-white/10 aria-pressed:border-signal aria-pressed:bg-signal aria-pressed:text-ink lg:w-auto"
-              onClick={() => {
-                toggleFollow(id)
-                toast(following ? `Stopped following ${cat.name}` : `Following ${cat.name}. It now leads your front page.`)
-              }}>
-              {following ? `Following ${cat.name}` : `Follow ${cat.name}`}
-            </Button>
-          </div>
-        }
+      <DeskHeader
+        cat={cat}
+        web={hasWeb ? web : null}
+        following={following}
+        onFollow={() => {
+          toggleFollow(id)
+          toast(following ? `Stopped following ${cat.name}` : `Following ${cat.name}. It now leads your front page.`)
+        }}
+        lastStory={all.length > 0 && !deskFresh ? storyDate(all[0], true) : undefined}
+        stats={all.length > 0 && deskFresh ? [['Stories', all.length], ['Confirmed', confirmed], ['Still open', unresolved], ['Latest', all[0] ? storyDate(all[0]) : '—']] : undefined}
+        hero={id === 'sport' ? <SportHero top={hasWeb ? web!.items[0] : undefined} /> : undefined}
+        strip={id === 'sport' ? <MatchStrip /> : undefined}
       />
       <Container>
 
@@ -150,7 +133,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       </div>
       )}
 
-      {id === 'sport' && <SportHub />}
+      {id === 'sport' && <SportHub between={hasWeb ? <SportNews list={web!} /> : undefined} />}
 
       {/* Topic filters and order only when there are stories to filter. */}
       {deskFresh && all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[58px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
@@ -185,7 +168,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
           {deskFresh && ours(true)}
           {/* What other outlets are reporting on this desk, newest first: each opens its own page here. */}
-          {hasWeb && <div className={deskFresh ? 'mt-16' : ''}><DeskFeed list={web!} deskName={cat.name} /></div>}
+          {hasWeb && id !== 'sport' && web!.items.length > 1 && <div id="desk-feed" className={twMerge('scroll-mt-28', deskFresh ? 'mt-16' : '')}><DeskFeed list={deskList!} deskName={cat.name} /></div>}
           {/* The live data that belongs to the desk (rates, weather), each with its source. */}
           {!all.length && <DeskLive desk={id} />}
           {!deskFresh && lead && (

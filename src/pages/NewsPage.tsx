@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { ArrowUpRight, Lock } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
@@ -14,7 +14,13 @@ import { Container, Hl, MonoDate, TextLink } from '@/components/ui'
 import { CategoryId, getCategory, isFresh, newestFirst, sectionPath, STORIES, storyDate, storyPath } from '@/data'
 import { getCountry } from '@/data/geo'
 import { ago } from '@/live/webTrends'
-import { useHeadlineItem } from '@/live/headlines'
+import { useHeadlineDetails, useHeadlineItem, useVisibleHeadlines } from '@/live/headlines'
+import { CiteDialog, Coins } from '@/components/news/CiteDialog'
+import { NewsActionBar, ReportDialog, useSpeech } from '@/components/news/NewsActions'
+import { AtAGlance, BackgroundSection, CoverageTimeline, Fact, MostLiked, WhyNow } from '@/components/news/NewsSections'
+import { SITE_ORIGIN, ShareSheet, shareOrOpen } from '@/components/news/ShareSheet'
+import { Work, parseName } from '@/lib/cite'
+import { useTextSize } from '@/lib/store'
 import { SideBlock } from '@/pages/SectionPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
@@ -23,6 +29,14 @@ const fullTime = (iso: string) => {
     return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso))
   } catch {
     return iso
+  }
+}
+const languageName = (code: string | null) => {
+  if (!code) return null
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code.split('-')[0]) ?? code
+  } catch {
+    return code
   }
 }
 const domainOf = (url: string | null) => {
@@ -34,16 +48,50 @@ const domainOf = (url: string | null) => {
 }
 
 /**
- * A headline from another outlet, on MirrorActu: /news/:id. What the outlet published about it
- * (headline, its own short description, picture, time), where it came from (desk, country), a
- * clear button to the full story at the outlet, the same event from other outlets, more from the
- * desk and the country, and our own stories on the desk. Never the article's text. Labelled as not
- * our reporting; search engines are told not to index it and that the outlet's page is the
- * original (server/src/seo.ts writes the same for the first load).
+ * A headline from another outlet, on MirrorActu: /news/:id. Everything we may show about it, and
+ * never the article's text:
+ *   - what the outlet published (headline, its own summary, picture, time) and a clear button to
+ *     the full story at the outlet, with a paywall notice when the outlet declares one;
+ *   - At a glance: outlet, bylines, times, section, read time, language, country, desk, tags,
+ *     when we found it and how many outlets report it (the publisher's own metadata, read from
+ *     its page's <head> by the API: server/src/headlines/publisher.ts);
+ *   - Why this is in the news: matching searches and Wikipedia reading, and the country's live
+ *     figures when relevant; Coverage: the same story across outlets as a timeline;
+ *   - Background: Wikipedia's summaries (CC BY-SA 4.0) of the country and names in the headline;
+ *   - actions: like/dislike (counted), save, share (with a QR code), listen, cite (the original
+ *     article), follow, hide the outlet, report a problem.
+ * Labelled as not our reporting; search engines are told not to index it and that the outlet's
+ * page is the original (server/src/seo.ts writes the same for the first load).
  */
 export function NewsPage() {
   const { itemId } = useParams()
   const data = useHeadlineItem(itemId)
+  const details = useHeadlineDetails(itemId)
+  const [size] = useTextSize()
+  const [shareOpen, setShareOpen] = useState(false)
+  const [citeOpen, setCiteOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const meta = details?.publisher.status === 'ok' ? details.publisher : null
+  const summary = details?.publisher.description ?? data?.item.description ?? null
+  const speech = useSpeech(data ? `${data.item.title}. ${summary ?? ''}` : '', data?.item.lang ?? null)
+  const work: Omit<Work, 'accessed'> | null = useMemo(() => {
+    if (!data) return null
+    const outlet = data.item.source.name ?? domainOf(data.item.url) ?? 'Unknown outlet'
+    return {
+      id: `news-${data.item.id}`,
+      title: data.item.title,
+      authors: meta?.authors.length ? meta.authors.map(parseName) : [{ literal: outlet }],
+      site: meta?.siteName ?? outlet,
+      publisher: outlet,
+      published: data.item.publishedAt ?? meta?.publishedAt ?? null,
+      updated: meta?.modifiedAt ?? null,
+      url: meta?.canonical ?? data.item.url,
+      lang: data.item.lang,
+    }
+  }, [data, meta])
+  const coverageAll = useVisibleHeadlines(data?.coverage ?? [])
+  const relatedAll = useVisibleHeadlines(data?.related ?? [])
+  const countryAll = useVisibleHeadlines(data?.country ?? [])
 
   // The outlet's article is the original: say so to search engines that run scripts, while this page is open.
   useEffect(() => {
@@ -67,7 +115,11 @@ export function NewsPage() {
   if (data === undefined) return <NewsSkeleton />
   if (data === null) return <NotFoundPage />
 
-  const { item, from, related, coverage } = data
+  const { from } = data
+  const related = relatedAll
+  const coverage = coverageAll
+  // The publisher's own picture when GNews sent none (shown only where pictures are on).
+  const item = !data.item.image && meta?.image && data.images ? { ...data.item, image: meta.image } : data.item
   const outlet = item.source.name ?? 'the outlet'
   const domain = domainOf(item.source.url) ?? domainOf(item.url)
   const place = item.country && getCountry(item.country).code === item.country ? getCountry(item.country) : null
@@ -75,13 +127,32 @@ export function NewsPage() {
   const desk = desks[0]
   // Our own stories on the same desks, or about the same country: newest first.
   const ours = newestFirst(STORIES.filter((s) => s.cats.some((c) => data.desks.includes(c)) || (place && (s.countries ?? []).includes(place.code)))).slice(0, 3)
-  const fromCountry = data.country
+  const fromCountry = countryAll
 
   // Live data that belongs to the desk, for the side column.
   const deskId = desk?.id
   const liveKinds: ('fx' | 'weather' | 'sport' | 'trend')[] =
     deskId === 'business' ? ['fx'] : deskId === 'sport' ? ['sport'] : deskId === 'climate' ? ['weather'] : deskId === 'africa' ? ['fx', 'weather'] : ['weather', 'fx']
   const published = item.publishedAt ? fullTime(item.publishedAt) : null
+  const byline = meta?.authors.length ? meta.authors.join(', ').replace(/, ([^,]*)$/, ' and $1') : null
+  const outlets = new Set([item, ...coverage].map((h) => h.source.name ?? h.url)).size
+  const updated = meta?.modifiedAt && item.publishedAt && new Date(meta.modifiedAt).getTime() - new Date(item.publishedAt).getTime() > 10 * 60000 ? meta.modifiedAt : null
+  const facts: Fact[] = [
+    { term: 'Outlet', value: <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2"><OutletIcon h={item} size={16} /><span translate="no">{meta?.siteName ?? outlet}</span>{domain && <a href={item.source.url ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all font-normal text-muted underline-offset-2 hover:underline" translate="no">{domain}</a>}</span> },
+    { term: 'Byline', value: byline ? <span translate="no">{byline}</span> : <span className="font-normal text-muted">{details === undefined ? 'Looking…' : 'Not given'}</span> },
+    ...(item.publishedAt ? [{ term: 'Published', value: <time dateTime={item.publishedAt}>{published}</time> }] : []),
+    ...(updated ? [{ term: 'Updated', value: <time dateTime={updated}>{fullTime(updated)}</time> }] : []),
+    ...(meta?.section ? [{ term: 'Section', value: <span translate="no">{meta.section}</span> }] : []),
+    ...(meta?.readMinutes ? [{ term: 'Read time', value: `About ${meta.readMinutes} min at ${outlet}` }] : []),
+    ...(item.lang ? [{ term: 'Language', value: languageName(meta?.lang ?? item.lang) }] : []),
+    ...(place ? [{ term: 'Country', value: place.name }] : []),
+    ...(desks.length ? [{ term: 'Desk', value: <span className="flex flex-wrap gap-x-3">{desks.map((c) => <Link key={c.id} to={sectionPath(c.id as CategoryId)} className="underline decoration-signal decoration-2 underline-offset-4">{c.name}</Link>)}</span> }] : []),
+    ...(meta?.paywalled ? [{ term: 'Access', value: `Paywalled at ${outlet}`, tone: 'signal' as const }] : []),
+    ...(meta?.keywords.length ? [{ term: 'Tags', value: <span className="font-normal" translate="no">{meta.keywords.slice(0, 6).join(', ')}</span> }] : []),
+    { term: 'Found on MirrorActu', value: <span>Via {data.credit.name}, <time dateTime={item.firstSeen}>{ago(item.firstSeen)}</time></span> },
+    { term: 'Coverage', value: outlets > 1 ? `${outlets} outlets reporting this` : 'Only this outlet so far' },
+  ]
+  const share = () => shareOrOpen(item.title, `/news/${item.id}`, () => setShareOpen(true))
 
   return (
     <article>
@@ -119,10 +190,23 @@ export function NewsPage() {
                     <span className="hidden text-mirror sm:inline">, {published}</span>
                   </span>
                 )}
-                <span className="text-[13.5px] leading-tight">
-                  <span className="block text-mirror">Found here</span>
-                  <time dateTime={item.firstSeen} className="font-semibold">{ago(item.firstSeen)}</time>
-                </span>
+                {byline ? (
+                  <span className="min-w-0 text-[13.5px] leading-tight">
+                    <span className="block text-mirror">By</span>
+                    <span className="font-semibold" translate="no">{byline}</span>
+                  </span>
+                ) : (
+                  <span className="text-[13.5px] leading-tight">
+                    <span className="block text-mirror">Found here</span>
+                    <time dateTime={item.firstSeen} className="font-semibold">{ago(item.firstSeen)}</time>
+                  </span>
+                )}
+                {meta?.readMinutes && (
+                  <span className="text-[13.5px] leading-tight">
+                    <span className="block text-mirror">Length</span>
+                    <span className="font-semibold">{meta.readMinutes} min read</span>
+                  </span>
+                )}
               </div>
 
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
@@ -136,7 +220,11 @@ export function NewsPage() {
                   <span>Read the full story at <span translate="no">{outlet}</span></span>
                   <ArrowUpRight className="size-[18px] transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
                 </a>
-                <span className="text-[13px] text-mirror">Opens {domain ?? 'their site'} in a new tab.</span>
+                {meta?.paywalled ? (
+                  <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-white"><Lock className="size-3.5 text-signal" aria-hidden="true" /> Paywalled at <span translate="no">{outlet}</span>: you may need a subscription.</span>
+                ) : (
+                  <span className="text-[13px] text-mirror">Opens {domain ?? 'their site'} in a new tab.</span>
+                )}
               </div>
             </div>
 
@@ -155,23 +243,43 @@ export function NewsPage() {
         <div aria-hidden="true" className="axis-x draw-x h-0.5" />
       </header>
 
+      {/* What a reader can do with it. */}
+      <div className="border-b border-rule bg-white">
+        <Container className="py-2.5">
+          <NewsActionBar
+            item={item}
+            reactions={details?.reactions}
+            speech={speech}
+            onShare={share}
+            onCite={() => setCiteOpen(true)}
+            onReport={() => setReportOpen(true)}
+            desk={desk ? { id: desk.id, name: desk.name } : null}
+            place={place ? { code: place.code, name: place.name } : null}
+          />
+        </Container>
+      </div>
+
       <Container className="pb-16 pt-8 lg:pb-24 lg:pt-12">
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-x-10">
           <div className="min-w-0 lg:col-span-8">
             {/* Not ours: said before anything else the outlet wrote. */}
             <p className="flex items-start gap-3 rounded-[var(--radius-media)] bg-paper px-4 py-3.5 text-[14px] text-muted">
               <OtherMark className="mt-[4px]" />
-              <span><b className="font-semibold text-ink">Not MirrorActu reporting.</b> This is {outlet}’s headline{item.description ? ' and its own short summary, as they published them' : ', as they published it'}. We have not checked it. The full story is on {outlet}’s site. <Link to="/how-we-work" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">How we work</Link></span>
+              <span><b className="font-semibold text-ink">Not MirrorActu reporting.</b> This is {outlet}’s headline{summary ? ' and its own short summary, as they published them' : ', as they published it'}. We have not checked it. The full story is on {outlet}’s site. <Link to="/how-we-work" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">How we work</Link></span>
             </p>
 
-            {item.description ? (
+            {summary ? (
               <section aria-label={`What ${outlet} says`} className="mt-9">
                 <h2 className="flex items-center gap-2 text-[13.5px] font-semibold tracking-normal text-muted">
                   <OutletIcon h={item} size={16} /> <span>What <span translate="no">{outlet}</span> says</span>
                 </h2>
-                <blockquote cite={item.url} className="mt-3 max-w-[36em] border-l-[3px] border-ink pl-5 font-serif text-[22px] leading-[1.45] sm:pl-6 sm:text-[26px]" lang={item.lang ?? undefined}>
-                  {item.description}
+                <blockquote cite={item.url} className={twMerge('mt-3 max-w-[36em] border-l-[3px] border-ink pl-5 font-serif leading-[1.45] sm:pl-6', size === 'l' ? 'text-[25px] sm:text-[30px]' : 'text-[22px] sm:text-[26px]')} lang={item.lang ?? undefined}>
+                  {summary}
                 </blockquote>
+                <p className="mt-3 pl-5 text-[13px] text-muted sm:pl-6">
+                  {details?.publisher.description && details.publisher.description !== item.description ? `${outlet}’s own preview of the article, from its page.` : `${outlet}’s own summary, as published.`}{' '}
+                  <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">The full story is at {outlet}</a>
+                </p>
               </section>
             ) : (
               <p className="mt-9 max-w-[52ch] font-serif text-[20px] leading-[1.5] text-muted sm:text-[22px]">
@@ -179,13 +287,25 @@ export function NewsPage() {
               </p>
             )}
 
+            <AtAGlance facts={facts} className="mt-14" />
+            {details === undefined && <p className="mt-3 flex items-center gap-2 text-[13px] text-muted"><span className="size-2 animate-pulse rounded-full bg-signal" aria-hidden="true" /> Reading {outlet}’s page for its byline and details…</p>}
+
+            {details && (
+              <div className="mt-14">
+                <WhyNow signals={details.signals} title={item.title} country={item.country ?? data.from.country} desk={desk?.id ?? null} />
+              </div>
+            )}
+
             {coverage.length > 0 && (
-              <section aria-labelledby="coverage" data-reveal className="mt-14">
-                <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
-                <h2 id="coverage" className="text-[26px] font-bold tracking-[-0.03em]">The same story, from other outlets</h2>
-                <p className="mt-1.5 text-[14px] text-muted">Headlines that look like the same event, newest first. Compare how each outlet tells it.</p>
-                <ul className="mt-3 border-t border-rule">{coverage.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>
-              </section>
+              <div data-reveal className="mt-14">
+                <CoverageTimeline current={item} others={coverage} />
+              </div>
+            )}
+
+            {details && details.background.length > 0 && (
+              <div data-reveal className="mt-14">
+                <BackgroundSection items={details.background} />
+              </div>
             )}
 
             {related.length > 0 && (
@@ -219,15 +339,11 @@ export function NewsPage() {
           <aside className="min-w-0 lg:col-span-4">
             <StickyRail offset={92} from={1024}>
               <SideBlock title="About this page">
-                <dl className="grid grid-cols-[auto_1fr] gap-x-[18px] gap-y-2 pt-2 text-[14px]">
-                  <dt className="text-muted">Reported by</dt><dd translate="no">{outlet}</dd>
-                  {desks.length > 0 && <><dt className="text-muted">Desk</dt><dd>{desks.map((c) => c.name).join(', ')}</dd></>}
-                  {place && <><dt className="text-muted">Country</dt><dd>{place.name}</dd></>}
-                  <dt className="text-muted">Checked by us</dt><dd>No. This is another outlet’s reporting.</dd>
-                  <dt className="text-muted">Found</dt><dd>Via {data.credit.name}, <time dateTime={item.firstSeen}>{ago(item.firstSeen)}</time></dd>
-                </dl>
-                <p className="mt-3 text-[13px] text-muted">We show other outlets’ headlines and their own short summaries so you can see what is being reported, and link to the original for the full story.</p>
+                <p className="pt-1 text-[14px] text-muted">We show other outlets’ headlines, their own short summaries and facts about the article, so you can see what is being reported. The full story is always at the outlet. We have not checked it.</p>
+                <p className="mt-3 text-[14px]"><button type="button" onClick={() => setCiteOpen(true)} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cite the original article</button></p>
               </SideBlock>
+
+              <MostLiked exclude={item.id} />
 
               {ours.length > 0 && (
                 <SideBlock title={`From MirrorActu${desk ? `, ${desk.name}` : ''}`}>
@@ -252,6 +368,11 @@ export function NewsPage() {
           </aside>
         </div>
       </Container>
+
+      {work && <Coins work={work} />}
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} title={item.title} path={`/news/${item.id}`} note={<>Shared links open this page on MirrorActu, which links to {outlet}’s original.</>} />
+      {work && <CiteDialog open={citeOpen} onClose={() => setCiteOpen(false)} work={work} origin={{ outlet, viaUrl: `${SITE_ORIGIN}/news/${item.id}` }} />}
+      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={item.id} title={item.title} />
     </article>
   )
 }

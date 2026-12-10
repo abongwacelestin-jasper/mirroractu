@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, Bookmark, EyeOff, Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -7,6 +7,8 @@ import { Container, Hl, LiveDot, MonoDate } from '@/components/ui'
 import { getCountry } from '@/data/geo'
 import { ago } from '@/live/webTrends'
 import { Headline, HeadlineList, newsPath, useHeadlines } from '@/live/headlines'
+import { ActionMenu, useHideOutlet, useSaveHeadline } from '@/components/news/NewsActions'
+import { useShare } from '@/lib/share'
 
 /**
  * "Headlines from around the web": what other outlets are reporting, from GNews. Not MirrorActu
@@ -319,7 +321,7 @@ export function HeadlineCard({ h, dark = false, as = 'article', size = 'md' }: {
         </Link>
         <div className="mt-3 flex items-start justify-between gap-2">
           <SourceLine h={h} dark={dark} noName />
-          <OutLink h={h} dark={dark} />
+          <span className="-my-1 flex flex-none items-center gap-0.5"><OutLink h={h} dark={dark} /><HeadlineMenu h={h} dark={dark} /></span>
         </div>
         {h.description && <p className={twMerge('mt-1.5 line-clamp-3 font-serif text-[16px] leading-[1.45]', dark ? 'text-mirror' : 'text-muted')} lang={h.lang ?? undefined}>{h.description}</p>}
       </Tag>
@@ -332,7 +334,7 @@ export function HeadlineCard({ h, dark = false, as = 'article', size = 'md' }: {
       </Link>
       <div className="mt-3.5 flex items-start justify-between gap-2">
         <SourceLine h={h} dark={dark} icon />
-        <OutLink h={h} dark={dark} />
+        <span className="-my-1 flex flex-none items-center gap-0.5"><OutLink h={h} dark={dark} /><HeadlineMenu h={h} dark={dark} /></span>
       </div>
       <h3 className={twMerge('mt-2 font-bold tracking-[-0.022em]', feature ? 'text-[clamp(26px,2.6vw,38px)] leading-[1.04]' : 'text-[19px] leading-[1.18]', dark ? 'text-white' : 'text-ink')}><Title h={h} dark={dark} /></h3>
       {h.description && <p className={twMerge('mt-2 font-serif leading-[1.45]', feature ? 'line-clamp-4 text-[18px]' : 'line-clamp-3 text-[16px]', dark ? 'text-mirror' : 'text-muted')} lang={h.lang ?? undefined}>{h.description}</p>}
@@ -415,6 +417,26 @@ export function SourceLine({ h, dark = false, small = false, icon = false, noNam
         </time>
       )}
     </p>
+  )
+}
+
+/** A card's own small menu: save, share, hide the outlet. The full set is on the headline's page. */
+export function HeadlineMenu({ h, dark = false }: { h: Headline; dark?: boolean }) {
+  const save = useSaveHeadline(h)
+  const hide = useHideOutlet()
+  const share = useShare()
+  const name = h.source.name
+  return (
+    <ActionMenu
+      compact
+      dark={dark}
+      label={`Actions for “${h.title.slice(0, 60)}”`}
+      items={[
+        { label: save.isSaved ? 'Remove from Saved' : 'Save for later', icon: <Bookmark className="size-4" fill={save.isSaved ? 'currentColor' : 'none'} />, onSelect: save.toggle },
+        { label: 'Share', icon: <Share2 className="size-4" />, onSelect: () => share(h.title, newsPath(h.id)) },
+        ...(name ? [{ label: `Hide ${name}`, hint: 'Leave this outlet out of your headlines', icon: <EyeOff className="size-4" />, onSelect: () => hide(name) }] : []),
+      ]}
+    />
   )
 }
 

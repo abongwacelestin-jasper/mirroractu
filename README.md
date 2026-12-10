@@ -830,6 +830,59 @@ reporting"* and *"Headlines via GNews"*.
 Public display is commercial use: GNews's Free plan does not allow it. `npx tsx src/headlines/check.ts` (in
 `server/`) checks the lists, filters, descriptions, ids, the "never the text" rule and the budget split offline.
 
+### A headline's page, complete (never the article's text)
+
+`server/src/headlines/publisher.ts`, `wiki.ts`, `details.ts`, `src/components/news/`. A `/news/<id>` page shows,
+beyond the headline and the outlet's summary: **At a glance** (outlet, bylines, published/updated, section, read time,
+language, country, desk, a paywall notice when the outlet declares one, tags, when we found it, how many outlets report
+it), **Why this is in the news** (matching Google/Wikipedia trends, and the country's exchange rate or weather when the
+headline is about money or weather), **Coverage** (the same story across outlets as a timeline) and **Background**
+(Wikipedia summaries, CC BY-SA 4.0, credited and linked).
+
+- **Publisher metadata**: the first time a page is opened (then at most daily), the API reads the publisher's article
+  page for its `<head>` and JSON-LD only: bylines, section, tags, site name, times, picture (used when GNews had none),
+  its own preview summary (shown when clearly fuller than GNews's; at most 500 characters), canonical link, language,
+  `isAccessibleForFree`, and a word count. **The article's text is never stored, returned or logged**; there is no column
+  for it and every text column is capped (`headline_meta`, migration 018). Only http(s) on ports 80/443; every address a
+  name resolves to must be public, checked at connection time and after each of at most 3 redirects; 5 s, 1.5 MB;
+  `robots.txt` obeyed (kept a day per site; unreadable means "do not fetch"); one request a second, one per site every
+  10 s, `NEWS_DETAILS_BUDGET` (2000) a day. A failure leaves GNews's data.
+- **Wikipedia**: the country, plus runs of two to four capitalised words in the title, used only when they are an
+  exact article title (no redirects, no disambiguation pages); at most three per page, each answer kept a week,
+  `NEWS_WIKIPEDIA_BUDGET` (300) a day.
+- **Reader actions**: like/dislike with public counts (one per reader: the signed-in reader, or a salted hash of a random
+  id kept in the browser; switch or take back any time), save (listed on `/saved`), share (the device's sheet on
+  phones; otherwise link, WhatsApp, X, Facebook, LinkedIn, Telegram, email and a QR code), listen (the browser's own
+  voice), cite (the original article; see below), follow the desk, switch to the country's edition, more from the
+  outlet, hide the outlet (everywhere, with undo; shown again from `/saved`), larger text, report a problem (staff see it
+  in Dashboard > Inbox > Headline reports). Cards have a small menu (save, share, hide). *Most liked on MirrorActu*
+  appears on headline pages and in the front page's right-hand column.
+- **Comments are not on `/news` pages**: `comments.story_id` is a foreign key to `stories`, so they would need a schema
+  change.
+- **Routes**: `GET /api/v1/headlines/item/:id/details`, `GET /api/v1/headlines/reactions?ids=`,
+  `GET|POST /api/v1/headlines/item/:id/reaction` (the caller's own, never cached), `GET /api/v1/headlines/most-liked`,
+  `POST /api/v1/headlines/item/:id/report`; staff: `GET /api/v1/admin/headlines/reports`,
+  `PATCH /api/v1/admin/headlines/reports/:id`.
+
+| Setting | What it does |
+|---|---|
+| `NEWS_DETAILS` | `off` stops reading publishers' pages and Wikipedia (default on) |
+| `NEWS_DETAILS_USER_AGENT` | How the fetcher names itself (default `MirrorActu/1.0 (+https://mirroractu.net/how-we-work)`) |
+| `NEWS_DETAILS_BUDGET` | Requests a day to publishers, robots.txt included (default 2000) |
+| `NEWS_WIKIPEDIA_BUDGET` | Requests a day to Wikipedia's summary API (default 300) |
+| `NEWS_PREVIEW_IMAGE` | `outlet` puts the outlet's picture in link previews of `/news` pages (default: our own card) |
+
+### Citing
+
+`src/lib/cite.ts`, `src/components/news/CiteDialog.tsx`. Every story and every `/news` page has **Cite**: APA 7, MLA 9,
+Chicago (notes-bibliography and author-date), Harvard, IEEE, Vancouver, BibTeX (`@online` with `url`/`urldate`), RIS
+and CSL-JSON, each one click to copy, `.bib`/`.ris` downloads, and an access date (today by default). A `/news` page
+cites the **original article** (the outlet's bylines when known, else the outlet as group author), with an optional
+"Found via MirrorActu" note. Our stories cite MirrorActu as author and publisher, the permanent address, dates and
+version (versions do not have addresses of their own). Pages carry Highwire Press (`citation_*`) and Dublin Core
+(`DC.*`) tags in `<head>` (`server/src/seo.ts`; for `/news` pages they describe the outlet's article) and a COinS span
+for Zotero. `/how-we-work#cite` explains it to readers.
+
 ### Newest first
 
 When our newest story is older than `VITE_STALE_AFTER_HOURS` (36), nothing of ours is presented as current: the front

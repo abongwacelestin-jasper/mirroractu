@@ -15,8 +15,9 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { checkDetails } from './check-details'
 import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
-import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -100,6 +101,10 @@ assert.ok(oneLong.length <= DESCRIPTION_MAX && oneLong.endsWith('…'), 'no sent
 const stored = { ...items[0], content: 'SECRET BODY', image: 'https://img.example/1.jpg', extra: 1 } as any
 assert.deepEqual(Object.keys(publicItem(stored, true)).sort(), ['country', 'description', 'id', 'image', 'lang', 'publishedAt', 'source', 'title', 'url'])
 assert.ok(!JSON.stringify(publicItem(stored, true)).includes('SECRET'), 'content never leaves')
+// Outlet icons and logos sent as the picture are dropped; real photos are kept.
+for (const u of ['https://s.yimg.com/cv/apiv2/default/icons/favicon_y24_48x48.svg', 'https://x.example/favicon.ico', 'https://x.example/img/site-logo.png', 'https://x.example/default-image.jpg']) assert.ok(isIconImage(u), u)
+for (const u of ['https://www.sportsnet.ca/wp-content/uploads/2026/12/Leafs-1.jpg', 'https://img1.hscicdn.com/image/upload/f_auto/lsci/db/PICTURES/CMS/400700/400758.6.jpg', 'https://x.example/2026/12/catalogue-launch.jpg']) assert.ok(!isIconImage(u), u)
+assert.equal(publicItem({ ...stored, image: 'https://s.yimg.com/cv/apiv2/default/icons/favicon_y24_48x48.svg' }, true).image, null)
 assert.equal(publicItem(stored, false).image, null, 'HEADLINES_IMAGES off: no picture')
 assert.equal(publicItem({ title: 'Old', url: 'https://old.example/a', source: { name: 'Old', url: null } } as any, true).id, itemId('https://old.example/a'), 'items stored before ids get one from their link')
 
@@ -241,4 +246,5 @@ const deskCount = lists.filter((l) => l.key.startsWith('desk:')).length
 const idlePerDay = (lists.length - deskCount) * (86400 / IDLE_S) + deskCount * (86400 / DESK_IDLE_S)
 assert.ok(idlePerDay < 650, `idle lists use ${idlePerDay} a day`)
 
-console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min).`)
+const detailsChecked = await checkDetails()
+console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min; ${detailsChecked}).`)

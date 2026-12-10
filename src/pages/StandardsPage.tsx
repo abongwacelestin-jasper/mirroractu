@@ -23,6 +23,7 @@ const NAV: [string, string][] = [
   ['live-data', 'Live data'],
   ['ethics', 'Ethics and your data'],
   ['faq', 'Questions'],
+  ['cite', 'How to cite us'],
   ['status', 'Status and contact'],
 ]
 
@@ -423,7 +424,29 @@ export function StandardsPage() {
             <Faq items={FAQ} />
           </Block>
 
-          <Block n={11} id="status" title="Status and contact" lede="What is connected today. A part that is not connected says so on screen where it would appear.">
+          <Block n={11} id="cite" title="How to cite MirrorActu" lede="For essays, papers and theses. Every story and every headline page has a Cite button with the formats below, ready to copy or download.">
+            <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+              <div>
+                <h3 className="text-[17px] font-semibold">Formats</h3>
+                <p className="mt-1 text-[15px] text-muted">APA 7, MLA 9, Chicago (notes and bibliography, and author-date), Harvard, IEEE and Vancouver as text; BibTeX, RIS and CSL-JSON files for Zotero, Mendeley, EndNote and LaTeX. The date you read it is filled in as today; change it if you read it earlier. Zotero’s browser connector also finds each story on the page by itself.</p>
+              </div>
+              <div>
+                <h3 className="text-[17px] font-semibold">Our stories</h3>
+                <p className="mt-1 text-[15px] text-muted">Cite MirrorActu as the author and publisher, with the story’s permanent address (<span className="font-mono text-[13px]">mirroractu.net/story/…</span>). That address always shows the latest version. Earlier versions are kept on record but do not have addresses of their own, so the citation gives the version number and the date you read it.</p>
+              </div>
+              <div>
+                <h3 className="text-[17px] font-semibold">Headlines from other outlets</h3>
+                <p className="mt-1 text-[15px] text-muted">Pages marked <i>Not MirrorActu reporting</i> show another outlet’s headline. Cite that outlet’s original article, not our page: the Cite button there does exactly that, with the outlet’s byline when it gives one. You can add “Found via MirrorActu” as a note if your style asks where you found it.</p>
+              </div>
+              <div>
+                <h3 className="text-[17px] font-semibold">Example</h3>
+                <p className="mt-1 font-serif text-[16px] leading-[1.5]">MirrorActu. (2026, November 22). <i>COP31 climate talks in Antalya stretch into overtime over fossil fuels and finance</i>. https://mirroractu.net/story/…</p>
+                <p className="mt-1 text-[13px] text-muted">APA 7, as the Cite button writes it. Check your institution’s style guide for the final word.</p>
+              </div>
+            </div>
+          </Block>
+
+          <Block n={12} id="status" title="Status and contact" lede="What is connected today. A part that is not connected says so on screen where it would appear.">
             <dl className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
               {STATUS.map(([t, d, state]) => (
                 <div key={t} className="border-t border-rule py-3">

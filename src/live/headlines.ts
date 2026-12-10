@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { siteSocket } from './socket'
 import { api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
+import { deviceId, useHiddenOutlets } from '@/lib/store'
 
 /**
  * One headline from another outlet (GNews). `description` is the outlet's own short summary as it
@@ -42,6 +43,29 @@ export type HeadlineItemAnswer = {
   country: Headline[]
   coverage: Headline[]
 }
+
+/** The publisher's own metadata about the article (never its text), when its page could be read. */
+export type PublisherMeta = {
+  status: 'ok' | 'none'
+  authors: string[]
+  section: string | null
+  keywords: string[]
+  siteName: string | null
+  publishedAt: string | null
+  modifiedAt: string | null
+  image: string | null
+  description: string | null
+  canonical: string | null
+  lang: string | null
+  paywalled: boolean
+  words: number | null
+  readMinutes: number | null
+  fetchedAt: string | null
+}
+export type Background = { title: string; extract: string; description: string | null; url: string; licence: { name: string; url: string } }
+export type Signal = { source: string; label: string; title: string; url: string; note: string; place: string; credit: { name: string; url: string } }
+export type HeadlineDetails = { publisher: PublisherMeta; background: Background[]; signals: Signal[]; reactions: { up: number; down: number } }
+export type Reactions = { up: number; down: number; mine: -1 | 0 | 1 }
 
 /** A headline's page on MirrorActu. */
 export const newsPath = (id: string) => `/news/${id}`
@@ -85,11 +109,35 @@ export function useHeadlines(desk?: string, limit = 10): HeadlineList | null {
   const p = new URLSearchParams({ country: country.code })
   if (desk) p.set('cat', desk)
   if (limit !== 10) p.set('limit', String(limit))
-  return useLive<HeadlineList>(`/headlines?${p}`)
+  const list = useLive<HeadlineList>(`/headlines?${p}`)
+  const [hidden] = useHiddenOutlets()
+  const key = hidden.join('|')
+  return useMemo(() => (list && hidden.length ? { ...list, items: withoutHidden(list.items, hidden) } : list), [list, key])
+}
+
+/** Leave out the outlets the reader hid (Hide this outlet). */
+export const withoutHidden = <T extends Pick<Headline, 'source'>>(items: T[], hidden: string[]) => (hidden.length ? items.filter((h) => !h.source.name || !hidden.includes(h.source.name)) : items)
+/** The same, as a hook, for any list of headlines. */
+export function useVisibleHeadlines<T extends Pick<Headline, 'source'>>(items: T[]): T[] {
+  const [hidden] = useHiddenOutlets()
+  return withoutHidden(items, hidden)
 }
 
 /** Each desk's newest headlines (GET /api/v1/headlines/desks): the front page's desk grid and The Brief. */
-export const useDeskTops = () => useLive<DeskTops>('/headlines/desks')
+export function useDeskTops(): DeskTops | null {
+  const tops = useLive<DeskTops>('/headlines/desks')
+  const [hidden] = useHiddenOutlets()
+  const key = hidden.join('|')
+  return useMemo(() => {
+    if (!tops || !hidden.length) return tops
+    const desks: DeskTops['desks'] = {}
+    for (const [k, v] of Object.entries(tops.desks)) {
+      const items = withoutHidden(v.items, hidden)
+      if (items.length) desks[k] = { ...v, items }
+    }
+    return { ...tops, desks }
+  }, [tops, key])
+}
 
 /** One headline's page (GET /api/v1/headlines/item/:id). `undefined` while loading, null when there is no such headline (any more). */
 export function useHeadlineItem(id: string | undefined): HeadlineItemAnswer | null | undefined {
@@ -131,4 +179,41 @@ export function useHeadlineSearch(query: string): Headline[] {
     }
   }, [q])
   return items
+}
+
+/**
+ * The rest of a headline's page (GET /api/v1/headlines/item/:id/details): the publisher's metadata,
+ * Wikipedia background, matching trends and reaction counts. The first visit may wait a few
+ * seconds while the API reads the publisher's page. `undefined` while loading, null when there is none.
+ */
+export function useHeadlineDetails(id: string | undefined): HeadlineDetails | null | undefined {
+  const path = id && /^[a-f0-9]{16}$/.test(id) ? `/headlines/item/${id}/details` : null
+  const [state, setState] = useState<{ path: string | null; data: HeadlineDetails | null } | null>(path && cache.has(path) ? { path, data: cache.get(path) as HeadlineDetails } : null)
+  useEffect(() => {
+    if (!path || !apiOnline) return setState({ path, data: null })
+    let alive = true
+    api<HeadlineDetails>(path, { timeoutMs: 15000 })
+      .then((d) => {
+        cache.set(path, d)
+        if (alive) setState({ path, data: d })
+      })
+      .catch(() => alive && setState({ path, data: null }))
+    return () => {
+      alive = false
+    }
+  }, [path])
+  return state && state.path === path ? state.data : undefined
+}
+
+/** Like and dislike counts and this reader's own (GET /api/v1/headlines/item/:id/reaction). Never shared. */
+export const fetchReaction = (id: string) => api<Reactions>(`/headlines/item/${id}/reaction`, { headers: { 'X-Device-Id': deviceId() } })
+/** Set this reader's reaction: 1 like, -1 dislike, 0 none. */
+export const sendReaction = (id: string, value: -1 | 0 | 1) => api<Reactions>(`/headlines/item/${id}/reaction`, { body: { value, device: deviceId() } })
+/** Report a problem with a headline's page, for staff. */
+export const sendReport = (id: string, reason: string, note: string) => api<{ ok: true }>(`/headlines/item/${id}/report`, { body: { reason, note: note || undefined, device: deviceId() } })
+
+/** "Most liked on MirrorActu" (GET /api/v1/headlines/most-liked): headlines readers liked most this week. */
+export function useMostLiked(limit = 5): (Headline & { likes: number })[] {
+  const data = useLive<{ items: (Headline & { likes: number })[] }>(`/headlines/most-liked?limit=${limit}`)
+  return useVisibleHeadlines(data?.items ?? [])
 }

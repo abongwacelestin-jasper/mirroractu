@@ -112,13 +112,19 @@ const OUTCOME: Record<Outcome, { label: string; cls: string }> = {
   L: { label: 'Lost', cls: 'bg-white text-ink ring-1 ring-inset ring-ink/40' },
 }
 
+const OUTCOME_DARK: Record<Outcome, string> = {
+  W: 'bg-white text-ink',
+  D: 'bg-white/15 text-white',
+  L: 'bg-transparent text-mirror-light ring-1 ring-inset ring-white/35',
+}
+
 /** W, D, L chips, oldest first. The letters carry the meaning; the fill only helps the eye. */
-export function FormChips({ form, className, small = false }: { form: Outcome[]; className?: string; small?: boolean }) {
+export function FormChips({ form, className, small = false, dark = false }: { form: Outcome[]; className?: string; small?: boolean; dark?: boolean }) {
   if (!form.length) return <span className="text-[12px] text-muted">No results yet</span>
   return (
     <span className={twMerge('inline-flex gap-[3px]', className)} aria-label={`Form, oldest first: ${form.map((f) => OUTCOME[f].label).join(', ')}`}>
       {form.map((f, i) => (
-        <span key={i} aria-hidden="true" className={twMerge('inline-flex items-center justify-center rounded-[3px] font-mono font-medium', small ? 'size-[18px] text-[10.5px]' : 'size-[22px] text-[12px]', OUTCOME[f].cls)}>
+        <span key={i} aria-hidden="true" className={twMerge('inline-flex items-center justify-center rounded-[3px] font-mono font-medium', small ? 'size-[18px] text-[10.5px]' : 'size-[22px] text-[12px]', dark ? OUTCOME_DARK[f] : OUTCOME[f].cls)}>
           {f}
         </span>
       ))}
