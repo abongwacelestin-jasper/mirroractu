@@ -2,6 +2,9 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
+import { StickyRail } from '@/components/layout/StickyRail'
+import { TrendingList } from '@/components/feed/WebTrends'
+import { MostLiked } from '@/components/news/NewsSections'
 import { LiveWire } from '@/components/live/LiveFeed'
 import { StoryImage } from '@/components/story/StoryImage'
 import { Container, Hl, PageHeader } from '@/components/ui'
@@ -18,7 +21,7 @@ export function AgendaPage() {
   return (
     <>
       <PageHeader title="Coming up" intro="Dates worth knowing, taken from the stories we are following. Each links to the story behind it." />
-      <Container className="grid gap-x-10 gap-y-10 pb-12 pt-6 lg:grid-cols-12">
+      <Container className="grid gap-x-10 gap-y-8 pb-10 pt-5 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
         {/* No dates on our calendar: what is on tonight and the latest headlines instead of an empty list. */}
         {agenda.length === 0 && (
@@ -30,8 +33,8 @@ export function AgendaPage() {
         {agenda.length > 0 && <ul>
           {agenda.map(([, label, title, cats, id]) => (
             <li data-reveal="left" key={title} className="border-t border-rule first:border-t-0">
-              <Link to={id ? storyPath(id) : '/coming-up'} className="group grid items-baseline gap-1 py-[22px] sm:grid-cols-[130px_1fr_auto] sm:gap-6">
-                <b className="text-[26px] font-semibold tracking-[-0.02em]">{label}</b>
+              <Link to={id ? storyPath(id) : '/coming-up'} className="group grid items-baseline gap-1 py-4 sm:grid-cols-[120px_1fr_auto] sm:gap-6">
+                <b className="text-[22px] font-semibold tracking-[-0.02em] transition-colors duration-150 group-hover:text-signal-deep">{label}</b>
                 <strong className="text-[19px] font-semibold tracking-[-0.01em]"><Hl>{title}</Hl></strong>
                 {cats[0] && <Chip>{categoryName(cats[0])}</Chip>}
               </Link>
@@ -40,7 +43,8 @@ export function AgendaPage() {
         </ul>}
         </div>
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <div className="space-y-8 lg:sticky lg:top-[92px]">
+          <StickyRail>
+          <div className="space-y-8">
             {nextStory && <Link to={storyPath(nextStory.id)} className="group block bg-ink p-5 text-white">
               <p className="text-[13px] font-semibold text-signal">Next up · {nextLabel}</p>
               <h2 className="mt-2 text-[24px] leading-[1.12]"><Hl>{nextTitle}</Hl></h2>
@@ -49,11 +53,14 @@ export function AgendaPage() {
             </Link>}
             <div className="border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={3} /></div>
             <AdSlot format="mpu" slot={0} placement="the Coming up page, right-hand column" />
+            <TrendingList max={6} />
+            <MostLiked max={4} className="mb-0" />
           </div>
+          </StickyRail>
         </aside>
       </Container>
-      <Container className="pb-[72px]">
-        <AdSlot format="leaderboard" slot={3} placement="the foot of the Coming up page" />
+      <Container>
+        <AdSlot format="leaderboard" slot={3} placement="the foot of the Coming up page" className="mb-12" />
       </Container>
     </>
   )

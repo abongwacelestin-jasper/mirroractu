@@ -192,9 +192,9 @@ export function StandardsPage() {
         ))}
       </nav>
 
-      <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-12 pb-[88px] lg:grid-cols-[210px_minmax(0,1fr)]">
+      <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-12 pb-14 lg:grid-cols-[210px_minmax(0,1fr)]">
         <nav aria-label="On this page" className="hidden lg:block">
-          <ol className="sticky top-[92px] pt-12">
+          <ol className="sticky top-[92px] pt-9">
             {NAV.map(([id, label], i) => (
               <li key={id}>
                 <a
@@ -491,12 +491,12 @@ function useActiveSection(ids: string[]) {
 
 function Block({ n, id, title, lede, children }: { n: number; id: string; title: string; lede?: string; children: React.ReactNode }) {
   return (
-    <section data-reveal id={id} className="scroll-mt-40 pt-12 lg:scroll-mt-20">
-      <div className="mb-5 grid items-baseline gap-x-4 sm:grid-cols-[34px_1fr]">
+    <section data-reveal id={id} className="scroll-mt-40 pt-9 lg:scroll-mt-20">
+      <div className="mb-4 grid items-baseline gap-x-4 sm:grid-cols-[34px_1fr]">
         <span aria-hidden="true" className="font-mono text-xs tabular-nums text-signal">{String(n).padStart(2, '0')}</span>
         <div>
-          <h2 className="text-[28px]">{title}</h2>
-          {lede && <p className="mt-2 max-w-[62ch] text-[17px] text-muted">{lede}</p>}
+          <h2 className="text-[26px]">{title}</h2>
+          {lede && <p className="mt-1.5 max-w-[62ch] text-[16.5px] text-muted">{lede}</p>}
         </div>
       </div>
       <div className="sm:pl-[50px]">{children}</div>

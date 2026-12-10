@@ -21,10 +21,10 @@ export function WebTrends({ level }: { level: 'country' | 'region' | 'global' })
 
   return (
     <section aria-labelledby="web-trends" className="border-y border-rule bg-paper">
-      <Container className="py-12 lg:py-16">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+      <Container className="py-8 lg:py-10">
+        <div data-reveal="left" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
           <div className="min-w-0">
-            <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
+            <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />
             <h2 id="web-trends" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Trending on the web {where}</h2>
             <p className="mt-1.5 text-[14px] text-muted">What people search for, what the most outlets report and what is read on Wikipedia.</p>
           </div>
@@ -33,7 +33,7 @@ export function WebTrends({ level }: { level: 'country' | 'region' | 'global' })
             <span><b className="font-semibold text-ink">Not MirrorActu reporting.</b> These lists are produced by the sources named on each. We have not checked them, and every link opens another site.</span>
           </p>
         </div>
-        <div className={`mt-7 grid gap-x-8 gap-y-9 ${current.lists.length >= 3 ? 'lg:grid-cols-3' : current.lists.length === 2 ? 'lg:grid-cols-2' : ''}`}>
+        <div className={`mt-5 grid gap-x-8 gap-y-8 ${current.lists.length >= 3 ? 'lg:grid-cols-3' : current.lists.length === 2 ? 'lg:grid-cols-2' : ''}`}>
           {current.lists.map((list) => <List key={list.source} list={list} />)}
         </div>
       </Container>
@@ -54,7 +54,7 @@ function List({ list }: { list: WebList }) {
       </div>
       <ol className="mt-3">
         {list.items.slice(0, 8).map((item, i) => (
-          <li key={item.url + i} className="grid grid-cols-[26px_minmax(0,1fr)] gap-x-2 border-b border-rule py-2.5">
+          <li key={item.url + i} className="grid grid-cols-[26px_minmax(0,1fr)] gap-x-2 border-b border-rule py-2 motion-safe:transition-colors motion-safe:duration-150 hover:bg-white/60">
             <span className="text-[13px] font-bold leading-6 text-signal-deep tabular-nums" aria-hidden="true">{i + 1}</span>
             <div className="min-w-0">
               <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" data-track={`webtrend:${list.source}`} className="group inline text-[15.5px] font-semibold leading-snug decoration-signal decoration-2 underline-offset-4 hover:underline" translate="no">

@@ -7,6 +7,7 @@
 import React from 'react'
 
 import { ActiveDiscussions } from '@/components/comments/Discussions'
+import { StickyRail } from '@/components/layout/StickyRail'
 import { Container, PageHeader, TextLink } from '@/components/ui'
 
 export const GUIDELINES_VERSION = '27 November 2026'
@@ -34,34 +35,34 @@ export function CommunityPage() {
   return (
     <>
       <PageHeader title="Community guidelines" intro="Comments are for readers to add what they know, disagree, and ask. These are the rules, and how we apply them." />
-      <Container className="grid gap-x-10 gap-y-10 pb-14 pt-8 lg:grid-cols-12 lg:pt-12">
+      <Container className="grid gap-x-10 gap-y-8 pb-12 pt-6 lg:grid-cols-12 lg:pt-8">
         <div className="min-w-0 lg:col-span-8">
-          <ActiveDiscussions className="mb-10" />
+          <ActiveDiscussions className="mb-7" />
 
           <p className="border-l-[3px] border-signal bg-paper px-4 py-3 text-[16px]">
             Comments are from readers and are not verified by MirrorActu. They are not our reporting, and a published comment is not a sign that we agree with it or have checked it.
           </p>
 
-          <h2 className="mt-10 border-t-2 border-ink pt-3 text-[26px]">Who can comment</h2>
-          <p className="mt-3 max-w-[66ch] text-[17px] leading-relaxed">
+          <h2 id="who" data-reveal="left" className="mt-8 scroll-mt-24 border-t-2 border-ink pt-3 text-[24px]">Who can comment</h2>
+          <p className="mt-2 max-w-[66ch] text-[16.5px] leading-relaxed">
             Anyone aged 18 or over with a reader account. You sign in with a link we email you, choose a display name, and accept these guidelines and our <TextLink to="/legal">terms and privacy notice</TextLink>. Your email address is never shown. Your display name must not pretend to be someone else, include contact details, or break these rules.
           </p>
 
-          <h2 className="mt-10 border-t-2 border-ink pt-3 text-[26px]">What is not allowed</h2>
+          <h2 id="not-allowed" data-reveal="left" className="mt-8 scroll-mt-24 border-t-2 border-ink pt-3 text-[24px]">What is not allowed</h2>
           <dl className="mt-2">
             {NOT_ALLOWED.map(([term, text]) => (
-              <div key={term} className="grid gap-1 border-b border-rule py-3.5 sm:grid-cols-[220px_1fr] sm:gap-6">
+              <div key={term} className="grid gap-1 border-b border-rule py-3 transition-colors duration-150 hover:bg-paper/60 sm:grid-cols-[200px_1fr] sm:gap-6">
                 <dt className="font-semibold">{term}</dt>
                 <dd className="text-[16px] text-muted">{text}</dd>
               </div>
             ))}
           </dl>
-          <p className="mt-4 max-w-[66ch] text-[16px] text-muted">Robust disagreement, with us or with each other, is welcome. Criticise ideas, decisions and public conduct, not who people are.</p>
+          <p className="mt-3 max-w-[66ch] text-[16px] text-muted">Robust disagreement, with us or with each other, is welcome. Criticise ideas, decisions and public conduct, not who people are.</p>
 
-          <h2 className="mt-10 border-t-2 border-ink pt-3 text-[26px]">How moderation works</h2>
+          <h2 id="moderation" data-reveal="left" className="mt-8 scroll-mt-24 border-t-2 border-ink pt-3 text-[24px]">How moderation works</h2>
           <ol className="mt-2">
             {STEPS.map(([term, text], n) => (
-              <li key={term} className="grid grid-cols-[28px_1fr] border-b border-rule py-3.5">
+              <li key={term} className="grid grid-cols-[28px_1fr] border-b border-rule py-3">
                 <span className="pt-[3px] font-mono text-xs text-muted">{n + 1}</span>
                 <div>
                   <p className="font-semibold">{term}</p>
@@ -73,6 +74,19 @@ export function CommunityPage() {
         </div>
 
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <StickyRail>
+          <nav aria-label="On this page" className="mb-8 hidden lg:block">
+            <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">On this page</h2>
+            <ol className="mt-2 text-[15px]">
+              {[['who', 'Who can comment'], ['not-allowed', 'What is not allowed'], ['moderation', 'How moderation works']].map(([id, label]) => (
+                <li key={id}>
+                  <a href={`#${id}`} className="group flex items-center gap-2.5 border-l-2 border-rule py-1.5 pl-3.5 text-muted transition-colors duration-150 hover:border-signal hover:text-ink">
+                    <span className="motion-safe:transition-transform motion-safe:duration-200 group-hover:translate-x-0.5">{label}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
           <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Your account</h2>
           <ul className="mt-1 text-[15.5px]">
             <li className="border-b border-rule py-3"><TextLink to="/account">Open your account</TextLink><span className="mt-0.5 block text-sm text-muted">Display name, your comments, appeals.</span></li>
@@ -80,6 +94,7 @@ export function CommunityPage() {
             <li className="py-3"><TextLink to="/how-we-work">How we work</TextLink><span className="mt-0.5 block text-sm text-muted">Our own standards, sources and corrections.</span></li>
           </ul>
           <p className="mt-6 text-[13.5px] text-muted">Version of {GUIDELINES_VERSION}.</p>
+          </StickyRail>
         </aside>
       </Container>
     </>

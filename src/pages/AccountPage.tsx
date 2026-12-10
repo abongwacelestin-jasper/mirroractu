@@ -53,7 +53,7 @@ function Verify() {
   return (
     <>
       <PageHeader title={failed ? 'Sign in' : 'Signing in'} />
-      <Container className="py-12 lg:py-16">
+      <Container className="py-8 lg:py-10">
         <div className="max-w-[62ch]" aria-live="polite">
           {!failed ? (
             <>
@@ -95,20 +95,52 @@ function Account() {
     if (appealId && comments) document.getElementById(`comment-${appealId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [appealId, comments])
 
-  if (!loaded) return <PageHeader title="Your account" />
+  if (!loaded) {
+    return (
+      <>
+        <PageHeader title="Your account" />
+        <Container className="py-8 lg:py-10" aria-busy="true">
+          <div aria-hidden="true" className="grid gap-8 lg:grid-cols-12 lg:gap-x-8">
+            <div className="space-y-3 lg:col-span-7">
+              <div className="shimmer h-6 w-1/2 bg-paper-2" />
+              <div className="shimmer h-4 w-full bg-paper-2" />
+              <div className="shimmer h-10 w-64 rounded-full bg-paper-2" />
+            </div>
+            <div className="shimmer h-36 bg-paper-2 lg:col-span-5" />
+          </div>
+        </Container>
+      </>
+    )
+  }
   if (!reader) {
     return (
       <>
         <PageHeader title="Your account" intro="Sign in to comment under our stories and other outlets' headlines. We email you a link: there is no password." />
-        <Container className="py-12 lg:py-16">
-          <div className="max-w-[62ch]">
+        <Container className="grid gap-x-8 gap-y-8 py-8 lg:grid-cols-12 lg:py-10">
+          <div className="min-w-0 lg:col-span-7">
             <p className="text-[18px] text-muted">You are not signed in on this device.</p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-4 flex flex-wrap gap-3">
               <Button onClick={() => setSignIn(true)}>Sign in or create an account</Button>
               <ButtonLink to="/community" variant="line">Community guidelines</ButtonLink>
             </div>
-            {appealId && <p className="mt-6 border-l-[3px] border-signal bg-paper px-4 py-3 text-[15px]">To appeal a moderation decision, sign in with the address the email was sent to.</p>}
+            {appealId && <p className="mt-5 border-l-[3px] border-signal bg-paper px-4 py-3 text-[15px]">To appeal a moderation decision, sign in with the address the email was sent to.</p>}
+            <p className="mt-5 text-[14.5px] text-muted">Saving stories and headlines needs no account: <TextLink to="/saved">Saved</TextLink> keeps them in this browser.</p>
           </div>
+          <aside aria-labelledby="account-what" className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
+            <h2 id="account-what" className="border-t-2 border-ink pt-3 text-[17px] tracking-[-0.01em]">With an account you can</h2>
+            <ul className="mt-1 text-[15px]">
+              {[
+                ['Comment and reply', 'Under our stories and under other outlets’ headlines, with a display name you choose.'],
+                ['See and appeal decisions', 'Every comment you post, its status, and a moderator’s reason if it was not published.'],
+                ['Take your data with you', 'Download everything we hold about your account, or delete it, at any time.'],
+              ].map(([t, d]) => (
+                <li key={t} data-reveal className="border-b border-rule py-2.5 last:border-b-0">
+                  <b className="font-semibold">{t}</b>
+                  <span className="mt-0.5 block text-[14px] text-muted">{d}</span>
+                </li>
+              ))}
+            </ul>
+          </aside>
         </Container>
         <SignInDialog open={signIn} onClose={() => setSignIn(false)} next={`/account${appealId ? `?appeal=${appealId}` : ''}`} reason="Sign in to your reader account." />
       </>
@@ -118,8 +150,8 @@ function Account() {
   return (
     <>
       <PageHeader title="Your account" intro={reader.displayName ? <>Signed in as <span translate="no">{reader.displayName}</span>.</> : 'Choose a display name to start commenting.'} />
-      <Container className="py-10 lg:py-14">
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-x-8">
+      <Container className="py-8 lg:py-10">
+        <div className="grid gap-10 lg:grid-cols-12 lg:gap-x-8">
           <div className="min-w-0 lg:col-span-7">
             <section className="border-t-2 border-ink pt-4">
               <h2 className="text-[22px]">Profile</h2>

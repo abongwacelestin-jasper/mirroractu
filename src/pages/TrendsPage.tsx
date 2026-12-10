@@ -51,8 +51,8 @@ export function TrendsPage() {
       />
 
       {!ownTrends && (
-        <Container className="pt-7">
-          <p className="border-t-2 border-ink pt-4 text-[15.5px] text-muted">
+        <Container className="pt-5">
+          <p data-reveal className="border-t-2 border-ink pt-3 text-[15px] text-muted">
             <b className="text-ink">Our own trends start with our first stories.</b> They rank what the newsroom publishes and
             files on the wire, by place. Until then, here is what is trending on the web.
           </p>
@@ -83,7 +83,7 @@ export function TrendsPage() {
         </Container>
       </div>}
 
-      {ownTrends && <Container className="grid gap-x-10 gap-y-10 pb-12 pt-7 lg:grid-cols-12">
+      {ownTrends && <Container className="grid gap-x-10 gap-y-8 pb-10 pt-6 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
           <div className="mb-5">
             <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">{levelTitle(level)}</h2>
@@ -133,9 +133,9 @@ export function TrendsPage() {
 
       <VideoTrends />
 
-      <Container className="py-12">
+      <Container className="py-8 empty:hidden">
         <NearYou />
-        <AdSlot format="leaderboard" slot={2} placement="the foot of the Trends page" className="mt-8" />
+        <AdSlot format="leaderboard" slot={2} placement="the foot of the Trends page" className="mt-6" />
       </Container>
     </>
   )
@@ -231,10 +231,10 @@ export function VideoTrends() {
   const story = getStory(video.storyId)
 
   return (
-    <section id="video" aria-label="Video trends" className="scroll-mt-24 bg-ink py-12 text-white lg:py-16">
+    <section id="video" aria-label="Video trends" className="scroll-mt-24 bg-ink py-9 text-white lg:py-12">
       <Container>
-        <div className="mb-7 flex items-end justify-between gap-5 border-t-2 border-white pt-4">
-          <h2 className="text-[34px] font-extrabold tracking-[-0.035em]">Video trends</h2>
+        <div className="mb-5 flex items-end justify-between gap-5 border-t-2 border-white pt-3">
+          <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">Video trends</h2>
           <p className="hidden text-[13.5px] text-mirror sm:block">{videos.length} {videos.length === 1 ? 'video' : 'videos'} · public domain and Creative Commons footage</p>
         </div>
         <div className="grid gap-x-8 gap-y-8 lg:grid-cols-12">

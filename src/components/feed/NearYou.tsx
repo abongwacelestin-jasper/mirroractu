@@ -25,7 +25,7 @@ export function NearYou() {
         <h2 className="flex items-center gap-2 text-[19px]">
           <MapPin className="size-[18px] text-signal" />
           {near.label}
-          <span className="text-[13px] font-normal text-muted">{near.stories.length} stories</span>
+          <span className="text-[13px] font-normal text-muted">{near.stories.length} {near.stories.length === 1 ? 'story' : 'stories'}</span>
         </h2>
         <button type="button" onClick={openEdition} className="whitespace-nowrap text-[13px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
           Change edition
@@ -34,7 +34,7 @@ export function NearYou() {
       {near.scope === 'region' && <p className="-mt-1.5 mb-3 text-[13.5px] text-muted">Nothing filed from {country.name} today, so here is your region.</p>}
       <ul className="no-scrollbar -mx-[18px] flex snap-x gap-4 overflow-x-auto px-[18px] sm:mx-0 sm:px-0">
         {near.stories.map((s) => (
-          <li key={s.id} className="w-[230px] flex-none snap-start sm:w-[250px]">
+          <li key={s.id} className={near.stories.length < 3 ? 'min-w-0 flex-1' : 'w-[230px] flex-none snap-start sm:w-[250px]'}>
             <Link to={storyPath(s.id)} className="group block">
               <StoryImage story={s} caption={false} ratio="aspect-[3/2]" />
               <p className="mt-2.5 flex items-baseline gap-2.5 text-[12.5px] font-semibold">

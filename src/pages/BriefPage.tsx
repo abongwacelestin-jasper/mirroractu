@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { AdSlot } from '@/components/ads/AdSlot'
+import { StickyRail } from '@/components/layout/StickyRail'
+import { TrendingList } from '@/components/feed/WebTrends'
+import { MostLiked } from '@/components/news/NewsSections'
 import { LiveWire } from '@/components/live/LiveFeed'
 import { StoryImage } from '@/components/story/StoryImage'
 import { Kicker } from '@/components/story/StoryParts'
@@ -80,29 +83,29 @@ export function BriefPage() {
           </div>
         }
       />
-      <Container className="grid gap-x-10 gap-y-10 pb-[88px] pt-6 lg:grid-cols-12">
+      <Container className="grid gap-x-10 gap-y-8 pb-12 pt-4 lg:grid-cols-12 lg:pb-14">
         <ol className="min-w-0 lg:col-span-8">
           {webBrief && (
             <>
-              <li className="pb-2 pt-5"><NotOurs /></li>
+              <li className="pb-1 pt-3"><NotOurs /></li>
               {web.items.map((h, i) => (
                 <li key={h.id} data-reveal className="border-t border-rule first:border-t-0">
-                  <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-x-4 py-7 sm:grid-cols-[44px_minmax(0,1fr)_220px] sm:gap-x-6">
+                  <div className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 py-4 sm:grid-cols-[40px_minmax(0,1fr)_176px] sm:gap-x-5 sm:py-5">
                     <span className="font-mono text-[13px] tabular-nums text-signal">{String(i + 1).padStart(2, '0')}</span>
                     <div className="min-w-0">
                       <div className="flex items-start justify-between gap-3">
                         <p className="text-[13px] font-semibold text-signal">{h.desk ? categoryName(h.desk as Story['cats'][number]) : 'Top headline'}</p>
                         <OutLink h={h} />
                       </div>
-                      <h3 className="mb-2 mt-2 text-[26px] leading-[1.12]" lang={h.lang ?? undefined}>
+                      <h3 className="mb-1.5 mt-1 text-[21px] leading-[1.15] sm:text-[23px]" lang={h.lang ?? undefined}>
                         <Link to={newsPath(h.id)} className="group"><Hl>{h.title}</Hl></Link>
                       </h3>
-                      {h.description && <p className="font-serif text-[19px] leading-[1.35] text-muted sm:text-[21px]" lang={h.lang ?? undefined}>{h.description}</p>}
-                      <div className="mt-2"><SourceLine h={h} /></div>
+                      {h.description && <p className="line-clamp-3 font-serif text-[17px] leading-[1.4] text-muted" lang={h.lang ?? undefined}>{h.description}</p>}
+                      <div className="mt-1.5"><SourceLine h={h} /></div>
                     </div>
                     {h.image && (
-                      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="col-start-2 mt-4 block sm:col-start-3 sm:mt-0">
-                        <HeadlineImage h={h} ratio="aspect-[3/2]" />
+                      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group col-start-2 mt-3 block sm:col-start-3 sm:mt-0">
+                        <HeadlineImage h={h} ratio="aspect-[2/1] sm:aspect-[3/2]" />
                       </Link>
                     )}
                   </div>
@@ -112,7 +115,7 @@ export function BriefPage() {
             </>
           )}
           {empty && !webBrief && (
-            <li className="py-7 text-lg text-muted">
+            <li className="py-5 text-lg text-muted">
               <b className="mb-1.5 block text-2xl text-ink">No brief yet</b>
               The Brief appears once there are at least {BRIEF_MIN} important stories from the last two days. <Link to="/" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">Back to the front page</Link>
             </li>
@@ -121,37 +124,40 @@ export function BriefPage() {
             const isRead = read.includes(s.id)
             return (
               <React.Fragment key={s.id}>
-                {i === 4 && <li className="border-t border-rule py-6"><AdSlot format="infeed" slot={2} placement="The Brief, between stories four and five" /></li>}
+                {i === 4 && <li className="border-t border-rule py-4 empty:hidden"><AdSlot format="infeed" slot={2} placement="The Brief, between stories four and five" /></li>}
                 <li data-reveal className="border-t border-rule first:border-t-0">
-                  <Link to={storyPath(s.id)} className="group grid grid-cols-[34px_minmax(0,1fr)] gap-x-4 py-7 sm:grid-cols-[44px_minmax(0,1fr)_220px] sm:gap-x-6">
+                  <Link to={storyPath(s.id)} className="group grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 py-4 sm:grid-cols-[40px_minmax(0,1fr)_176px] sm:gap-x-5 sm:py-5">
                     <span className={twMerge('font-mono text-[13px] tabular-nums', isRead ? 'text-muted' : 'text-signal')}>{String(i + 1).padStart(2, '0')}</span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-3">
                         <Kicker story={s} />
                         {isRead && <span className="rounded-full bg-paper px-2 py-px text-[12px] font-semibold text-muted">Read</span>}
                       </div>
-                      <h3 className={twMerge('mb-2 mt-2.5 text-[26px] leading-[1.12]', isRead && 'text-muted')}><Hl>{s.h}</Hl></h3>
-                      <p className="font-serif text-[21px] leading-[1.3] text-muted">{s.why}</p>
+                      <h3 className={twMerge('mb-1.5 mt-1.5 text-[21px] leading-[1.15] sm:text-[23px]', isRead && 'text-muted')}><Hl>{s.h}</Hl></h3>
+                      <p className="line-clamp-3 font-serif text-[17px] leading-[1.4] text-muted">{s.why}</p>
                     </div>
-                    <StoryImage story={s} caption={false} ratio="aspect-[3/2]" className="col-start-2 mt-4 sm:col-start-3 sm:mt-0" />
+                    <StoryImage story={s} caption={false} ratio="aspect-[2/1] sm:aspect-[3/2]" className="col-start-2 mt-3 sm:col-start-3 sm:mt-0" />
                   </Link>
                 </li>
               </React.Fragment>
             )
           })}
-          {!empty && <li className="border-t-2 border-ink pt-6">
+          {!empty && <li className="border-t-2 border-ink pt-5">
             {next ? (
               <ButtonLink to={storyPath(next.id)} className="max-w-full whitespace-normal text-left">{done ? 'Continue: ' : 'Start: '}{next.h.length > 48 ? next.h.slice(0, 46) + '…' : next.h}</ButtonLink>
             ) : (
-              <p className="font-serif text-[28px] leading-tight">All {stories.length} read. You are up to date. <Link to="/" className="underline decoration-signal decoration-2 underline-offset-4">Back to your feed</Link></p>
+              <p className="font-serif text-[24px] leading-tight">All {stories.length} read. You are up to date. <Link to="/" className="underline decoration-signal decoration-2 underline-offset-4">Back to your feed</Link></p>
             )}
           </li>}
         </ol>
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <div className="space-y-8 lg:sticky lg:top-[92px]">
-            <div className="border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={4} /></div>
-            <AdSlot format="mpu" slot={1} placement="The Brief, right-hand column" />
-          </div>
+          {/* Stays in view beside the list, and carries what is moving now, so the column is never an empty strip. */}
+          <StickyRail>
+            <div className="mb-8 border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={4} /></div>
+            <AdSlot format="mpu" slot={1} placement="The Brief, right-hand column" className="mb-8" />
+            <TrendingList max={6} />
+            <MostLiked max={4} className="mb-0" />
+          </StickyRail>
         </aside>
       </Container>
     </>

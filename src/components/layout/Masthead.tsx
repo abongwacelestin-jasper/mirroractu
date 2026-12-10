@@ -1,9 +1,16 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'framer-motion'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
-import { CATEGORIES, CategoryId, EDITION_DATE, resolveStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
+import { CATEGORIES, CategoryId, EDITION_DATE, isFresh, resolveStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
+import { Headline, newsPath, useDeskTops, useHeadlines } from '@/live/headlines'
+import { Match, hasScore, inPlay, useSport } from '@/live/sport'
+import { MatchState } from '@/components/sport/live'
+import { apiOnline } from '@/lib/api'
+import { ago } from '@/live/webTrends'
+import { OtherMark } from '@/components/feed/Headlines'
+import { OursMark } from '@/components/story/StoryParts'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
 import { useSavedStories } from '@/lib/store'
@@ -71,10 +78,30 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
     }
   }, [])
 
+  // Hover intent. Opening waits a moment so a pointer passing over the row does not flash panels;
+  // once a panel is open, moving along the row switches desks quickly. Leaving closes after a
+  // grace period, and entering the panel cancels whatever was pending (a diagonal move from a desk
+  // down into its panel crosses its neighbours without switching to them).
+  const open = useRef(menu)
+  open.current = menu
   const hover = (id: CategoryId | null) => {
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setMenu(id), id ? 80 : 120)
+    timer.current = window.setTimeout(() => setMenu(id), id ? (open.current ? 70 : 130) : 160)
   }
+  const keep = () => window.clearTimeout(timer.current)
+  const headerRef = useRef<HTMLElement>(null)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Escape closes the panel, keyboard focus leaving the header too.
+  useEffect(() => {
+    if (!menu) return
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      window.clearTimeout(timer.current)
+      setMenu(null)
+    }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [menu])
 
   return (
     <>
@@ -102,10 +129,17 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
 
       <header
         className={twMerge('sticky top-[var(--safe-top)] z-30 bg-ink text-white transition-shadow duration-200', scrolled && 'shadow-[0_10px_30px_-12px_rgba(14,20,36,.55)]')}
+        ref={headerRef}
         onMouseLeave={() => hover(null)}
+        onBlur={(e) => {
+          if (!headerRef.current?.contains(e.relatedTarget as Node | null)) {
+            window.clearTimeout(timer.current)
+            setMenu(null)
+          }
+        }}
       >
         <Container className={twMerge('flex flex-wrap items-center gap-x-4 pt-2.5 transition-[height] duration-200 ease-out lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9', scrolled ? 'lg:h-[58px]' : 'lg:h-[68px]')}>
-          <Link to="/" aria-label="MirrorActu, home" className="mr-auto flex items-center gap-2 sm:gap-2.5 lg:mr-0">
+          <Link to="/" aria-label="MirrorActu, home" onMouseEnter={() => hover(null)} className="mr-auto flex items-center gap-2 sm:gap-2.5 lg:mr-0">
             <Logo className="size-7 sm:size-8" />
             <span aria-hidden="true" className="whitespace-nowrap text-[21px] font-extrabold leading-[0.9] tracking-[-0.035em] sm:text-[26px]">
               <span translate="no">Mirror<b className="font-extrabold text-signal">Actu</b></span>
@@ -117,7 +151,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           <div ref={wrapRef} className="order-last -mx-[18px] mt-1 flex h-10 min-w-0 basis-full sm:-mx-6 lg:order-none lg:mx-0 lg:mt-0 lg:h-full lg:flex-1 lg:basis-auto">
             <ul ref={navRef} className="no-scrollbar flex min-w-0 overflow-x-auto px-[9px] sm:px-[15px] lg:h-full lg:flex-none lg:overflow-visible lg:px-0">
               {CATEGORIES.map((c, i) => (
-                <li key={c.id} data-nav={c.id} className={twMerge('flex', i >= shown && 'lg:hidden')} onMouseEnter={() => hover(c.id)} onFocus={() => setMenu(c.id)}>
+                <li key={c.id} data-nav={c.id} className={twMerge('flex', i >= shown && 'lg:hidden')} onMouseEnter={() => hover(c.id)} onFocus={() => (keep(), setMenu(c.id))}>
                   <NavLink
                     to={sectionPath(c.id)}
                     aria-current={activeSection === c.id ? 'page' : undefined}
@@ -137,7 +171,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             {shown < CATEGORIES.length && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} />}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)}>
             <NavLink
               to="/live"
               className={({ isActive }) => twMerge('hidden items-center gap-2 rounded-full px-3 py-2 text-[14px] font-semibold text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white lg:flex', isActive && 'text-white')}
@@ -161,9 +195,8 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           </div>
         </Container>
 
-        <AnimatePresence>
-          {menu && <MegaMenu key={menu} id={menu} onEnter={() => hover(menu)} />}
-        </AnimatePresence>
+        <AnimatePresence>{menu && <MegaMenu key="mega" id={menu} onEnter={keep} />}</AnimatePresence>
+        {menu && <WarmDesks ids={CATEGORIES.slice(0, shown).map((c) => c.id)} />}
       </header>
     </>
   )
@@ -171,6 +204,15 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
 
 /** Room kept for the "More" button when some desks do not fit. */
 const MORE_W = 84
+
+/** "4 min ago", "2 h ago", "3 d ago": compact, for the More list. */
+const agoShort = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (m < 2) return 'now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`
+}
 
 /** The desks that did not fit in the row, in a small menu. Lit when the page is one of them. */
 function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string; onOpen: () => void }) {
@@ -190,6 +232,9 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
     }
   }, [open])
   const lit = !!active && ids.includes(active as CategoryId)
+  const still = useReducedMotion()
+  // How recent each hidden desk's newest headline is, so the list reads as live rather than a bare index.
+  const tops = useDeskTops()
   return (
     <div ref={ref} className="relative hidden h-full flex-none lg:flex" onMouseEnter={onOpen}>
       <button
@@ -206,55 +251,257 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
         {lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}
         <svg viewBox="0 0 12 12" className={twMerge('size-3 transition-transform duration-150', open && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
       </button>
-      {open && (
-        <ul className="absolute left-0 top-full z-10 min-w-[180px] rounded-b-[var(--radius-media)] border border-t-0 border-rule-dark bg-ink py-1.5 shadow-[0_24px_48px_-24px_rgba(14,20,36,.6)]">
-          {ids.map((id) => {
-            const c = CATEGORIES.find((x) => x.id === id)!
-            return (
-              <li key={id}>
-                <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('flex items-center justify-between gap-4 px-4 py-2 text-[14.5px] font-medium text-mirror-light hover:bg-white/[0.06] hover:text-white', active === id && 'text-white')}>
-                  {c.name}
-                  {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
-                </NavLink>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            initial={{ opacity: 0, y: still ? 0 : -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.18, ease: EASE }}
+            className="absolute left-0 top-full z-10 min-w-[220px] rounded-b-[var(--radius-media)] border border-t-0 border-rule-dark bg-ink py-1.5 shadow-[0_24px_48px_-24px_rgba(14,20,36,.6)]"
+          >
+            {ids.map((id) => {
+              const c = CATEGORIES.find((x) => x.id === id)!
+              const at = tops?.desks[id]?.items[0]?.publishedAt ?? null
+              return (
+                <li key={id}>
+                  <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('flex items-center gap-3 px-4 py-2 text-[14.5px] font-medium text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', active === id && 'text-white')}>
+                    {c.name}
+                    {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
+                    {at && <span className="ml-auto pl-3 text-[12px] font-normal tabular-nums text-mirror/80"><span className="sr-only">Newest headline </span>{agoShort(at)}</span>}
+                  </NavLink>
+                </li>
+              )
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
+/** Beside each desk's name in the panel, where to go next on the site for that desk. */
+const DESK_LINKS: Partial<Record<CategoryId, { to: string; label: string }>> = {
+  world: { to: '/coming-up', label: 'Coming up' },
+  business: { to: '/live', label: 'Rates and markets' },
+  climate: { to: '/live', label: 'Weather now' },
+  sport: { to: '/live', label: 'Scores and tables' },
+}
+
+const EASE = [0.23, 1, 0.32, 1] as const
+
+/** While a panel is open, the other desks in the row load their headlines too, so moving along it shows them at once. */
+function WarmDesks({ ids }: { ids: CategoryId[] }) {
+  return ids.map((id) => <WarmDesk key={id} id={id} />)
+}
+function WarmDesk({ id }: { id: CategoryId }) {
+  useHeadlines(id, 8)
+  return null
+}
+
+/**
+ * The panel under the desks: one shell that slides in once, and inside it each desk's content
+ * cross-fading into the last (both sit in the same grid cell while they swap, so there is no flash).
+ */
 function MegaMenu({ id, onEnter }: { id: CategoryId; onEnter: () => void }) {
-  const cat = CATEGORIES.find((c) => c.id === id)!
-  const top = storiesIn(id).slice(0, 3)
+  const still = useReducedMotion()
   return (
     <motion.div
-      initial={{ opacity: 0, y: -6 }}
+      data-mega=""
+      initial={{ opacity: 0, y: still ? 0 : -8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+      exit={{ opacity: 0, y: still ? 0 : -6, transition: { duration: 0.14, ease: EASE } }}
+      transition={{ duration: 0.22, ease: EASE }}
       onMouseEnter={onEnter}
-      className="absolute inset-x-0 top-full hidden border-b border-rule bg-white text-ink shadow-[0_24px_48px_-24px_rgba(14,20,36,.35)] lg:block"
+      className="absolute inset-x-0 top-full hidden border-b border-rule bg-white text-ink shadow-[0_28px_48px_-28px_rgba(14,20,36,.45)] lg:block"
     >
-      <Container className="grid grid-cols-[3fr_9fr] gap-12 pb-10 pt-9">
-        <div>
-          <h3 className="mb-2.5 text-[34px] font-extrabold tracking-[-0.035em]">{cat.name}</h3>
-          <p className="mb-4 max-w-[30ch] text-muted">{cat.blurb}</p>
-          <TextLink to={sectionPath(id)}>All {cat.name} stories</TextLink>
-        </div>
-        <ul className="grid grid-cols-3 gap-8">
-          {top.map((s) => (
-            <li key={s.id} className="border-t border-ink pt-3">
-              <Link to={storyPath(s.id)} className="group block text-lg font-semibold leading-[1.22] tracking-[-0.015em]">
-                <MonoDate className="mb-2 block font-normal text-muted">{storyDate(s)}</MonoDate>
-                <Hl>{s.h}</Hl>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-ink/10" />
+      <Container className="grid py-5">
+        <AnimatePresence initial={false}>
+          <DeskPanel key={id} id={id} />
+        </AnimatePresence>
       </Container>
     </motion.div>
+  )
+}
+
+function DeskPanel({ id }: { id: CategoryId }) {
+  const cat = CATEGORIES.find((c) => c.id === id)!
+  const still = useReducedMotion()
+  // Our own stories only while they are current; the desk's newest headlines from other outlets fill the rest.
+  const ours = storiesIn(id).filter((s) => isFresh(s)).slice(0, 2)
+  const web = useHeadlines(id, 8)
+  const [broken, setBroken] = useState<string[]>([])
+  const items = web?.items ?? []
+  const lead = items.find((h) => h.image && !broken.includes(h.id)) ?? items[0]
+  const rest = items.filter((h) => h !== lead).slice(0, Math.max(0, 3 - ours.length))
+  // A short skeleton while the headlines load; if they never come, the panel says so instead of shimmering on.
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setWaited(true), 6000)
+    return () => window.clearTimeout(t)
+  }, [])
+  const loading = !web && apiOnline && !ours.length && !waited
+  const present = useIsPresent()
+  const extra = DESK_LINKS[id]
+
+  const list = { show: { transition: { staggerChildren: still ? 0 : 0.045, delayChildren: still ? 0 : 0.04 } } }
+  const row = { hidden: { opacity: 0, y: still ? 0 : 6 }, show: { opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE } } }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.2, ease: EASE } }}
+      exit={{ opacity: 0, transition: { duration: 0.12 } }}
+      className={twMerge('grid min-h-[208px] grid-cols-[minmax(0,250px)_minmax(0,1fr)] gap-10 [grid-area:1/1] xl:grid-cols-[minmax(0,280px)_minmax(0,1fr)] xl:gap-12', !present && 'pointer-events-none')}
+    >
+      <div className="flex min-w-0 flex-col">
+        <h3 className="text-[26px] font-extrabold leading-none tracking-[-0.035em]">{cat.name}</h3>
+        {id === 'sport' ? <NextMatches /> : <p className="mt-2.5 max-w-[30ch] text-[14px] leading-[1.45] text-muted">{cat.blurb}</p>}
+        {web?.fetchedAt && (
+          <p className="mt-auto flex items-center gap-2 pt-4 text-[12.5px] text-muted">
+            <LiveDot /> Updated {ago(web.fetchedAt)}
+          </p>
+        )}
+        <p className={twMerge('flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[14px]', web?.fetchedAt ? 'mt-2.5' : 'mt-auto pt-4')}>
+          <TextLink to={sectionPath(id)}>All {cat.name} news</TextLink>
+          {extra && <Link to={extra.to} className="font-medium text-muted transition-colors duration-150 hover:text-ink">{extra.label}</Link>}
+        </p>
+      </div>
+
+      {loading ? (
+        <PanelSkeleton />
+      ) : !lead && !ours.length ? (
+        <div className="flex flex-col justify-center border-t border-ink pt-3">
+          <p className="max-w-[46ch] text-[15px] text-muted">Nothing new on this desk in the last few hours.</p>
+          <TextLink to={sectionPath(id)} className="mt-2 self-start text-[14px]">Open the {cat.name} desk</TextLink>
+        </div>
+      ) : (
+        <motion.div variants={list} initial="hidden" animate="show" className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-8 xl:gap-10">
+          {lead ? (
+            <motion.div variants={row} className="min-w-0 border-t border-ink pt-3">
+              <Link to={newsPath(lead.id)} className="group grid h-full grid-cols-[auto_minmax(0,1fr)] gap-4">
+                {lead.image && !broken.includes(lead.id) && (
+                  <span className="relative block w-[200px] self-stretch overflow-hidden rounded-[var(--radius-media)] bg-paper xl:w-[232px]">
+                    <img
+                      src={lead.image}
+                      alt=""
+                      loading="eager"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={() => setBroken((b) => [...b, lead.id])}
+                      onLoad={(e) => (e.currentTarget.dataset.loaded = '')}
+                      className="absolute inset-0 size-full object-cover opacity-0 transition-[opacity,scale] duration-700 ease-[cubic-bezier(.23,1,.32,1)] group-hover:scale-[1.045] data-loaded:opacity-100 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                    />
+                  </span>
+                )}
+                <span className="flex min-w-0 flex-col">
+                  <Meta h={lead} strong />
+                  <span className="mt-1.5 line-clamp-3 text-[18px] font-bold leading-[1.2] tracking-[-0.018em]"><Hl>{lead.title}</Hl></span>
+                  {lead.description && !sameStart(lead.description, lead.title) && <span className="mt-2 line-clamp-2 text-[13.5px] leading-[1.45] text-muted">{lead.description}</span>}
+                </span>
+              </Link>
+            </motion.div>
+          ) : (
+            <span />
+          )}
+          <ul className="min-w-0 border-t border-ink">
+            {ours.map((s) => (
+              <motion.li key={s.id} variants={row} className="border-b border-rule last:border-b-0">
+                <Link to={storyPath(s.id)} className="group block py-2.5">
+                  <span className="flex items-center gap-1.5 text-[12px] text-muted"><OursMark /> <span className="font-semibold text-ink">MirrorActu</span> <MonoDate className="text-[12px]">{storyDate(s)}</MonoDate></span>
+                  <span className="mt-0.5 line-clamp-2 text-[14.5px] font-semibold leading-[1.28]"><Hl>{s.h}</Hl></span>
+                </Link>
+              </motion.li>
+            ))}
+            {rest.map((h) => (
+              <motion.li key={h.id} variants={row} className="border-b border-rule last:border-b-0">
+                <Link to={newsPath(h.id)} className="group block py-2.5">
+                  <Meta h={h} />
+                  <span className="mt-0.5 line-clamp-2 text-[14.5px] font-semibold leading-[1.28]"><Hl>{h.title}</Hl></span>
+                </Link>
+              </motion.li>
+            ))}
+          </ul>
+        </motion.div>
+      )}
+    </motion.div>
+  )
+}
+
+/** Whether an outlet's summary only repeats its headline (many do), so it is not shown twice. */
+const sameStart = (a: string, b: string) => {
+  const n = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 40)
+  return n(a) === n(b)
+}
+
+/** Outlet and age, above a headline from another outlet. */
+function Meta({ h, strong = false }: { h: Headline; strong?: boolean }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
+      <OtherMark />
+      <span className={twMerge('truncate', strong && 'font-semibold text-ink')}>{h.source.name}</span>
+      {h.publishedAt && <span className="flex-none whitespace-nowrap text-faint">{ago(h.publishedAt)}</span>}
+    </span>
+  )
+}
+
+/** While the desk's headlines load: the shape of what is coming, not a blank. */
+function PanelSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-8 xl:gap-10">
+      <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4 border-t border-ink pt-3 xl:grid-cols-[232px_minmax(0,1fr)]">
+        <span className="shimmer h-full min-h-[150px] rounded-[var(--radius-media)] bg-paper" />
+        <span className="flex flex-col gap-2.5">
+          <span className="shimmer h-3 w-28 rounded bg-paper" />
+          <span className="shimmer h-4 w-full rounded bg-paper" />
+          <span className="shimmer h-4 w-11/12 rounded bg-paper" />
+          <span className="shimmer h-4 w-2/3 rounded bg-paper" />
+        </span>
+      </div>
+      <ul className="border-t border-ink">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="flex flex-col gap-2 border-b border-rule py-3 last:border-b-0">
+            <span className="shimmer h-2.5 w-24 rounded bg-paper" />
+            <span className="shimmer h-3.5 w-full rounded bg-paper" />
+            <span className="shimmer h-3.5 w-3/5 rounded bg-paper" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Sport's panel: matches in play, else the next kick-off in each competition (three at most). */
+function NextMatches() {
+  const { board } = useSport()
+  if (!board || board.sample) return <p className="mt-2.5 max-w-[30ch] text-[14px] leading-[1.45] text-muted">{CATEGORIES.find((c) => c.id === 'sport')!.blurb}</p>
+  const now = Date.now()
+  const picks: { comp: string; m: Match }[] = []
+  for (const c of board.competitions) {
+    const ms = c.matches.rows
+    const live = ms.filter(inPlay)
+    const next = ms.filter((m) => m.status === 'scheduled' && new Date(m.kickoff).getTime() > now - 300000 && new Date(m.kickoff).getTime() < now + 4 * 86400000).sort((a, b) => a.kickoff.localeCompare(b.kickoff))
+    for (const m of live.length ? live : next.slice(0, 1)) picks.push({ comp: c.name, m })
+  }
+  picks.sort((a, b) => Number(inPlay(b.m)) - Number(inPlay(a.m)) || a.m.kickoff.localeCompare(b.m.kickoff))
+  if (!picks.length) return <p className="mt-2.5 max-w-[30ch] text-[14px] leading-[1.45] text-muted">{CATEGORIES.find((c) => c.id === 'sport')!.blurb}</p>
+  return (
+    <ul className="mt-3 border-t border-rule">
+      {picks.slice(0, 3).map(({ comp, m }) => (
+        <li key={m.id} className="border-b border-rule py-1.5 last:border-b-0">
+          <span className="flex items-center justify-between gap-3 text-[11.5px] text-muted">
+            <span className="truncate">{comp}</span>
+            <MatchState m={m} className="text-[11.5px]" />
+          </span>
+          <span className="flex items-baseline gap-1.5 text-[13.5px] font-semibold">
+            <span className="truncate">{m.home}</span>
+            <span className="flex-none tabular-nums font-medium text-muted">{hasScore(m) ? `${m.hs}–${m.as}` : 'v'}</span>
+            <span className="truncate">{m.away}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

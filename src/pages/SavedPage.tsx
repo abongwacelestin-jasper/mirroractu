@@ -2,12 +2,12 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 
 import { StoryMedia } from '@/components/story/StoryImage'
-import { ImageCard, Kicker } from '@/components/story/StoryParts'
+import { Kicker, OursMark, StoryRows } from '@/components/story/StoryParts'
 import { Container, Hl, PageHeader } from '@/components/ui'
 import { BRIEF_IDS, STORIES, Story, getStory, newestFirst, storyPath } from '@/data'
 import { useHiddenOutlets, useSavedHeadlines, useSavedStories } from '@/lib/store'
-import { HeadlineImage, OtherMark, OutLink, SourceLine } from '@/components/feed/Headlines'
-import { newsPath } from '@/live/headlines'
+import { HeadlineImage, HeadlineRow, NotOurs, OtherMark, OutLink, SourceLine } from '@/components/feed/Headlines'
+import { newsPath, useHeadlines } from '@/live/headlines'
 import { useToast } from '@/components/overlays/Toast'
 import { X } from 'lucide-react'
 
@@ -18,39 +18,54 @@ export function SavedPage() {
   const toast = useToast()
   const stories = saved.map(getStory).filter(Boolean) as Story[]
   const suggestions = (BRIEF_IDS.length ? BRIEF_IDS.map(getStory).filter(Boolean) as Story[] : newestFirst(STORIES)).slice(0, 4)
+  // Something current to start with: the edition's newest headlines from other outlets (labelled).
+  const edition = useHeadlines(undefined, 25)
+  const fresh = stories.length || headlines.length ? [] : (edition?.items ?? []).slice(0, 8)
   return (
     <>
       <PageHeader title="Saved" intro="Stories and headlines you keep are stored in this browser only." />
-      <Container className="pb-[72px] pt-6">
+      <Container className="pb-12 pt-5">
       {stories.length ? (
         <ul>
           {stories.map((s) => (
-            <li key={s.id} className="border-t border-rule">
-              <Link to={storyPath(s.id)} className="group grid items-start gap-5 py-8 lg:grid-cols-12 lg:gap-x-8">
+            <li data-reveal key={s.id} className="border-t border-rule">
+              <Link to={storyPath(s.id)} className="group grid items-start gap-4 py-5 lg:grid-cols-12 lg:gap-x-8">
                 <div className="lg:col-span-7">
                   <Kicker story={s} />
-                  <h3 className="my-2.5 text-[30px] leading-[1.1]"><Hl>{s.h}</Hl></h3>
+                  <h3 className="my-2 text-[24px] leading-[1.12]"><Hl>{s.h}</Hl></h3>
                   <p className="max-w-[56ch] text-muted">{s.st}</p>
                 </div>
-                <div className="lg:col-span-5 lg:col-start-8"><StoryMedia story={s} /></div>
+                <div className="lg:col-span-4 lg:col-start-9"><StoryMedia story={s} /></div>
               </Link>
             </li>
           ))}
         </ul>
       ) : !headlines.length ? (
-        <div className="border-t border-rule py-14 text-lg text-muted">
-          <b className="mb-1.5 block text-2xl text-ink">Nothing saved yet</b>
-          Open any story or headline and choose Save to keep it here.{suggestions.length > 0 && ' A few to start with:'}
-          {suggestions.length > 0 && (
-            <div className="mt-8 grid gap-x-6 gap-y-8 text-base text-ink sm:grid-cols-2 lg:grid-cols-4">
-              {suggestions.map((s) => <ImageCard key={s.id} story={s} />)}
-            </div>
+        <div className="grid gap-x-10 gap-y-8 border-t border-rule pt-6 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-4">
+            <b className="block text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink">Nothing saved yet</b>
+            <p className="mt-1.5 text-[16px] text-muted">Open any story or headline and choose Save to keep it here.{suggestions.length > 0 && ' A few to start with:'}</p>
+            {suggestions.length > 0 && (
+              <div data-reveal className="mt-5">
+                <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold"><OursMark label /></p>
+                <StoryRows stories={suggestions} />
+              </div>
+            )}
+          </div>
+          {fresh.length > 0 && (
+            <section aria-labelledby="saved-fresh" data-reveal className="min-w-0 lg:col-span-8 lg:border-l lg:border-rule lg:pl-8">
+              <h2 id="saved-fresh" className="text-[19px] font-bold tracking-[-0.015em]">The latest from other outlets</h2>
+              <div className="mt-1.5"><NotOurs small /></div>
+              <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-8">
+                {fresh.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}
+              </ul>
+            </section>
           )}
         </div>
       ) : null}
 
       {headlines.length > 0 && (
-        <section aria-labelledby="saved-headlines" className="mt-12">
+        <section aria-labelledby="saved-headlines" className="mt-8">
           <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
           <h2 id="saved-headlines" className="text-[26px] font-bold tracking-[-0.03em]">Headlines from other outlets</h2>
           <p className="mt-1.5 flex items-start gap-2 text-[13px] text-muted"><OtherMark className="mt-[3px]" /> Not MirrorActu reporting. A headline’s page here lasts about two weeks; the link to the outlet keeps working as long as theirs does.</p>
@@ -84,7 +99,7 @@ export function SavedPage() {
       )}
 
       {hidden.length > 0 && (
-        <section aria-labelledby="hidden-outlets" className="mt-12 rounded-[var(--radius-media)] bg-paper p-5 sm:p-6">
+        <section aria-labelledby="hidden-outlets" className="mt-8 rounded-[var(--radius-media)] bg-paper p-5 sm:p-6">
           <h2 id="hidden-outlets" className="text-[19px] font-bold tracking-[-0.015em]">Outlets you hid</h2>
           <p className="mt-1 text-[14px] text-muted">Their headlines are left out of every list on this browser. Show one again to bring it back.</p>
           <ul className="mt-4 flex flex-wrap gap-2">

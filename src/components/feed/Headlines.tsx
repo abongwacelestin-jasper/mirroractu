@@ -41,11 +41,11 @@ export function Headlines({ desk, compact = false, lead = false, skip = 0, title
         <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
         <h2 id={idBase} className="text-[26px] font-bold tracking-[-0.03em]">{title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5"><Updated list={list} /><NotOurs small /></div>
-        <div className="mt-6"><HeadlineLead h={top} /></div>
-        <div className="mt-8 grid gap-x-6 gap-y-9 border-t border-rule pt-7 sm:grid-cols-2">
-          {rest.slice(0, 4).map((h) => <HeadlineCard key={h.id} h={h} />)}
+        <div className="mt-5"><HeadlineLead h={top} /></div>
+        <div className="mt-6 grid gap-x-6 gap-y-7 border-t border-rule pt-5 sm:grid-cols-3">
+          {rest.slice(0, 3).map((h) => <HeadlineCard key={h.id} h={h} />)}
         </div>
-        {rest.length > 4 && <ul className="mt-8 border-t border-rule">{rest.slice(4, 15).map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>}
+        {rest.length > 3 && <ul className="mt-6 grid border-t border-rule md:grid-cols-2 md:gap-x-8">{rest.slice(3, 15).map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>}
         <Credit list={list} />
       </section>
     )
@@ -71,20 +71,20 @@ export function Headlines({ desk, compact = false, lead = false, skip = 0, title
   const listed = others.slice(4, 12)
   return (
     <section aria-labelledby={idBase} className="border-t border-rule">
-      <Container className="py-12 lg:py-16">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+      <Container className="py-8 lg:py-10">
+        <div data-reveal="left" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
           <div className="min-w-0">
-            <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
+            <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />
             <h2 id={idBase} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">{skip ? 'More headlines from around the web' : title}</h2>
             <div className="mt-2"><Updated list={list} /></div>
           </div>
           <NotOurs className="max-w-[52ch]" />
         </div>
-        <div className="mt-8 grid gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid gap-x-7 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
           {feature && <div className="min-w-0 sm:col-span-2 lg:row-span-2"><HeadlineCard h={feature} size="feature" /></div>}
           {around.map((h) => <HeadlineCard key={h.id} h={h} />)}
         </div>
-        {listed.length > 0 && <ul className="mt-10 grid border-t border-rule sm:grid-cols-2 sm:gap-x-10">{listed.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>}
+        {listed.length > 0 && <ul className="mt-7 grid border-t border-rule sm:grid-cols-2 sm:gap-x-10">{listed.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>}
         <Credit list={list} />
       </Container>
     </section>
@@ -188,15 +188,15 @@ export function DeskFeed({ list, deskName, title }: { list: HeadlineList; deskNa
         </div>
       )}
 
-      {top && <div className="mt-7"><HeadlineLead h={top} /></div>}
+      {top && <div className="mt-6"><HeadlineLead h={top} /></div>}
       {cards.length > 0 && (
-        <div className="mt-10 grid gap-x-7 gap-y-10 border-t border-rule pt-8 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-7 grid gap-x-7 gap-y-8 border-t border-rule pt-6 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((h) => <HeadlineCard key={h.id} h={h} />)}
         </div>
       )}
       {rows.length > 0 && (
         <>
-          <h3 className="mt-12 text-[15px] font-semibold tracking-normal text-muted">Earlier</h3>
+          <h3 className="mt-9 text-[15px] font-semibold tracking-normal text-muted">Earlier</h3>
           <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-10">{rows.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>
         </>
       )}
@@ -225,12 +225,12 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
   const H = heading
   const [failed, setFailed] = useState(false)
   const desc = h.description && (
-    <p className={twMerge('mt-4 max-w-[36em] font-serif text-[19px] leading-[1.4] sm:text-[21px]', dark ? 'text-mirror-light' : 'text-muted')} lang={h.lang ?? undefined}>
+    <p className={twMerge('mt-3 line-clamp-4 max-w-[36em] font-serif text-[17px] leading-[1.42] sm:text-[18px]', dark ? 'text-mirror-light' : 'text-muted')} lang={h.lang ?? undefined}>
       {h.description}
     </p>
   )
   const actions = (
-    <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
+    <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
       <Link to={newsPath(h.id)} className={twMerge('font-semibold underline decoration-signal decoration-2 underline-offset-[5px] hover:decoration-current', dark ? 'text-white' : 'text-ink')}>Read the summary</Link>
       <OutLink h={h} dark={dark} label />
     </div>
@@ -240,7 +240,7 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
     return (
       <article className="min-w-0">
         <SourceLine h={h} dark={dark} icon />
-        <H className={twMerge('mt-4 max-w-[22ch] text-[clamp(34px,4.6vw,68px)] font-bold leading-[0.98] tracking-[-0.04em]', stage && 'lg:text-[clamp(44px,5vw,76px)]', dark ? 'text-white' : 'text-ink')}>
+        <H className={twMerge('mt-3 max-w-[24ch] text-[clamp(28px,3.4vw,48px)] font-bold leading-[1] tracking-[-0.04em]', stage && 'lg:text-[clamp(40px,4.4vw,68px)]', dark ? 'text-white' : 'text-ink')}>
           <Title h={h} dark={dark} />
         </H>
         {desc}
@@ -273,13 +273,13 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
     )
   }
   return (
-    <article className="grid gap-x-8 gap-y-5 lg:grid-cols-12">
-      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block lg:col-span-7">
-        <HeadlineImage h={h} ratio="aspect-[16/9]" dark={dark} eager onFail={() => setFailed(true)} />
+    <article className="grid gap-x-7 gap-y-4 md:grid-cols-12">
+      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block md:col-span-6">
+        <HeadlineImage h={h} ratio="aspect-[16/10]" dark={dark} eager onFail={() => setFailed(true)} />
       </Link>
-      <div className="min-w-0 lg:col-span-5 lg:pt-1">
+      <div className="min-w-0 md:col-span-6 lg:pt-0.5">
         <SourceLine h={h} dark={dark} icon />
-        <H className={twMerge('mt-3 text-[clamp(28px,3.1vw,44px)] font-bold leading-[1.02] tracking-[-0.035em]', dark ? 'text-white' : 'text-ink')}>
+        <H className={twMerge('mt-2 text-[clamp(24px,2.2vw,32px)] font-bold leading-[1.06] tracking-[-0.03em]', dark ? 'text-white' : 'text-ink')}>
           <Title h={h} dark={dark} />
         </H>
         {desc}

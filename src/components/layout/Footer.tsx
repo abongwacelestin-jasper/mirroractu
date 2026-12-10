@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { detectCountry } from '@/lib/edition'
 import { Link } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
 
 import { useSiteActions } from '@/lib/actions'
 import { TARGET } from '@/lib/target'
@@ -13,113 +14,153 @@ import { Container } from '@/components/ui'
 
 type Props = { formRef: React.RefObject<HTMLFormElement>; onSearch: (q?: string) => void; onTop: () => void }
 
+const reveal = {
+  hidden: { opacity: 0, y: 14 },
+  shown: (i: number) => ({ opacity: 1, y: 0, transition: { duration: 0.45, delay: 0.05 + i * 0.06, ease: [0.23, 1, 0.32, 1] } }),
+}
+
 export function Footer({ formRef, onSearch, onTop }: Props) {
   const { openCookieSettings, openCorrection, openEdition } = useSiteActions()
   const [country] = useEdition()
+  const still = useReducedMotion()
+  const anim = (i: number) => (still ? {} : { variants: reveal, custom: i, initial: 'hidden', whileInView: 'shown', viewport: { once: true, margin: '-40px' } })
   return (
-    <footer className="border-t border-rule-dark bg-ink text-mirror">
+    <footer className="relative overflow-hidden border-t border-rule-dark bg-ink text-mirror">
+      {/* The house axis, drawn in as the footer arrives. */}
+      <motion.i
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 block h-px origin-left bg-[repeating-linear-gradient(90deg,var(--color-signal)_0_6px,transparent_6px_12px)]"
+        initial={still ? false : { scaleX: 0 }}
+        whileInView={{ scaleX: 1 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.9, ease: [0.23, 1, 0.32, 1] }}
+      />
       <Container>
-        <div className="grid items-end gap-8 border-b border-rule-dark pb-9 pt-12 lg:grid-cols-[1.1fr_1fr] lg:gap-12 lg:pb-12 lg:pt-16">
-          <div className="min-w-0">
-            <div className="whitespace-nowrap text-[clamp(44px,6vw,76px)] font-extrabold leading-[0.9] tracking-[-0.035em] text-white">
-              <span translate="no">Mirror<b className="font-extrabold text-signal">Actu</b></span>
+        <div className="grid items-center gap-6 border-b border-rule-dark py-7 lg:grid-cols-[1fr_auto] lg:gap-10">
+          <motion.div {...anim(0)} className="flex min-w-0 flex-col gap-x-6 gap-y-2 sm:flex-row sm:items-center">
+            <Link to="/" aria-label="MirrorActu home" className="group whitespace-nowrap text-[38px] font-extrabold leading-none tracking-[-0.04em] text-white">
+              <span translate="no">Mirror<b className="inline-block font-extrabold text-signal transition-transform duration-300 ease-out group-hover:-translate-y-0.5">Actu</b></span>
+            </Link>
+            <div className="min-w-0 sm:border-l sm:border-rule-dark sm:pl-6">
+              <p className="font-serif text-[18px] leading-tight text-white">
+                Today, reflected. <span className="text-mirror">Tomorrow, remembered.</span>
+              </p>
+              <p className="mt-1 flex items-center gap-2 text-[12.5px]">
+                <i className="size-1.5 animate-pulse rounded-full bg-dew" />
+                Powered by <b className="font-medium text-mirror-light">TheGoodMorningDewPub</b>
+              </p>
             </div>
-            <p className="mb-5 mt-[18px] font-serif text-[26px] leading-[1.15] text-white">
-              Today, reflected. <span className="text-mirror">Tomorrow, remembered.</span>
-            </p>
-            <div className="flex items-center gap-2.5 kicker">
-              <i className="size-2 rounded-full bg-dew" />
-              Powered by <b className="font-medium normal-case tracking-[0.02em]">TheGoodMorningDewPub</b>
-            </div>
-          </div>
-          <SignupForm formRef={formRef} />
+          </motion.div>
+          <motion.div {...anim(1)} className="min-w-0 lg:w-[440px]">
+            <SignupForm formRef={formRef} />
+          </motion.div>
         </div>
 
-        <div className="py-2 sm:grid sm:grid-cols-3 sm:gap-8 sm:py-9 lg:grid-cols-5 lg:py-12">
-          <Column title="Sections" defaultOpen>
-            {CATEGORIES.map((c) => <li key={c.id}><FootLink to={sectionPath(c.id)}>{c.name}</FootLink></li>)}
-          </Column>
+        <div className={`py-1 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-7 sm:py-7 ${SEARCH_TOPICS.length > 0 ? 'lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]' : 'lg:grid-cols-[2fr_1fr_1fr_1fr]'}`}>
+          <motion.div {...anim(2)}>
+            <Column title="Sections" defaultOpen wide>
+              {CATEGORIES.map((c) => <li key={c.id}><FootLink to={sectionPath(c.id)}>{c.name}</FootLink></li>)}
+            </Column>
+          </motion.div>
           {/* Topics come from the edition (Edition > topics in the dashboard), so nothing stale is listed. */}
-          {SEARCH_TOPICS.length > 0 && <Column title="In the news">
-            {SEARCH_TOPICS.slice(0, 6).map(([label, q]) => (
-              <li key={q}><button type="button" onClick={() => onSearch(q)} className="text-left hover:text-white">{label}</button></li>
-            ))}
-          </Column>}
-          <Column title="Read">
-            <li><FootLink to="/trends">Today’s trends</FootLink></li>
-            <li><FootLink to="/brief">The Brief</FootLink></li>
-            <li><FootLink to="/coming-up">Coming up</FootLink></li>
-            <li><FootLink to="/live">Live data</FootLink></li>
-            <li><FootLink to="/saved">Saved stories</FootLink></li>
-            {OFFERS && <li><FootLink to="/offers">Offers (advertising)</FootLink></li>}
-            <li><button type="button" onClick={() => onSearch()} className="hover:text-white">Search</button></li>
-          </Column>
-          <Column title="Trust">
-            <li><FootLink to="/how-we-work">How we work</FootLink></li>
-            <li><FootLink to="/how-we-work#sources">Sources and attribution</FootLink></li>
-            <li><FootLink to="/how-we-work#corrections">Corrections</FootLink></li>
-            <li><button type="button" onClick={() => openCorrection()} className="text-left hover:text-white">Report a correction</button></li>
-            <li><FootLink to="/how-we-work#ai">How we use AI</FootLink></li>
-            <li><FootLink to="/how-we-work#advertising">Advertising</FootLink></li>
-          </Column>
-          <Column title="Company">
-            <li><FootLink to="/how-we-work">About MirrorActu</FootLink></li>
-            <li><FootLink to="/legal">Contact</FootLink></li>
-            <li><FootLink to="/legal">Privacy</FootLink></li>
-            <li><FootLink to="/legal">Terms of use</FootLink></li>
-            <li><FootLink to="/legal#credits">Picture credits</FootLink></li>
-            <li><button type="button" onClick={() => window.dispatchEvent(new Event('ma:install'))} className="text-left hover:text-white">Get the app</button></li>
-            {/* Development only: in production the dashboard is a separate site and is not advertised here. */}
-            {TARGET === 'all' && <li><FootLink to="/admin">Staff sign-in</FootLink></li>}
-            <li><button type="button" onClick={openCookieSettings} className="text-left hover:text-white">Cookie settings</button></li>
-          </Column>
+          {SEARCH_TOPICS.length > 0 && (
+            <motion.div {...anim(3)}>
+              <Column title="In the news">
+                {SEARCH_TOPICS.slice(0, 6).map(([label, q]) => (
+                  <li key={q}><FootButton onClick={() => onSearch(q)}>{label}</FootButton></li>
+                ))}
+              </Column>
+            </motion.div>
+          )}
+          <motion.div {...anim(4)}>
+            <Column title="Read">
+              <li><FootLink to="/trends">Today’s trends</FootLink></li>
+              <li><FootLink to="/brief">The Brief</FootLink></li>
+              <li><FootLink to="/coming-up">Coming up</FootLink></li>
+              <li><FootLink to="/live">Live data</FootLink></li>
+              <li><FootLink to="/community">Community</FootLink></li>
+              <li><FootLink to="/saved">Saved stories</FootLink></li>
+              {OFFERS && <li><FootLink to="/offers">Offers (advertising)</FootLink></li>}
+              <li><FootButton onClick={() => onSearch()}>Search</FootButton></li>
+            </Column>
+          </motion.div>
+          <motion.div {...anim(5)}>
+            <Column title="Trust">
+              <li><FootLink to="/how-we-work">How we work</FootLink></li>
+              <li><FootLink to="/how-we-work#sources">Sources and attribution</FootLink></li>
+              <li><FootLink to="/how-we-work#corrections">Corrections</FootLink></li>
+              <li><FootButton onClick={() => openCorrection()}>Report a correction</FootButton></li>
+              <li><FootLink to="/how-we-work#ai">How we use AI</FootLink></li>
+              <li><FootLink to="/how-we-work#advertising">Advertising</FootLink></li>
+            </Column>
+          </motion.div>
+          <motion.div {...anim(6)}>
+            <Column title="Company">
+              <li><FootLink to="/how-we-work">About MirrorActu</FootLink></li>
+              <li><FootLink to="/legal">Contact</FootLink></li>
+              <li><FootLink to="/legal#credits">Picture credits</FootLink></li>
+              <li><FootButton onClick={() => window.dispatchEvent(new Event('ma:install'))}>Get the app</FootButton></li>
+              {/* Development only: in production the dashboard is a separate site and is not advertised here. */}
+              {TARGET === 'all' && <li><FootLink to="/admin">Staff sign-in</FootLink></li>}
+            </Column>
+          </motion.div>
         </div>
 
-        <div className="flex flex-col items-start justify-between gap-x-10 gap-y-5 border-t border-rule-dark py-[22px] text-sm sm:flex-row sm:flex-wrap sm:items-center">
-          <dl className="flex flex-col gap-x-10 gap-y-3 sm:flex-row sm:flex-wrap">
-            <div><dt className="text-[12.5px] text-faint">Edition</dt><dd><button type="button" onClick={openEdition} className="text-white underline decoration-signal decoration-2 underline-offset-4">{country.name}. Change edition or language</button></dd></div>
-            <div><dt className="text-[12.5px] text-faint">Website</dt><dd className="text-white">mirroractu.net</dd></div>
-          </dl>
+        <div className="flex flex-col gap-x-6 gap-y-3 border-t border-rule-dark py-4 text-[13px] sm:flex-row sm:flex-wrap sm:items-center">
+          <span>© 2026 TheGoodMorningDewPub</span>
+          <button type="button" onClick={openEdition} className="group flex items-center gap-1.5 text-left text-mirror-light hover:text-white">
+            <span className="rounded-full border border-rule-dark px-2 py-0.5 text-[12px] font-semibold text-white transition-colors group-hover:border-signal">{country.name}</span>
+            Change edition or language
+          </button>
+          <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 sm:ml-auto">
+            <FootLink to="/legal">Privacy</FootLink>
+            <FootLink to="/legal">Terms</FootLink>
+            <FootLink to="/legal">Accessibility</FootLink>
+            <FootButton onClick={openCookieSettings}>Cookie settings</FootButton>
+          </nav>
           <button
             type="button"
             onClick={onTop}
-            className="w-full rounded-full border border-rule-dark px-[18px] py-[9px] text-sm font-semibold text-white transition-colors duration-150 hover:border-white sm:w-auto"
+            aria-label="Back to top"
+            className="group flex items-center gap-2 self-start rounded-full border border-rule-dark py-1.5 pl-3.5 pr-2 text-[13px] font-semibold text-white transition-colors duration-150 hover:border-signal sm:self-auto"
           >
-            Back to top
+            Top
+            <span className="grid size-6 place-items-center rounded-full bg-white/[0.08] transition-all duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-signal group-hover:text-ink">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+            </span>
           </button>
-        </div>
-
-        <div className="flex flex-col justify-between gap-x-8 gap-y-3.5 border-t border-rule-dark pb-[30px] pt-[22px] text-[13.5px] sm:flex-row sm:flex-wrap">
-          <span>© 2026 TheGoodMorningDewPub. Stories link to their original sources.</span>
-          <nav aria-label="Legal" className="flex flex-wrap gap-x-6 gap-y-2">
-            {['Privacy', 'Terms', 'Accessibility'].map((l) => <FootLink key={l} to="/legal">{l}</FootLink>)}
-            <button type="button" onClick={openCookieSettings} className="hover:text-white">Cookie settings</button>
-          </nav>
         </div>
       </Container>
     </footer>
   )
 }
 
+const linkClass =
+  'relative inline-block text-left transition-colors duration-150 hover:text-white after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-signal after:transition-transform after:duration-300 after:ease-out hover:after:scale-x-100 focus-visible:after:scale-x-100'
+
 function FootLink({ to, children }: { to: string; children: React.ReactNode }) {
-  return <Link to={to} className="hover:text-white">{children}</Link>
+  return <Link to={to} className={linkClass}>{children}</Link>
+}
+
+function FootButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" onClick={onClick} className={linkClass}>{children}</button>
 }
 
 /** A link column: always open from 640px up, an accordion on phones. */
-function Column({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
+function Column({ title, defaultOpen = false, wide = false, children }: { title: string; defaultOpen?: boolean; wide?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <div className="min-w-0 border-b border-rule-dark last:border-b-0 sm:border-0">
+    <div className="min-w-0 border-b border-rule-dark sm:border-0">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between py-[17px] text-base font-semibold text-white sm:pointer-events-none sm:mb-4 sm:py-0 sm:text-sm"
+        className="flex w-full items-center justify-between py-3.5 text-[15px] font-semibold text-white sm:pointer-events-none sm:mb-3 sm:py-0 sm:text-[11.5px] sm:uppercase sm:tracking-[0.12em] sm:text-mirror-light"
       >
         {title}
-        <span aria-hidden="true" className="text-xl font-normal text-mirror sm:hidden">{open ? '–' : '+'}</span>
+        <span aria-hidden="true" className={`text-xl font-normal text-mirror transition-transform duration-200 sm:hidden ${open ? 'rotate-45' : ''}`}>+</span>
       </button>
-      <ul className={`${open ? 'grid' : 'hidden'} gap-3.5 pb-5 text-base sm:grid sm:gap-2.5 sm:pb-0 sm:text-[15px]`}>{children}</ul>
+      <ul className={`${open ? 'grid' : 'hidden'} gap-x-6 gap-y-2.5 pb-4 text-[15px] sm:grid sm:gap-y-2 sm:pb-0 sm:text-[14px] ${wide ? 'grid-cols-2 lg:grid-cols-3' : ''}`}>{children}</ul>
     </div>
   )
 }
@@ -137,10 +178,9 @@ function SignupForm({ formRef }: { formRef: React.RefObject<HTMLFormElement> }) 
         setMessage(await subscribe(email, 'footer'))
       }}
     >
-      <h4 className="mb-1.5 text-xl font-semibold tracking-[-0.01em] text-white">Get the morning email</h4>
-      <p className="mb-4 max-w-[44ch] text-[15px]">What happened, what is confirmed and why it matters. One email a day, free.</p>
+      <h4 className="mb-2 text-[15px] font-semibold text-white">Get the morning email <span className="font-normal text-mirror">· one a day, free</span></h4>
       <EmailField value={email} onChange={setEmail} />
-      <p role="status" className="mt-2.5 min-h-5 text-[13.5px] text-mirror-light">{message}</p>
+      {message && <p role="status" className="mt-2 text-[13px] text-mirror-light">{message}</p>}
     </form>
   )
 }

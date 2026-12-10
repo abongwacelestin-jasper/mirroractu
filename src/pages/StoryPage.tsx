@@ -9,8 +9,8 @@ import { LiveWire } from '@/components/live/LiveFeed'
 import { Modal } from '@/components/overlays/Modal'
 import { useToast } from '@/components/overlays/Toast'
 import { StoryActions } from '@/components/feed/FeedCard'
-import { StoryImage, StoryVideo } from '@/components/story/StoryImage'
-import { ImageCard, Ledger } from '@/components/story/StoryParts'
+import { StoryImage, StoryVideo, hasPhoto } from '@/components/story/StoryImage'
+import { ImageCard, Ledger, StoryRows } from '@/components/story/StoryParts'
 import { Button, Container, Hl, TextLink, buttonClass } from '@/components/ui'
 import { Viz } from '@/components/story/Viz'
 import { Comments } from '@/components/comments/Comments'
@@ -73,6 +73,8 @@ export function StoryPage() {
   // Keep reading: related stories, unread ones first.
   const related = newestFirst(STORIES.filter((s) => s.id !== story.id && s.cats.some((c) => story.cats.includes(c))))
   const upNext = [...related.filter((s) => !read.includes(s.id)), ...related.filter((s) => read.includes(s.id))].slice(0, 4)
+  // The rest of Keep reading as picture cards only when they have pictures; otherwise a dated list beside Up next.
+  const restPictured = upNext.slice(1).some(hasPhoto)
   const siblings = newestFirst(STORIES.filter((s) => s.cats[0] === section))
   const i = siblings.indexOf(story)
   const newer = siblings[i - 1]
@@ -97,14 +99,14 @@ export function StoryPage() {
   return (
     <article>
       <div aria-hidden="true" className="fixed left-0 top-0 z-40 h-[3px] bg-signal" style={{ width: `${progress * 100}%` }} />
-      <Container className="pb-16 pt-7 lg:pb-24 lg:pt-14">
+      <Container className="pb-12 pt-6 lg:pb-14 lg:pt-9">
         <header className="max-w-[1100px]">
           <TextLink to={sectionPath(section)} className="text-sm">{sectionName}</TextLink>
-          <h1 className="mb-4 mt-3 text-[clamp(31px,4.8vw,64px)] leading-[1.02] tracking-[-0.035em] lg:mb-[22px] lg:mt-[18px]">{story.h}</h1>
-          <p className="max-w-[34em] font-serif text-[20px] leading-[1.25] text-muted sm:text-[28px]">{story.st}</p>
+          <h1 className="rise mb-3 mt-2.5 text-[clamp(30px,4.2vw,56px)] leading-[1.02] tracking-[-0.035em] lg:mb-4 lg:mt-3.5">{story.h}</h1>
+          <p style={{ '--rise-delay': '100ms' } as React.CSSProperties} className="rise max-w-[36em] font-serif text-[19px] leading-[1.28] text-muted sm:text-[24px]">{story.st}</p>
         </header>
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-y border-b-rule border-t-ink py-3 text-[13.5px] lg:mt-7 lg:gap-x-7 lg:py-4 lg:text-[14.5px]">
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-y border-b-rule border-t-ink py-2.5 text-[13.5px] lg:mt-6 lg:gap-x-7 lg:py-3 lg:text-[14.5px]">
           <span className="font-semibold">{story.desk.split(' · ')[0]}</span>
           <span>{story.dl ? `Reported ${story.dl}` : `Source date ${formatDate(story.d, true)}`}</span>
           <span>{minutes} min read</span>
@@ -133,31 +135,31 @@ export function StoryPage() {
           </span>
         </div>
 
-        <div className="mt-6 grid gap-10 lg:mt-11 lg:grid-cols-12 lg:gap-x-8">
+        <div className="mt-6 grid gap-10 lg:mt-8 lg:grid-cols-12 lg:gap-x-8">
           <div className="min-w-0 lg:col-span-8">
-            <StoryImage story={story} eager className="-mx-[18px] mb-6 sm:mx-0 lg:mb-9 [&_figcaption]:px-[18px] sm:[&_figcaption]:px-0" />
+            <StoryImage story={story} eager className="-mx-[18px] mb-6 sm:mx-0 lg:mb-7 [&_figcaption]:px-[18px] sm:[&_figcaption]:px-0" />
             <p className={twMerge('max-w-[34em] leading-[1.5]', large ? 'text-[23px] sm:text-[26px]' : 'text-[19px] sm:text-[22px]')}>{story.what}</p>
 
-            {VIZ[story.id] && VIZ[story.id].k !== 'fig' && <Viz story={story} className="mt-9 max-w-[620px]" />}
+            {VIZ[story.id] && VIZ[story.id].k !== 'fig' && <Viz story={story} className="mt-7 max-w-[620px]" />}
 
-            <div data-reveal className="mt-11 border-t-2 border-ink pt-[26px]">
+            <div data-reveal className="mt-8 border-t-2 border-ink pt-5">
               <Ledger confirmed={story.ok} open={story.un} textSize={size} />
             </div>
 
-            <StoryVideo storyId={story.id} className="mt-12" />
+            <StoryVideo storyId={story.id} className="mt-9" />
 
-            <div data-reveal="left" className="mt-12 border-l-[3px] border-signal pl-[26px]">
+            <div data-reveal="left" className="mt-9 border-l-[3px] border-signal pl-5 sm:pl-6">
               <h2 className="mb-2 text-[15px] tracking-normal">Why it matters</h2>
-              <p className={twMerge('max-w-[26em] font-serif leading-[1.22]', large ? 'text-[30px] sm:text-[35px]' : 'text-[25px] sm:text-[30px]')}>{story.why}</p>
+              <p className={twMerge('max-w-[30em] font-serif leading-[1.28]', large ? 'text-[26px] sm:text-[30px]' : 'text-[21px] sm:text-[25px]')}>{story.why}</p>
             </div>
 
-            <AdSlot format="infeed" slot={0} placement={`the ${sectionName} story page, after “Why it matters”`} className="mt-12" />
+            <AdSlot format="infeed" slot={0} placement={`the ${sectionName} story page, after “Why it matters”`} className="mt-9" />
 
-            <div data-reveal className="mt-[52px]">
+            <div data-reveal className="mt-9">
               <h2 className="mb-2 text-[22px]">Sources</h2>
               <ol>
                 {story.src.map(([role, label, url], n) => (
-                  <li key={label} className="grid grid-cols-[28px_1fr] border-t border-rule py-3.5 text-[16.5px]">
+                  <li key={label} className="grid grid-cols-[28px_1fr] border-t border-rule py-2.5 text-[16px]">
                     <span className="pt-[3px] font-mono text-xs text-muted">{n + 1}</span>
                     <div>
                       <small className="block text-[13.5px] text-muted">{role}</small>
@@ -178,37 +180,48 @@ export function StoryPage() {
             <Comments key={story.id} target={{ kind: 'story', id: story.id }} />
 
             {upNext.length > 0 && (
-              <section data-reveal aria-label="Keep reading" className="mt-16 border-t-2 border-ink pt-4">
-                <div className="mb-6 flex items-baseline justify-between gap-4">
-                  <h2 className="text-[28px] font-extrabold tracking-[-0.03em]">Keep reading</h2>
+              <section data-reveal aria-label="Keep reading" className="mt-10 border-t-2 border-ink pt-3">
+                <div className="mb-4 flex items-baseline justify-between gap-4">
+                  <h2 className="text-[24px] font-extrabold tracking-[-0.03em]">Keep reading</h2>
                   <TextLink to={sectionPath(section)} className="text-[14.5px]">All {sectionName}</TextLink>
                 </div>
-                <Link to={storyPath(upNext[0].id)} className="group grid gap-6 sm:grid-cols-2">
-                  <StoryImage story={upNext[0]} caption={false} ratio="aspect-[3/2]" />
-                  <div>
+                {/* Up next beside its picture; with no picture, beside the rest of the list, so neither half is empty. */}
+                <div className="grid gap-x-7 gap-y-5 sm:grid-cols-2">
+                  <Link to={storyPath(upNext[0].id)} className={twMerge('group block min-w-0', (restPictured || upNext.length === 1) && 'sm:col-span-2', (restPictured || upNext.length === 1) && hasPhoto(upNext[0]) && 'sm:grid sm:grid-cols-2 sm:gap-x-7')}>
+                    {hasPhoto(upNext[0]) && <StoryImage story={upNext[0]} caption={false} ratio="aspect-[3/2]" className="mb-3 sm:mb-0" />}
+                    <div className="min-w-0">
                     <p className="text-[13px] font-semibold text-signal">Up next</p>
-                    <h3 className="mt-2 text-[28px] leading-[1.1]"><Hl>{upNext[0].h}</Hl></h3>
-                    <p className="mt-3 text-muted">{upNext[0].st}</p>
-                    <p className="mt-4 text-[13.5px] text-muted">{upNext[0].ok.length} confirmed · {upNext[0].un.length} still open</p>
-                  </div>
-                </Link>
-                {upNext.length > 1 && (
-                  <div className="mt-9 grid gap-x-6 gap-y-8 border-t border-rule pt-7 sm:grid-cols-3">
+                    <h3 className="mt-1.5 text-[24px] leading-[1.12]"><Hl>{upNext[0].h}</Hl></h3>
+                    <p className="mt-2 line-clamp-3 text-[15.5px] text-muted">{upNext[0].st}</p>
+                    <p className="mt-2.5 flex items-center gap-3 text-[13px] text-muted">
+                      <span className="flex items-center gap-1.5"><i aria-hidden="true" className="inline-block size-2.5 bg-ink" />{upNext[0].ok.length} confirmed</span>
+                      <span className="flex items-center gap-1.5 text-ink"><i aria-hidden="true" className="hatch inline-block size-2.5" />{upNext[0].un.length} still open</span>
+                    </p>
+                    </div>
+                  </Link>
+                  {upNext.length > 1 && !restPictured && (
+                    <div className="min-w-0 sm:border-l sm:border-rule sm:pl-7">
+                      <StoryRows stories={upNext.slice(1)} />
+                    </div>
+                  )}
+                </div>
+                {upNext.length > 1 && restPictured && (
+                  <div className="mt-6 grid gap-x-6 gap-y-6 border-t border-rule pt-5 sm:grid-cols-3">
                     {upNext.slice(1).map((s) => <ImageCard key={s.id} story={s} />)}
                   </div>
                 )}
               </section>
             )}
 
-            <nav aria-label={`More in ${sectionName}`} className="mt-12 grid border-t border-rule sm:grid-cols-2 sm:gap-8">
+            <nav aria-label={`More in ${sectionName}`} className="mt-8 grid border-t border-rule sm:grid-cols-2 sm:gap-8">
               {newer ? (
-                <Link to={storyPath(newer.id)} className="group block py-5">
+                <Link to={storyPath(newer.id)} className="group block py-4">
                   <small className="mb-1.5 block text-[13.5px] text-muted">Newer in {sectionName}</small>
                   <strong className="text-[19px] font-semibold leading-tight tracking-[-0.01em]"><Hl>{newer.h}</Hl></strong>
                 </Link>
               ) : <span />}
               {older ? (
-                <Link to={storyPath(older.id)} className="group block border-t border-rule py-5 sm:border-t-0 sm:text-right">
+                <Link to={storyPath(older.id)} className="group block border-t border-rule py-4 sm:border-t-0 sm:text-right">
                   <small className="mb-1.5 block text-[13.5px] text-muted">Older in {sectionName}</small>
                   <strong className="text-[19px] font-semibold leading-tight tracking-[-0.01em]"><Hl>{older.h}</Hl></strong>
                 </Link>

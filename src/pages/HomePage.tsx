@@ -1,6 +1,6 @@
 import React from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
-import { HeadlineCard, Headlines, HeadlinesStage, NotOurs, TimelineRow } from '@/components/feed/Headlines'
+import { HeadlineImage, HeadlineMenu, Headlines, HeadlinesStage, NotOurs, OutLink, SourceLine, TimelineRow } from '@/components/feed/Headlines'
 import { Link } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
@@ -11,7 +11,7 @@ import { LiveWire, MarketTicker } from '@/components/live/LiveFeed'
 import { useMarkets } from '@/live/feed'
 import { LiveHub } from '@/components/live/LiveHub'
 import { Pulse } from '@/components/live/Pulse'
-import { StoryImage } from '@/components/story/StoryImage'
+import { StoryImage, hasPhoto } from '@/components/story/StoryImage'
 import { Kicker, Ledger, OursMark } from '@/components/story/StoryParts'
 import { Container, DeskHeading, Hl, LiveDot, TextLink } from '@/components/ui'
 import { CountUp } from '@/components/ui/CountUp'
@@ -19,7 +19,7 @@ import { StickyRail } from '@/components/ui/StickyRail'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
 import { CATEGORIES, EDITION_DATE, STORIES, Story, frontPage, isFresh, longDate, newestStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
-import { useDeskTops, useHeadlines } from '@/live/headlines'
+import { Headline, newsPath, useDeskTops, useHeadlines } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
 
 /** How many of the edition's headlines lead the front page when our own stories are old. */
@@ -130,8 +130,8 @@ export function HomePage() {
         <Pulse />
       </section>
 
-      <Container className="pt-5 lg:pt-8">
-        <AdSlot format="leaderboard" slot={0} placement="the front page, under the lead story" />
+      <Container>
+        <AdSlot format="leaderboard" slot={0} placement="the front page, under the lead story" className="mt-5 lg:mt-8" />
       </Container>
 
       {/* Other outlets' headlines for the reader's edition (GNews), labelled as not our reporting. High on the page so
@@ -142,7 +142,7 @@ export function HomePage() {
           Left out while nothing is published: the stage above already says so, and live data comes next. */}
       {/* Our stories, once they are no longer the newest thing on the page: under a dated heading. */}
       {STORIES.length > 0 && !fresh && newest && (
-        <Container className="pt-12 lg:pt-16">
+        <Container className="pt-8 lg:pt-10">
           <DeskHeading
             title="Earlier from MirrorActu"
             note={<>Our own reporting, newest first. Our newest story is from {longDate(newest.d)}; each story is dated, and its facts and figures are as of that date.</>}
@@ -150,7 +150,7 @@ export function HomePage() {
           />
         </Container>
       )}
-      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-14 pt-5 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-10 pt-4 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
         <aside aria-label="Your edition" className="hidden xl:block">
           <StickyRail offset={92}><YourRail /></StickyRail>
         </aside>
@@ -164,7 +164,7 @@ export function HomePage() {
         </aside>
       </Container>}
 
-      <section className="bg-paper py-[52px] lg:py-[72px]">
+      <section className="bg-paper py-9 lg:py-12">
         <Container>
           <DeskHeading title="Live data" to="/live" linkLabel="Open live data" />
           <LiveHub />
@@ -173,7 +173,7 @@ export function HomePage() {
 
       {/* Every desk, one row each: our newest story while it is current, otherwise the desk's newest headlines
           from other outlets (labelled), with our last story on the desk and its date. A desk with nothing is left out. */}
-      {(STORIES.length > 0 || (tops && Object.keys(tops.desks).length > 0)) && <section aria-labelledby="every-desk" className="py-[52px] lg:py-[80px]">
+      {(STORIES.length > 0 || (tops && Object.keys(tops.desks).length > 0)) && <section aria-labelledby="every-desk" className="py-9 lg:py-12">
         <Container>
           <DeskHeading id="every-desk" title="Every desk" note="The newest on each desk, ours marked with the MirrorActu sign and other outlets’ with the scan-line sign." />
           <ul className="border-b border-rule">
@@ -185,38 +185,40 @@ export function HomePage() {
               if (!ours && !items.length && !list.length) return null
               const head = (
                 <div className="min-w-0 lg:col-span-3">
+                  <span aria-hidden="true" className="mb-2 block h-[3px] w-6 bg-ink motion-safe:transition-[width,background-color] motion-safe:duration-300 group-hover/desk:w-12 group-hover/desk:bg-signal" />
                   <Link to={sectionPath(c.id)} className="group inline-block">
-                    <h3 className="text-[clamp(30px,3vw,44px)] font-bold leading-[0.95] tracking-[-0.04em] transition-colors duration-150 group-hover:text-signal-deep">{c.name}</h3>
+                    <h3 className="text-[clamp(26px,2.3vw,34px)] font-bold leading-[0.95] tracking-[-0.04em] transition-colors duration-150 group-hover:text-signal-deep">{c.name}</h3>
                   </Link>
-                  <p className="mt-2 max-w-[30ch] text-[14.5px] text-muted">{c.blurb}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+                  <p className="mt-1.5 max-w-[30ch] text-[14px] leading-snug text-muted">{c.blurb}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
                     {web?.fetchedAt && <span className="flex items-center gap-1.5"><LiveDot live={!web.stale} /> Updated {ago(web.fetchedAt)}</span>}
                     <TextLink to={sectionPath(c.id)} className="text-[13.5px] text-ink">All {c.name}</TextLink>
                   </div>
                 </div>
               )
+              const listed = items.slice(ours ? 0 : 1, ours ? 3 : 5)
               return (
-                <li data-reveal key={c.id} className="grid gap-x-8 gap-y-6 border-t border-rule py-8 lg:grid-cols-12 lg:py-10">
+                <li data-reveal key={c.id} className="group/desk grid gap-x-8 gap-y-4 border-t border-rule py-5 lg:grid-cols-12 lg:py-6">
                   {head}
-                  <div className="grid min-w-0 gap-x-7 gap-y-8 sm:grid-cols-2 lg:col-span-9 lg:grid-cols-3">
+                  <div className="grid min-w-0 gap-x-8 gap-y-3 md:grid-cols-2 lg:col-span-9 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
                     {ours ? (
                       <OurStoryCard story={ours} image={list.find((s) => s.cats[0] === c.id) ?? ours} />
                     ) : (
-                      items[0] && <HeadlineCard h={items[0]} />
+                      items[0] && <DeskLead h={items[0]} />
                     )}
-                    <div className="flex min-w-0 flex-col sm:col-span-1 lg:col-span-2">
-                      {items.length > (ours ? 0 : 1) && (
-                        <ol className="border-t border-rule sm:border-t-0">
-                          {items.slice(ours ? 0 : 1, ours ? 3 : 5).map((h) => <TimelineRow key={h.id} h={h} />)}
+                    <div className="flex min-w-0 flex-col">
+                      {listed.length > 0 && (
+                        <ol className="border-t border-rule md:-mt-3.5 md:border-t-0">
+                          {listed.map((h) => <TimelineRow key={h.id} h={h} />)}
                         </ol>
                       )}
                       {!ours && list[0] && (
-                        <Link to={storyPath(list[0].id)} className="group mt-auto block rounded-[var(--radius-media)] bg-paper p-4 pt-3.5">
+                        <Link to={storyPath(list[0].id)} className="group mt-2 block rounded-[var(--radius-media)] bg-paper px-3.5 py-3 transition-colors duration-150 hover:bg-paper-2">
                           <span className="flex items-center gap-2 text-[12.5px] text-muted">
                             <OursMark label className="font-semibold text-ink" />
                             <span>Our last {c.name} story, {storyDate(list[0], true)}</span>
                           </span>
-                          <span className="mt-1.5 block text-[16px] font-semibold leading-[1.3] tracking-[-0.01em]"><Hl>{list[0].h}</Hl></span>
+                          <span className="mt-1 block text-[15.5px] font-semibold leading-[1.3] tracking-[-0.01em]"><Hl>{list[0].h}</Hl></span>
                         </Link>
                       )}
                     </div>
@@ -225,26 +227,26 @@ export function HomePage() {
               )
             })}
           </ul>
-          {tops && Object.keys(tops.desks).length > 0 && <div className="mt-6 max-w-[70ch]"><NotOurs small /></div>}
+          {tops && Object.keys(tops.desks).length > 0 && <div className="mt-4 max-w-[70ch]"><NotOurs small /></div>}
         </Container>
       </section>}
 
       {/* Live from outside sources, for the reader's country. Shown only once the API has lists. */}
       <WebTrends level="country" />
 
-      <section className="bg-paper py-[52px] lg:py-[72px]">
-        <Container className="grid gap-10 lg:grid-cols-12 lg:gap-x-8">
-          <h2 className="font-serif text-[clamp(34px,3.8vw,52px)] font-normal leading-[1.05] tracking-[-0.015em] lg:col-span-6">
+      <section className="bg-paper py-9 lg:py-12">
+        <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
+          <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6">
             Every story shows what is confirmed, what is still open, and where it came from.
           </h2>
-          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:grid-cols-3">
+          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:grid-cols-3">
             {[
               ['Sources you can open', 'Up to three per story, each labelled with the part it plays.'],
               ['Editors decide sensitive stories', 'Elections, conflict, health and money claims need a named editor.'],
               ['Corrections stay visible', 'Stories keep their version history. Nothing is quietly rewritten.'],
             ].map(([t, d]) => (
-              <div key={t}>
-                <dt className="border-t border-ink pt-3.5 text-lg font-semibold">{t}</dt>
+              <div data-reveal key={t}>
+                <dt className="border-t border-ink pt-3 text-[17px] font-semibold">{t}</dt>
                 <dd className="mt-1 text-muted">{d}</dd>
               </div>
             ))}
@@ -256,13 +258,41 @@ export function HomePage() {
   )
 }
 
-/** One of our own stories as a card: its picture, our mark, the desk and date, the headline. */
+/** One of our own stories, compact: its picture beside our mark, the desk and date, the headline. */
 function OurStoryCard({ story, image }: { story: Story; image: Story }) {
+  const pic = hasPhoto(image)
   return (
-    <Link to={storyPath(story.id)} className="group flex min-w-0 flex-col">
-      <StoryImage story={image} caption={false} ratio="aspect-[3/2]" />
-      <Kicker story={story} className="mt-3.5" />
-      <span className="mt-2 block text-[19px] font-bold leading-[1.18] tracking-[-0.02em]"><Hl>{story.h}</Hl></span>
+    <Link to={storyPath(story.id)} className={`group grid min-w-0 items-start gap-x-4 ${pic ? 'grid-cols-[120px_minmax(0,1fr)] sm:grid-cols-[150px_minmax(0,1fr)]' : ''}`}>
+      {pic && <StoryImage story={image} caption={false} ratio="aspect-[4/3]" />}
+      <span className="min-w-0">
+        <Kicker story={story} />
+        <span className="mt-1.5 block text-[18px] font-bold leading-[1.2] tracking-[-0.02em]"><Hl>{story.h}</Hl></span>
+        <span className="mt-1.5 line-clamp-2 block text-[14.5px] text-muted">{story.st}</span>
+      </span>
     </Link>
+  )
+}
+
+/** A desk's newest headline from another outlet, compact: the outlet's picture beside its headline and a line of its summary. */
+function DeskLead({ h }: { h: Headline }) {
+  return (
+    <article className="grid min-w-0 grid-cols-[120px_minmax(0,1fr)] items-start gap-x-4 sm:grid-cols-[150px_minmax(0,1fr)]">
+      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block">
+        <HeadlineImage h={h} ratio="aspect-[4/3]" />
+      </Link>
+      <div className="min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <SourceLine h={h} icon />
+          <span className="-my-1 flex flex-none items-center gap-0.5"><OutLink h={h} /><HeadlineMenu h={h} /></span>
+        </div>
+        <h4 className="mt-1.5 text-[18px] font-bold leading-[1.2] tracking-[-0.02em]">
+          <Link to={newsPath(h.id)} className="group" data-track="headline:open" lang={h.lang ?? undefined}>
+            <Hl>{h.title}</Hl>
+            <span className="sr-only"> (from {h.source.name ?? 'another outlet'})</span>
+          </Link>
+        </h4>
+        {h.description && <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-[1.4] text-muted" lang={h.lang ?? undefined}>{h.description}</p>}
+      </div>
+    </article>
   )
 }

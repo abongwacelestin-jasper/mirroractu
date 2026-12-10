@@ -174,8 +174,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           {/* The live data that belongs to the desk (rates, weather), each with its source. */}
           {!all.length && <DeskLive desk={id} />}
           {!deskFresh && lead && (
-            <section aria-labelledby="earlier" className={hasWeb ? 'mt-16' : ''}>
-              <div className="mb-8 rounded-[var(--radius-media)] bg-paper px-5 py-5 sm:px-6">
+            <section aria-labelledby="earlier" className={hasWeb && id !== 'sport' ? 'mt-12' : ''}>
+              <div className="mb-6 rounded-[var(--radius-media)] bg-paper px-5 py-4 sm:px-6">
                 <p className="flex items-center gap-2 text-[13px] font-semibold text-ink"><OursMark label /> <span className="font-normal text-muted">Our own reporting</span></p>
                 <h2 id="earlier" className="mt-2 text-[clamp(24px,2.6vw,32px)] font-bold tracking-[-0.03em]">Earlier from MirrorActu</h2>
                 <p className="mt-1.5 max-w-[60ch] text-[14.5px] text-muted">Newest first. Our last {cat.name} story is from {longDate(all[0].d)}; each story is dated, and its facts and figures are as of that date.</p>

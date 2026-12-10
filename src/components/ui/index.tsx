@@ -92,9 +92,9 @@ export function Pill({ selected, className, ...rest }: { selected?: boolean } & 
  */
 export function DeskHeading({ title, to, linkLabel, note, id, className }: { title: string; to?: string; linkLabel?: string; note?: React.ReactNode; id?: string; className?: string }) {
   return (
-    <div data-reveal="left" className={twMerge('mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 lg:mb-9', className)}>
+    <div data-reveal="left" className={twMerge('mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 lg:mb-6', className)}>
       <div className="min-w-0">
-        <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
+        <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />
         <h2 id={id} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">{title}</h2>
         {note && <p className="mt-1.5 max-w-[60ch] text-[14.5px] text-muted">{note}</p>}
       </div>
@@ -110,17 +110,17 @@ export function DeskHeading({ title, to, linkLabel, note, id, className }: { tit
 export function PageHeader({ title, intro, aside, eyebrow }: { title: string; intro?: React.ReactNode; aside?: React.ReactNode; eyebrow?: React.ReactNode }) {
   return (
     <section className="relative overflow-hidden bg-ink text-white">
-      <Container className="relative grid items-end gap-6 pb-8 pt-8 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-14 lg:pt-16">
+      <Container className="relative grid items-end gap-5 pb-6 pt-6 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-9 lg:pt-10">
         <div className="min-w-0">
-          {eyebrow && <div className="mb-4 text-[13px] text-mirror-light">{eyebrow}</div>}
-          <h1 className="rise break-words text-[clamp(46px,8.4vw,120px)] font-bold leading-[0.88] tracking-[-0.045em]">{title}</h1>
+          {eyebrow && <div className="mb-3 text-[13px] text-mirror-light">{eyebrow}</div>}
+          <h1 className="rise break-words text-[clamp(38px,5.4vw,80px)] font-bold leading-[0.9] tracking-[-0.045em]">{title}</h1>
           {intro && (
-            <p style={{ '--rise-delay': '120ms' } as React.CSSProperties} className="rise mt-4 max-w-[36em] font-serif text-[19px] font-light leading-[1.35] text-mirror-light sm:mt-5 sm:text-[23px]">
+            <p style={{ '--rise-delay': '120ms' } as React.CSSProperties} className="rise mt-3 max-w-[40em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light sm:text-[20px]">
               {intro}
             </p>
           )}
         </div>
-        {aside}
+        {aside && <div style={{ '--rise-delay': '200ms' } as React.CSSProperties} className="rise min-w-0">{aside}</div>}
       </Container>
       <div aria-hidden="true" className="axis-x draw-x h-0.5" />
     </section>
