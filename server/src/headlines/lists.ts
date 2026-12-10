@@ -6,9 +6,10 @@
  *              where it has them, otherwise a search for the country's name (Rwanda, Burundi,
  *              DR Congo…; gnewsCountryRequest in leads/gnews.ts). International: GNews's top
  *              headlines in English, with no country.
- *   Desks      One list per desk that has a GNews category of its own: World, Business, Tech,
- *              Health, Culture (entertainment), Sport. Worldwide, in English, not per country,
- *              to keep requests down. Africa and Climate have no matching category and no list.
+ *   Desks      One list per desk. World, Business, Tech, Health, Culture (entertainment) and
+ *              Sport use GNews's category of the same kind; Africa and Climate, which have none,
+ *              use a search (DESK_SEARCH). Worldwide, in English, not per country, to keep
+ *              requests down.
  *   Kept       Title, link, source name and address, time and language. Never the article's
  *              text, its description or its picture: we link to other outlets, we do not
  *              reproduce them, and we hold no licence for their photographs.
@@ -43,21 +44,31 @@ export function editionList(code: string, max = 25): ListDef | null {
   return request ? { key: `ed:${c}`, name: country.name, request } : null
 }
 
-/** One desk's list, or null for a desk with no matching GNews category. */
-export function deskList(desk: string, max = 25): ListDef | null {
-  const category = DESK_CATEGORY[desk]
-  return category ? { key: `desk:${desk}`, name: desk, request: { endpoint: 'top-headlines', category, lang: 'en', max } } : null
+/** Desks with no GNews category of their own: a search in titles and descriptions, newest first. */
+export const DESK_SEARCH: Record<string, string> = {
+  africa: 'Africa OR African OR "African Union" OR ECOWAS OR "East African Community" OR SADC',
+  climate: '"climate change" OR "global warming" OR emissions OR drought OR "extreme weather" OR "renewable energy"',
 }
 
+/** One desk's list: its GNews category, or a search for desks without one. Null for an unknown desk. */
+export function deskList(desk: string, max = 25): ListDef | null {
+  const category = DESK_CATEGORY[desk]
+  if (category) return { key: `desk:${desk}`, name: desk, request: { endpoint: 'top-headlines', category, lang: 'en', max } }
+  const q = DESK_SEARCH[desk]
+  return q ? { key: `desk:${desk}`, name: desk, request: { endpoint: 'search', q, lang: 'en', in: ['title', 'description'], sortby: 'publishedAt', max } } : null
+}
+
+const DESKS = [...Object.keys(DESK_CATEGORY), ...Object.keys(DESK_SEARCH)]
+
 export function allLists(max = 25): ListDef[] {
-  return [...COUNTRIES.map((c) => editionList(c.code, max)), ...Object.keys(DESK_CATEGORY).map((d) => deskList(d, max))].filter((l): l is ListDef => !!l)
+  return [...COUNTRIES.map((c) => editionList(c.code, max)), ...DESKS.map((d) => deskList(d, max))].filter((l): l is ListDef => !!l)
 }
 
 export const listByKey = (key: string, max = 25) => allLists(max).find((l) => l.key === key) ?? null
 
 /** The list a page asks for: a desk's own if it has one, otherwise the reader's edition. */
 export function listKeyFor(country: string | null | undefined, desk: string | null | undefined): string | null {
-  if (desk) return DESK_CATEGORY[desk] ? `desk:${desk}` : null
+  if (desk) return deskList(desk) ? `desk:${desk}` : null
   const c = (country ?? '').toUpperCase()
   return c && editionList(c) ? `ed:${c}` : 'ed:INT'
 }

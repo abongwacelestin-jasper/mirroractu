@@ -136,7 +136,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               <p className="mt-2 max-w-[48ch] text-[16px] text-muted">Nothing has been published on the {cat.name} desk yet. Stories appear here as soon as editors publish them.</p>
             </div>
           )}
-          {/* Meanwhile, the live data that belongs to this desk (rates, weather), each with its source. */}
+          {/* Meanwhile, what other outlets are reporting on this desk, and the live data that belongs to it (rates, weather), each with its source. */}
+          {!all.length && <Headlines desk={id} lead />}
           {!all.length && <DeskLive desk={id} />}
           {lead && <StoryCard story={lead} size="xl" withViz />}
           {second.length > 0 && (
@@ -208,8 +209,9 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </div>
           )}
 
-          {/* Other outlets' headlines for this desk (GNews), labelled as not our reporting. Desks with no GNews category, and an empty list, show nothing. */}
-          <Headlines desk={id} compact />
+          {/* Other outlets' headlines for this desk (GNews), labelled as not our reporting. A desk with no stories
+              shows them in the main column instead. An empty list shows nothing. */}
+          {all.length > 0 && <Headlines desk={id} compact />}
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
 

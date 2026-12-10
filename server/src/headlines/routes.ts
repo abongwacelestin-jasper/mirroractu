@@ -6,7 +6,7 @@
  *
  * The public answer: { configured, list, name, fetchedAt, stale, credit: { name, url }, items:
  * [{ title, url, source: { name, url }, publishedAt, lang }] }. With `cat` set to a desk that has
- * a list (world, business, tech, health, culture, sport) the desk's list; otherwise the edition's
+ * a list (world, africa, business, tech, climate, health, culture, sport) the desk's list; otherwise the edition's
  * (from `country`, or the country a proxy in front of the site supplies, or International).
  * `configured: false` or no items: the site shows nothing.
  */

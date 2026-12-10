@@ -14,10 +14,25 @@ import { Headline, HeadlineList, useHeadlines } from '@/live/headlines'
  *
  *   <Headlines />                 the front page: a full-width band
  *   <Headlines desk="business" compact />   a section page's side column
+ *   <Headlines desk="business" lead />      the main column of a desk with no stories of ours yet
  */
-export function Headlines({ desk, compact = false }: { desk?: string; compact?: boolean }) {
+export function Headlines({ desk, compact = false, lead = false }: { desk?: string; compact?: boolean; lead?: boolean }) {
   const list = useHeadlines(desk)
   if (!list || !list.configured || list.items.length === 0) return null
+
+  if (lead) {
+    return (
+      <section aria-labelledby={`headlines-lead-${desk ?? 'edition'}`} data-reveal className="mt-10">
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-signal">From other outlets</p>
+        <h2 id={`headlines-lead-${desk ?? 'edition'}`} className="mb-3 mt-1 text-[26px] font-extrabold tracking-[-0.03em]">Headlines from around the web</h2>
+        <Label />
+        <div className="mt-3 sm:columns-2 sm:gap-x-8">
+          <Items items={list.items.slice(0, 12)} />
+        </div>
+        <Credit list={list} />
+      </section>
+    )
+  }
 
   if (compact) {
     return (
