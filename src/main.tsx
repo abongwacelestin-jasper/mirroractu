@@ -80,7 +80,7 @@ createRoot(document.getElementById('root')!).render(
     {unreachable ? (
       <Unreachable />
     ) : (
-      <BrowserRouter basename={base || undefined} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BrowserRouter basename={base || undefined}>
         <App />
       </BrowserRouter>
     )}
