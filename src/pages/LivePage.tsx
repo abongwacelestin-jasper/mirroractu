@@ -1,59 +1,87 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 
-import { WebTrends } from '@/components/feed/WebTrends'
 import { AdSlot } from '@/components/ads/AdSlot'
-import { LiveBadge, LiveWire } from '@/components/live/LiveFeed'
-import { Headlines } from '@/components/feed/Headlines'
-import { useWire } from '@/live/feed'
-import { LiveHub } from '@/components/live/LiveHub'
-import { StoryVideo } from '@/components/story/StoryImage'
-import { Container, PageHeader, TextLink } from '@/components/ui'
-import { getStory, storyPath } from '@/data'
-import { DEMO } from '@/lib/demo'
+import { TrendsRail } from '@/components/feed/WebTrends'
+import { StickyRail } from '@/components/layout/StickyRail'
+import { LiveHeader, RatesPanel, SourceState, SportNow, WeatherNow, useSportLive } from '@/components/live/LiveBoard'
+import { LiveStream, NewsroomWire, WIRE_FRESH_MS, useLiveStream } from '@/components/live/LiveStream'
+import { Container, TextLink } from '@/components/ui'
+import { useEdition } from '@/lib/edition'
+import { useMoney } from '@/lib/money'
+import { useLiveStatus, useWire } from '@/live/feed'
+import { useSport } from '@/live/sport'
+import { useWeather } from '@/live/weather'
+import { useWebTrends } from '@/live/webTrends'
 
+const newest = (list: (string | null | undefined)[]) => list.filter((x): x is string => !!x).sort().at(-1) ?? null
+
+/**
+ * The live page: everything happening now, on one screen. Headlines from every desk stream down
+ * the main column, newest first; the newsroom wire leads it only while it is fresh. Beside it the
+ * edition city's weather, exchange rates and what is trending; sport below the stream (above it
+ * while a match is in play). The header names every source and how old its figures are.
+ */
 export function LivePage() {
-  const wire = useWire({ max: 10 })
-  const wireEmpty = wire.status !== 'connecting' && wire.items.length === 0
+  const stream = useLiveStream()
+  const [edition] = useEdition()
+  const sport = useSport()
+  const weather = useWeather(edition.code)
+  const money = useMoney()
+  const trends = useWebTrends()
+  const wire = useWire({ max: 1 })
+  const wireStatus = useLiveStatus()
+  const sportLive = useSportLive()
+
+  // When this page last received anything: the "Updated" in the header.
+  const [arrived, setArrived] = useState(() => Date.now())
+  useEffect(() => setArrived(Date.now()), [stream.lists, sport.board, weather.weather, trends, wire.items, money.asOf])
+
+  const sources: SourceState[] = []
+  if (stream.configured) {
+    sources.push({ name: 'Headlines', at: newest(stream.lists.map((l) => l.fetchedAt)), stale: stream.lists.every((l) => l.stale) })
+  }
+  const wireAt = wire.items[0]?.at
+  if (wireStatus === 'offline') sources.push({ name: 'Newsroom wire', at: null })
+  else if (wire.items[0]) sources.push({ name: 'Newsroom wire', at: wireAt ?? new Date().toISOString(), stale: !!wireAt && Date.now() - new Date(wireAt).getTime() > WIRE_FRESH_MS })
+  if (sport.status === 'ready' && sport.board?.competitions.length) {
+    const comps = sport.board.competitions
+    sources.push({ name: 'Sport', at: newest(comps.map((c) => c.fetchedAt)), stale: !!sport.board.sample || comps.every((c) => c.stale) })
+  }
+  const w = weather.status === 'ready' ? weather.weather : null
+  if (w?.now) sources.push({ name: 'Weather', at: w.fetchedAt, stale: w.stale || !!w.sample })
+  sources.push({ name: 'Rates', at: money.source === 'live' ? money.asOf ?? new Date().toISOString() : null, note: 'daily' })
+  const trendAt = newest(trends.flatMap((l) => l.lists.map((x) => x.fetchedAt)))
+  if (trendAt) sources.push({ name: 'Trends', at: trendAt })
+
   return (
     <>
-      <PageHeader title="Live data" intro="Every figure names its provider and says how old it is. Old data is flagged, never hidden." />
-      <section className="bg-paper py-[52px] lg:py-[72px]">
-        <Container>
-          <div className="mb-10 grid gap-8 lg:grid-cols-12 lg:gap-x-8">
-            <div className="rounded-[var(--radius-media)] bg-white px-6 py-6 sm:px-7 lg:col-span-8">
-              <LiveWire max={10} />
-              {/* Nothing on our wire yet: the newest headlines from other outlets instead, labelled. */}
-              {wireEmpty && <Headlines compact title="The latest, from other outlets" />}
+      <LiveHeader sources={sources} arrived={arrived} />
+      <section className="bg-paper pb-12 pt-5 lg:pb-16 lg:pt-6">
+        <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-8 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-8">
+            {sportLive && <SportNow className="mb-8" />}
+            <div className="-mx-[18px] border-y border-rule bg-white px-[18px] pb-4 pt-4 sm:mx-0 sm:rounded-[var(--radius-media)] sm:border-x sm:px-6">
+              <NewsroomWire />
+              <LiveStream stream={stream} />
             </div>
-            <div className="flex flex-col gap-6 lg:col-span-4">
-              <div className="rounded-[var(--radius-media)] bg-ink p-7 text-white">
-                <LiveBadge dark note={false} />
-                <p className="mt-3 font-serif text-[26px] leading-[1.15]">Updates arrive here as desks file them.</p>
-                <p className="mt-3 text-[14.5px] text-mirror-light">
-                  {DEMO
-                    ? 'Sample data: in development the wire and figures are simulated so the live states can be seen. None of it is real.'
-                    : 'Editors file each update in the newsroom and it reaches every open page at once. A feed that is not connected says so instead of showing figures.'}
-                </p>
-              </div>
-              <AdSlot format="mpu" slot={2} placement="the live data page, beside the wire" />
-            </div>
+            {!sportLive && <SportNow className="mt-8" />}
           </div>
-          <LiveHub />
-          {/* Sample edition only: this block quotes a figure from the sample COP31 story. */}
-          {DEMO && getStory('s-cop31') && <div className="mt-10 grid items-center gap-8 bg-ink p-7 text-white lg:grid-cols-12">
-            <div className="lg:col-span-4">
-              <h2 className="font-serif text-[34px] font-normal leading-[1.05]">The long view</h2>
-              <p className="mt-3 text-mirror-light">October 2026 was 1.75°C above the pre-industrial estimate. NASA’s map shows how the world got here, year by year since 1880.</p>
-              <p className="mt-4"><TextLink to={storyPath('s-cop31')} className="text-white">Read the COP31 story</TextLink></p>
-            </div>
-            <StoryVideo storyId="s-cop31" dark className="lg:col-span-8" />
-          </div>}
-          <p className="mt-6"><TextLink to="/how-we-work#live-data">How freshness labels work</TextLink></p>
-          <AdSlot format="leaderboard" slot={1} placement="the foot of the live data page" className="mt-12" />
+          <aside aria-label="Live figures" className="min-w-0 lg:col-span-4">
+            <StickyRail className="flex flex-col gap-4">
+              <WeatherNow />
+              <RatesPanel />
+              <TrendsRail className="rounded-[var(--radius-media)] border border-rule bg-white px-4 py-3.5" />
+              <AdSlot format="mpu" slot={2} placement="the live page, beside the stream" />
+              <p className="text-[12.5px] text-muted">
+                <TextLink to="/how-we-work#live-data">How freshness labels work</TextLink>
+              </p>
+            </StickyRail>
+          </aside>
+        </Container>
+        <Container>
+          <AdSlot format="leaderboard" slot={1} placement="the foot of the live page" className="mt-10" />
         </Container>
       </section>
-      {/* Live from outside sources: searches, news and Wikipedia, for the reader's country. */}
-      <WebTrends level="country" />
     </>
   )
 }

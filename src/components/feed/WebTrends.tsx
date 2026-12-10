@@ -111,3 +111,57 @@ export function TrendingList({ max = 6 }: { max?: number }) {
     </section>
   )
 }
+
+/**
+ * Trends for a side column, compact: one list at a time (Google searches, Wikipedia reading, the
+ * stories most outlets carry), switched by tabs, for the reader's country or else its region.
+ * Each list names its source and age; none of it is MirrorActu reporting.
+ */
+export function TrendsRail({ max = 8, className }: { max?: number; className?: string }) {
+  const levels = useWebTrends()
+  const level = levels.find((l) => l.lists.some((x) => x.items.length))
+  const lists = (level?.lists ?? []).filter((x) => x.items.length)
+  const [pick, setPick] = React.useState<WebList['source'] | null>(null)
+  if (!level || !lists.length) return null
+  const list = lists.find((x) => x.source === pick) ?? lists[0]
+  const where = level.level === 'global' ? 'worldwide' : level.level === 'region' ? `across ${level.name}` : `in ${level.name}`
+  const TAB = { google: 'Searches', wikimedia: 'Wikipedia', gdelt: 'Most reported' } as const
+  return (
+    <section aria-labelledby="rail-trends" className={className}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="rail-trends" className="text-[15px] font-bold tracking-[-0.01em]">Trending {where}</h2>
+        <OtherMark />
+      </div>
+      {lists.length > 1 && (
+        <div role="tablist" aria-label="Trend source" className="mt-2 grid grid-flow-col gap-0.5 rounded-full bg-paper p-0.5">
+          {lists.map((x) => {
+            const Icon = ICON[x.source]
+            const on = x === list
+            return (
+              <button key={x.source} type="button" role="tab" aria-selected={on} onClick={() => setPick(x.source)} className={`flex items-center justify-center gap-1.5 rounded-full px-2 py-1 text-[12.5px] font-semibold transition-colors ${on ? 'bg-white text-ink shadow-[0_0_0_1px_var(--color-rule)]' : 'text-muted hover:text-ink'}`}>
+                <Icon className="size-3.5" aria-hidden="true" />
+                {TAB[x.source]}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <ol role="tabpanel" className="mt-1.5">
+        {list.items.slice(0, max).map((item, i) => (
+          <li key={item.url + i} className="grid grid-cols-[18px_minmax(0,1fr)] gap-x-2 border-b border-rule py-[7px] last:border-b-0">
+            <span aria-hidden="true" className="text-[12px] font-bold leading-5 text-signal-deep tabular-nums">{i + 1}</span>
+            <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" data-track={`webtrend:${list.source}`} className="group min-w-0 text-[14px] font-semibold leading-snug first-letter:uppercase" translate="no">
+              <span className="decoration-signal decoration-2 underline-offset-4 group-hover:underline">{item.title}</span>
+              <ArrowUpRight className="ml-0.5 inline size-3 -translate-y-px text-muted" aria-label="(opens another site)" />
+              <span className="block truncate text-[12px] font-normal text-muted">{item.headline?.title ?? item.note}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-1.5 text-[11.5px] text-muted">
+        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal underline-offset-[3px]" translate="no">{list.credit.name}</a>
+        {list.fetchedAt && <>, updated {ago(list.fetchedAt)}</>}. Not MirrorActu reporting.
+      </p>
+    </section>
+  )
+}

@@ -62,7 +62,7 @@ export function Reactions({ id, initial, dark = false, className }: { id: string
     }
   }
   const n = (x: number | undefined) => (x === undefined ? '' : new Intl.NumberFormat('en', { notation: 'compact' }).format(x))
-  const base = twMerge('flex h-10 items-center gap-2 px-3.5 text-[14px] font-semibold tabular-nums transition-colors duration-150', dark ? 'text-mirror-light hover:text-white' : 'text-ink hover:bg-paper')
+  const base = twMerge('flex h-10 items-center gap-2 px-3.5 text-[14px] lg:h-9 lg:px-3 lg:text-[13.5px] font-semibold tabular-nums transition-colors duration-150', dark ? 'text-mirror-light hover:text-white' : 'text-ink hover:bg-paper')
   return (
     <div role="group" aria-label="Your reaction" className={twMerge('inline-flex flex-none items-stretch overflow-hidden rounded-full border', dark ? 'border-rule-dark' : 'border-rule-strong', className)}>
       <button type="button" aria-pressed={mine === 1} aria-label={`Like${counts ? `, ${counts.up} so far` : ''}`} onClick={() => press(1)} data-track="news:like" className={twMerge(base, 'pl-4', mine === 1 && 'bg-ink text-white hover:bg-ink-3')}>
@@ -198,7 +198,7 @@ export function ActionMenu({ label, items, dark = false, compact = false, classN
         onClick={() => setOpen((o) => !o)}
         className={twMerge(
           'flex items-center justify-center rounded-full transition-colors duration-150',
-          compact ? 'size-8' : 'h-10 gap-2 px-3.5 text-[14px] font-semibold',
+          compact ? 'size-8' : 'h-10 gap-2 px-3 text-[14px] font-semibold lg:h-9 lg:text-[13.5px]',
           dark ? 'text-mirror hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-paper hover:text-ink',
           open && (dark ? 'bg-white/10 text-white' : 'bg-paper text-ink')
         )}
@@ -331,7 +331,7 @@ function BarButton({ label, icon, pressed, onClick, className, hideLabel = false
       aria-pressed={pressed}
       onClick={onClick}
       data-track={`news:${label.toLowerCase().split(' ')[0]}`}
-      className={twMerge('flex h-10 flex-none items-center gap-2 rounded-full px-3.5 text-[14px] font-semibold text-muted transition-colors duration-150 hover:bg-paper hover:text-ink', pressed && 'text-ink', className)}
+      className={twMerge('flex h-10 flex-none items-center gap-2 rounded-full px-3 text-[14px] font-semibold lg:h-9 lg:text-[13.5px] text-muted transition-colors duration-150 hover:bg-paper hover:text-ink', pressed && 'text-ink', className)}
     >
       {icon}
       <span className={hideLabel ? 'sr-only' : 'max-sm:sr-only'}>{label}</span>
@@ -348,10 +348,12 @@ export type NewsBarProps = {
   onReport: () => void
   desk: { id: string; name: string } | null
   place: { code: string; name: string } | null
+  /** Shown between the actions and the More menu, such as the headline once the bar is pinned. */
+  middle?: React.ReactNode
 }
 
 /** Everything a reader can do with a headline's page, in one bar under the headline. */
-export function NewsActionBar({ item, reactions, speech, onShare, onCite, onReport, desk, place }: NewsBarProps) {
+export function NewsActionBar({ item, reactions, speech, onShare, onCite, onReport, desk, place, middle }: NewsBarProps) {
   const save = useSaveHeadline(item)
   const hideOutlet = useHideOutlet()
   const [follows, toggleFollow] = useFollowedSections()
@@ -394,6 +396,7 @@ export function NewsActionBar({ item, reactions, speech, onShare, onCite, onRepo
         </span>
       )}
       <BarButton label="Cite" onClick={onCite} icon={<Quote className="size-[18px]" aria-hidden="true" />} className="max-lg:hidden" />
+      {middle !== undefined ? <div className="hidden min-w-0 flex-1 px-3 lg:block">{middle}</div> : null}
       <ActionMenu label="More actions" items={items} className="sm:ml-auto" />
     </div>
   )

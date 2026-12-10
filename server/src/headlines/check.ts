@@ -108,7 +108,7 @@ assert.ok(!JSON.stringify(publicItem(stored, true)).includes('SECRET'), 'content
   assert.deepEqual(b, { host: 'mirroractu.net', key: 'k'.repeat(32), keyLocation: `https://mirroractu.net/${'k'.repeat(32)}.txt`, urlList: ['https://mirroractu.net/story/a-story', 'https://mirroractu.net/'] })
 }
 // Bot checks and error pages read instead of an article are not headlines.
-for (const t of ['Checking your browser', 'Just a moment...', 'Access Denied', 'Attention Required! | Cloudflare', '404 Not Found']) assert.ok(NOT_AN_ARTICLE.test(t), t)
+for (const t of ['Checking your browser', 'Captcha', 'One moment, please...', 'Just a moment...', 'Access Denied', 'Attention Required! | Cloudflare', '404 Not Found']) assert.ok(NOT_AN_ARTICLE.test(t), t)
 for (const t of ['Arsenal check on Saka before Wolves trip', 'Kenya denies access to protesters', 'Just a moment of silence: Kigali remembers', 'Access denied to opposition candidate, party says']) assert.ok(!NOT_AN_ARTICLE.test(t), t)
 assert.equal(cleanItems([{ title: 'Checking your browser', url: 'https://a.example/x', source: { name: 'A', url: null } }, { title: 'A real headline about Kigali', url: 'https://b.example/y', source: { name: 'B', url: null } }], []).length, 1)
 // Outlet icons and logos sent as the picture are dropped; real photos are kept.

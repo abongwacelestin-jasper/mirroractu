@@ -343,15 +343,15 @@ export function HeadlineCard({ h, dark = false, as = 'article', size = 'md' }: {
 }
 
 /** A dense row: headline, outlet and time; a small picture with `thumb` (when there is one). */
-export function HeadlineRow({ h, thumb = false, dark = false }: { h: Headline; thumb?: boolean; dark?: boolean }) {
+export function HeadlineRow({ h, thumb = false, dark = false, dense = false }: { h: Headline; thumb?: boolean; dark?: boolean; dense?: boolean }) {
   const pic = thumb && !!h.image
   return (
-    <li className={twMerge('break-inside-avoid border-b py-4', dark ? 'border-rule-dark' : 'border-rule', pic && 'grid grid-cols-[minmax(0,1fr)_88px] gap-x-4')}>
+    <li className={twMerge('break-inside-avoid border-b', dense ? 'py-3' : 'py-4', dark ? 'border-rule-dark' : 'border-rule', pic && (dense ? 'grid grid-cols-[minmax(0,1fr)_72px] gap-x-3.5' : 'grid grid-cols-[minmax(0,1fr)_88px] gap-x-4'))}>
       <div className="min-w-0">
-        <h3 className={twMerge('text-[16.5px] font-semibold leading-[1.3] tracking-[-0.008em]', dark ? 'text-white' : 'text-ink')}>
+        <h3 className={twMerge('font-semibold tracking-[-0.008em]', dense ? 'text-[15.5px] leading-[1.28]' : 'text-[16.5px] leading-[1.3]', dark ? 'text-white' : 'text-ink')}>
           <Title h={h} dark={dark} />
         </h3>
-        <div className="mt-1.5 flex items-center gap-2"><SourceLine h={h} dark={dark} small icon /><OutLink h={h} dark={dark} /></div>
+        <div className={twMerge('flex items-center gap-2', dense ? 'mt-1' : 'mt-1.5')}><SourceLine h={h} dark={dark} small icon /><OutLink h={h} dark={dark} /></div>
       </div>
       {pic && (
         <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="block self-start">
