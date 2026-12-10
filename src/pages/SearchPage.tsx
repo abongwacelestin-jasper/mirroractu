@@ -1,20 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, Loader2, Mic, Search, SlidersHorizontal, X } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { AdSlot } from '@/components/ads/AdSlot'
-import { HeadlineImage, NotOurs, OutLink, OutletIcon, OtherMark, shortAgo } from '@/components/feed/Headlines'
+import { NotOurs, OtherMark } from '@/components/feed/Headlines'
+import { groupResults } from '@/components/search/cluster'
+import { DeskTile, FacetBar, GroupCard, Marked, PicCard, PictureStrip, QueryChip, ResultsSkeleton, Rise, TopNow, TopResult } from '@/components/search/SearchVisuals'
 import { OursMark } from '@/components/story/StoryParts'
 import { Container, LiveDot } from '@/components/ui'
 import { CATEGORIES, categoryName, CategoryId, sectionPath, storyPath } from '@/data'
-import { getCountry } from '@/data/countries'
 import { ApiError, api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 import { DEFAULT_FILTERS, runSearch, termsOf } from '@/lib/search'
 import { useHiddenOutlets, useStoredValue } from '@/lib/store'
 import { useSearchTracking } from '@/lib/track'
-import { Headline, newsPath, useDeskTops, useHeadlines, withoutHidden } from '@/live/headlines'
+import { Headline, useDeskTops, useHeadlines, withoutHidden } from '@/live/headlines'
 import { ago, useWebTrends } from '@/live/webTrends'
 
 /* ---------- The question, in the address ---------- */
@@ -152,39 +153,6 @@ function usePopular() {
   return items
 }
 
-/* ---------- Pieces ---------- */
-
-/** Many outlets start their summary with the headline again: leave that out of the snippet. */
-function withoutTitle(snippet: string | null, title: string) {
-  if (!snippet) return null
-  const plain = snippet.replace(/[\u27e6\u27e7]/g, '')
-  const t = title.trim()
-  if (!plain.toLowerCase().startsWith(t.toLowerCase())) return snippet
-  // Walk the marked text past as many plain characters as the title has.
-  let seen = 0
-  let i = 0
-  while (i < snippet.length && seen < t.length) {
-    if (snippet[i] !== '\u27e6' && snippet[i] !== '\u27e7') seen++
-    i++
-  }
-  const open = (snippet.slice(0, i).match(/\u27e6/g) ?? []).length > (snippet.slice(0, i).match(/\u27e7/g) ?? []).length
-  let tail = snippet.slice(i)
-  if (open && tail.startsWith('\u27e7')) tail = tail.slice(1)
-  else if (open) tail = '\u27e6' + tail
-  const rest = tail.replace(/^[\s\-–—:|.]+/, '')
-  return rest.replace(/[\u27e6\u27e7]/g, '').trim().length > 20 ? rest.trim() : null
-}
-
-/** Text with ⟦matched⟧ words, as a highlighter would mark them. */
-function Marked({ text, className }: { text: string; className?: string }) {
-  const parts = text.split(/[⟦⟧]/)
-  return (
-    <span className={className}>
-      {parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded-[2px] bg-transparent bg-[linear-gradient(transparent_58%,rgb(255_90_54/0.28)_58%)] text-inherit">{p}</mark> : <React.Fragment key={i}>{p}</React.Fragment>))}
-    </span>
-  )
-}
-
 /**
  * Search the site: our own stories and every headline from other outlets we have kept, searched
  * in our database as you type. The address is the question (/search?q=kenya&when=week), so a
@@ -196,7 +164,6 @@ export function SearchPage() {
   const [draft, setDraft] = useState(ask.q)
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
-  const navigate = useNavigate()
   const [showFilters, setShowFilters] = useState(false)
   const [recentRaw, setRecentRaw] = useStoredValue('ma-searches', '[]')
   const recent: string[] = useMemo(() => {
@@ -237,6 +204,15 @@ export function SearchPage() {
   useSearchTracking(ask.q, found)
   const filtersOn = !!ask.desk || ask.when !== 'any' || !!ask.outlet
   const typed = ask.q.trim().length >= 2
+
+  // The edition's headlines: the top stories on the ink, the latest under them, and pictures for suggested searches.
+  const edition = useHeadlines(undefined, 25)
+  const [country] = useEdition()
+  const tops = useDeskTops()
+  const fresh = edition?.items ?? []
+  const lead = useMemo(() => [...fresh.slice(0, 10).filter((h) => h.image), ...fresh.slice(0, 10).filter((h) => !h.image)].slice(0, 5), [fresh])
+  const latest = useMemo(() => fresh.filter((h) => !lead.includes(h)), [fresh, lead])
+  const pool = useMemo(() => [...fresh, ...Object.values(tops?.desks ?? {}).flatMap((d) => d.items)], [fresh, tops])
 
   // Arrow keys walk the results; Enter in the box opens the first.
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -337,14 +313,23 @@ export function SearchPage() {
         )}
       </section>
 
-      <Container className="max-w-[1180px] pb-14 pt-5 sm:pt-6">
+      {!typed && edition?.configured !== false && (
+        <section aria-label="Top stories now" className="bg-ink pb-9 pt-5 sm:pb-12 sm:pt-6">
+          <Container className="max-w-[1180px]">
+            <TopNow items={lead} title={`Top stories now${country.code !== 'INT' ? ` for ${country.name}` : ''}`} />
+            <NotOurs small dark className="mt-5" />
+          </Container>
+        </section>
+      )}
+
+      <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6' : 'pt-8 sm:pt-10')}>
         <p id="search-status" aria-live="polite" className="sr-only">
           {typed ? (live.loading ? 'Searching' : found ? `${found}${live.answer?.next ? ' or more' : ''} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
         </p>
         {typed ? (
-          <Results ask={ask} live={live} items={items} stories={stories} filtersOn={filtersOn} set={set} go={go} remember={remember} footRef={foot} />
+          <Results ask={ask} live={live} items={items} stories={stories} filtersOn={filtersOn} set={set} go={go} remember={remember} footRef={foot} pool={pool} />
         ) : (
-          <Start recent={recent} clearRecent={() => setRecentRaw('[]')} go={go} openDesk={(id) => navigate(sectionPath(id))} />
+          <Start recent={recent} clearRecent={() => setRecentRaw('[]')} go={go} latest={latest} pool={pool} />
         )}
         <AdSlot format="leaderboard" slot={0} placement="the foot of the search results page" className="mt-12" />
       </Container>
@@ -354,7 +339,7 @@ export function SearchPage() {
 
 /* ---------- Results ---------- */
 
-function Results({ ask, live, items, stories, filtersOn, set, go, remember, footRef }: {
+function Results({ ask, live, items, stories, filtersOn, set, go, remember, footRef, pool }: {
   ask: Ask
   live: ReturnType<typeof useSiteSearch>
   items: ItemHit[]
@@ -364,13 +349,37 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
   go: (q: string) => void
   remember: () => void
   footRef: React.RefObject<HTMLDivElement>
+  pool: Headline[]
 }) {
   const a = live.answer
   const none = !!a && !live.loading && !items.length && !stories.length
+  // The same event from many outlets is one result, "Reported by N outlets".
+  const groups = useMemo(() => groupResults(items, ask.q), [items, ask.q])
+  const [top, ...rest] = groups
+  const pictures = useMemo(() => rest.map((g) => g.lead).filter((h) => !!h.image).slice(0, 14), [groups])
+  const deskOf = (h: ItemHit) => h.desks.find(isDesk) ?? null
+  const desks = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const h of items) for (const d of h.desks.filter(isDesk)) n.set(d, (n.get(d) ?? 0) + 1)
+    if (ask.desk && !n.has(ask.desk)) n.set(ask.desk, 0)
+    return [...n.entries()].sort((x, y) => y[1] - x[1]).map(([id, c]) => ({ id, name: categoryName(id as CategoryId), n: c }))
+  }, [items, ask.desk])
+  const outlets = useMemo(() => {
+    const list = (a?.outlets ?? []).filter((o) => o.n > 0).slice(0, 10)
+    return ask.outlet && !list.some((o) => o.name === ask.outlet) ? [{ name: ask.outlet, n: items.length }, ...list] : list
+  }, [a?.outlets, ask.outlet, items.length])
+  const iconFor = (name: string) => items.find((h) => h.source.name === name)
+  const deskName = (h: ItemHit) => {
+    const d = deskOf(h)
+    return d ? categoryName(d) : null
+  }
+  const firstCards = rest.slice(0, 4)
+  const moreCards = rest.slice(4)
+
   return (
     <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[14px] text-muted">
             {live.loading && !a ? (
               <span className="inline-flex items-center gap-2"><Loader2 className="size-4 motion-safe:animate-spin" /> Searching</span>
@@ -381,6 +390,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
             ) : (
               <>
                 <b className="tabular-nums text-ink">{items.length + stories.length}{a?.next ? '+' : ''}</b> results for <b className="text-ink">“{ask.q.trim()}”</b>
+                {groups.length < items.length && <span>, {groups.length} stories</span>}
                 {filtersOn && <span> with filters</span>}
               </>
             )}
@@ -393,22 +403,36 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
             ))}
           </div>
         </div>
+        <FacetBar outlets={outlets} desks={desks} outlet={ask.outlet} desk={ask.desk} setOutlet={(o) => set({ outlet: o })} setDesk={(d) => set({ desk: isDesk(d) ? d : '' })} iconFor={iconFor} />
+        <div className="mt-3 border-b border-rule" />
 
         {live.error && <p className="mt-4 border-l-[3px] border-signal bg-paper p-4 text-[15px]">{live.error}</p>}
+        {live.loading && !a && <ResultsSkeleton />}
 
         {none && (
-          <div className="mt-6 max-w-[56ch]">
-            <p className="text-[22px] font-bold tracking-[-0.02em]">Try fewer or different words.</p>
-            <p className="mt-2 font-serif text-[17px] leading-[1.45] text-muted">
-              Every word has to match. A place, a person or an organisation usually works best.
-              {filtersOn && ' Your filters may be hiding results.'}
-            </p>
-            {filtersOn && (
-              <button type="button" onClick={() => set({ desk: '', when: 'any', outlet: '' })} className="mt-4 rounded-full border border-ink px-4 py-2 text-[14px] font-semibold hover:bg-ink hover:text-white">
-                Clear filters
-              </button>
+          <div className="mt-8">
+            <div className="max-w-[56ch]">
+              <p className="text-[26px] font-bold leading-[1.1] tracking-[-0.025em]">Nothing matches “{ask.q.trim()}”.</p>
+              <p className="mt-2 font-serif text-[17px] leading-[1.45] text-muted">
+                Every word has to match. Try fewer or different words: a place, a person or an organisation usually works best.
+                {filtersOn && ' Your filters may be hiding results.'}
+              </p>
+              {filtersOn && (
+                <button type="button" onClick={() => set({ desk: '', when: 'any', outlet: '' })} className="mt-4 rounded-full border border-ink px-4 py-2 text-[14px] font-semibold hover:bg-ink hover:text-white">
+                  Clear filters
+                </button>
+              )}
+            </div>
+            <TrendChips go={go} pool={pool} className="mt-7" />
+            {pool.length > 0 && (
+              <section aria-labelledby="meanwhile" className="mt-10">
+                <h2 id="meanwhile" className="text-[19px] font-bold tracking-[-0.02em]">In the news now</h2>
+                <NotOurs small className="mt-1" />
+                <ul className="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-3">
+                  {pool.filter((h) => h.image).slice(0, 6).map((h, i) => <Rise key={h.id} i={i}><PicCard h={h} /></Rise>)}
+                </ul>
+              </section>
             )}
-            <TrendChips go={go} className="mt-6 lg:hidden" />
           </div>
         )}
 
@@ -433,14 +457,27 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
           </section>
         )}
 
-        {items.length > 0 && (
-          <section aria-labelledby="other-results" className="mt-5">
+        {top && (
+          <section aria-labelledby="other-results" className={twMerge('mt-5 transition-opacity duration-200', live.loading && 'opacity-60')}>
             <h2 id="other-results" className="sr-only">From other outlets</h2>
             <NotOurs small />
-            <ol className={twMerge('mt-1 transition-opacity duration-200', live.loading && 'opacity-60')}>
-              {items.map((h, i) => <ResultRow key={h.id} h={h} first={i === 0 && ask.sort === 'relevance' && !a?.fuzzy} onOpen={remember} />)}
-            </ol>
-            <div ref={footRef} className="mt-6 flex items-center gap-4">
+            <div className="mt-4">
+              <Rise as="div" i={0} key={top.lead.id}>
+                <TopResult g={top} desk={deskName(top.lead)} onOpen={remember} />
+              </Rise>
+            </div>
+            {firstCards.length > 0 && (
+              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
+                {firstCards.map((g, i) => <Rise key={g.lead.id} i={i + 1}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
+              </ol>
+            )}
+            <PictureStrip items={pictures} onOpen={remember} />
+            {moreCards.length > 0 && (
+              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
+                {moreCards.map((g, i) => <Rise key={g.lead.id} i={i}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
+              </ol>
+            )}
+            <div ref={footRef} className="mt-8 flex items-center gap-4">
               {a?.next ? (
                 <button type="button" onClick={live.loadMore} disabled={live.more} className="inline-flex items-center gap-2 rounded-full border border-ink px-5 py-2.5 text-[14.5px] font-semibold transition-colors hover:bg-ink hover:text-white disabled:opacity-60">
                   {live.more && <Loader2 className="size-4 motion-safe:animate-spin" />} {live.more ? 'Loading' : 'Load more'}
@@ -454,54 +491,17 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
       </div>
 
       <aside aria-label="More to search" className="min-w-0 lg:pt-1">
-        <Side go={go} />
+        <Side go={go} pool={pool} />
       </aside>
     </div>
   )
 }
 
-/** One headline from another outlet: when, the headline with its matches marked, the outlet's own summary, the outlet. */
-function ResultRow({ h, first, onOpen }: { h: ItemHit; first: boolean; onOpen: () => void }) {
-  const place = h.country && h.country !== 'INT' ? getCountry(h.country) : null
-  const desk = h.desks.find(isDesk)
-  const pic = !!h.image
-  const snippet = withoutTitle(h.snippet, h.title)
-  return (
-    <li className="border-b border-rule">
-      <div className={twMerge('grid gap-x-4 py-4 sm:gap-x-5', pic ? (first ? 'grid-cols-[minmax(0,1fr)_112px] sm:grid-cols-[minmax(0,1fr)_200px]' : 'grid-cols-[minmax(0,1fr)_84px] sm:grid-cols-[minmax(0,1fr)_120px]') : '')}>
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-muted">
-            <span className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
-              <OutletIcon h={h} size={15} />
-              <span className="truncate" translate="no">{h.source.name ?? 'Another outlet'}</span>
-            </span>
-            {desk && <span>{categoryName(desk)}</span>}
-            {place && <span>{place.name}</span>}
-            {h.publishedAt && <time dateTime={h.publishedAt} className="tabular-nums" title={new Date(h.publishedAt).toLocaleString('en-GB')}>{Date.now() - new Date(h.publishedAt).getTime() < 7 * 86400000 ? ago(h.publishedAt) : new Date(h.publishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</time>}
-            <OutLink h={h} />
-          </p>
-          <Link data-result to={newsPath(h.id)} onClick={onOpen} className="group mt-1 block outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-4" lang={h.lang ?? undefined}>
-            <Marked text={h.titleHl} className={twMerge('block font-semibold tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 group-hover:underline', first ? 'text-[24px] font-bold leading-[1.12] sm:text-[28px]' : 'text-[18px] leading-[1.25] sm:text-[19px]')} />
-          </Link>
-          {snippet && <Marked text={snippet} className={twMerge('mt-1.5 font-serif leading-[1.45] text-muted', first ? 'line-clamp-3 text-[17px]' : 'line-clamp-2 text-[15.5px]')} />}
-        </div>
-        {pic && (
-          <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="block self-start">
-            <HeadlineImage h={h} ratio={first ? 'aspect-[4/3]' : 'aspect-square'} small credit={false} />
-          </Link>
-        )}
-      </div>
-    </li>
-  )
-}
-
 /* ---------- Before anything is typed ---------- */
 
-function Start({ recent, clearRecent, go, openDesk }: { recent: string[]; clearRecent: () => void; go: (q: string) => void; openDesk: (id: CategoryId) => void }) {
-  const latest = useHeadlines(undefined, 12)
+function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; clearRecent: () => void; go: (q: string) => void; latest: Headline[]; pool: Headline[] }) {
   const tops = useDeskTops()
   const [country] = useEdition()
-  const fresh = (latest?.items ?? []).slice(0, 8)
   return (
     <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
@@ -511,62 +511,47 @@ function Start({ recent, clearRecent, go, openDesk }: { recent: string[]; clearR
               <h2 id="recent" className="flex items-center gap-2 text-[13px] font-semibold"><Clock className="size-4 text-muted" /> Your recent searches</h2>
               <button type="button" onClick={clearRecent} className="text-[12.5px] text-muted underline underline-offset-2 hover:text-ink">Clear</button>
             </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">{recent.map((r) => <QueryChip key={r} q={r} go={go} />)}</div>
+            <div className="mt-2.5 flex flex-wrap gap-2">{recent.map((r) => <QueryChip key={r} q={r} h={match(r, pool)} go={go} />)}</div>
           </section>
         )}
 
-        <TrendChips go={go} className="mb-8 lg:hidden" />
+        <TrendChips go={go} pool={pool} className="mb-9 lg:hidden" />
         <section aria-labelledby="by-desk">
-          <h2 id="by-desk" className="text-[22px] font-bold tracking-[-0.02em]">Browse a desk</h2>
-          <p className="mt-1 text-[14px] text-muted">Each desk’s newest headline from the outlets we follow.</p>
-          <ul className="mt-4 grid border-t border-ink sm:grid-cols-2">
-            {CATEGORIES.map((c) => {
-              const top = tops?.desks[c.id]?.items[0]
-              return (
-                <li key={c.id} className="border-b border-rule sm:odd:border-r sm:odd:pr-5 sm:even:pl-5">
-                  <button type="button" onClick={() => openDesk(c.id)} className="group block w-full py-3.5 text-left outline-none focus-visible:bg-paper">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="text-[17px] font-bold tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 group-hover:underline">{c.name}</span>
-                      {top?.publishedAt && <span className="text-[12px] tabular-nums text-muted">{shortAgo(top.publishedAt)}</span>}
-                    </span>
-                    <span className="mt-0.5 line-clamp-1 text-[14px] text-muted" lang={top?.lang ?? undefined}>{top ? top.title : c.blurb}</span>
-                  </button>
-                </li>
-              )
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="by-desk" className="text-[22px] font-bold tracking-[-0.02em]">Browse a desk</h2>
+            <p className="text-[13px] text-muted">Each desk’s newest headline from other outlets</p>
+          </div>
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+            {CATEGORIES.map((c, i) => {
+              const list = tops?.desks[c.id]?.items ?? []
+              const top = list.find((h) => h.image) ?? list[0]
+              return <Rise key={c.id} i={i}><DeskTile name={c.name} h={top} to={sectionPath(c.id)} /></Rise>
             })}
           </ul>
         </section>
 
-        {fresh.length > 0 && (
-          <section aria-labelledby="latest" className="mt-10">
+        {latest.length > 0 && (
+          <section aria-labelledby="latest" className="mt-12">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="latest" className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em]"><LiveDot /> Latest {country.code !== 'INT' ? `for ${country.name}` : 'headlines'}</h2>
               <Link to="/live" className="text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">All live updates</Link>
             </div>
             <NotOurs small className="mt-1.5" />
-            <ol className="mt-2 grid gap-x-8 sm:grid-cols-2">
-              {fresh.map((h) => (
-                <li key={h.id} className="grid grid-cols-[38px_minmax(0,1fr)] gap-x-2 border-b border-rule py-3">
-                  <time dateTime={h.publishedAt ?? undefined} className="pt-[3px] text-[12.5px] font-semibold tabular-nums text-muted">{h.publishedAt ? shortAgo(h.publishedAt) : ''}</time>
-                  <span className="min-w-0">
-                    <Link data-result to={newsPath(h.id)} className="text-[15.5px] font-semibold leading-[1.28] tracking-[-0.008em] decoration-signal decoration-2 underline-offset-4 outline-none hover:underline focus-visible:underline" lang={h.lang ?? undefined}>{h.title}</Link>
-                    <span className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted"><OutletIcon h={h} size={13} /><span className="truncate" translate="no">{h.source.name ?? 'Another outlet'}</span></span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0">
+              {latest.slice(0, 9).map((h, i) => <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0"><PicCard h={h} /></Rise>)}
+            </ul>
           </section>
         )}
       </div>
       <aside aria-label="What people search for" className="min-w-0">
-        <Side go={go} />
+        <Side go={go} pool={pool} />
       </aside>
     </div>
   )
 }
 
 /** The rail: what MirrorActu readers search for now, and what Google shows is rising. Each starts a search. */
-function Side({ go }: { go: (q: string) => void }) {
+function Side({ go, pool }: { go: (q: string) => void; pool: Headline[] }) {
   const popular = usePopular()
   const google = useGoogleTrends()
   return (
@@ -577,10 +562,9 @@ function Side({ go }: { go: (q: string) => void }) {
           <ol className="mt-2 border-t border-ink">
             {popular.slice(0, 8).map((p, i) => (
               <li key={p.q} className="border-b border-rule">
-                <button type="button" data-result onClick={() => go(p.q)} className="group grid w-full grid-cols-[22px_minmax(0,1fr)] items-baseline gap-2 py-2.5 text-left outline-none focus-visible:bg-paper">
-                  <span className="text-[12.5px] font-semibold tabular-nums text-muted">{i + 1}</span>
-                  <span className="truncate text-[15.5px] font-semibold capitalize decoration-signal decoration-2 underline-offset-4 group-hover:underline">{p.q}</span>
-                </button>
+                <RailRow n={i + 1} h={match(p.q, pool)} onClick={() => go(p.q)}>
+                  <span className="block truncate text-[15.5px] font-semibold capitalize decoration-signal decoration-2 underline-offset-4 group-hover:underline">{p.q}</span>
+                </RailRow>
               </li>
             ))}
           </ol>
@@ -592,13 +576,10 @@ function Side({ go }: { go: (q: string) => void }) {
           <ol className="mt-2 border-t border-ink">
             {google.items.slice(0, 8).map((t, i) => (
               <li key={t.title} className="border-b border-rule">
-                <button type="button" data-result onClick={() => go(t.title)} className="group grid w-full grid-cols-[22px_minmax(0,1fr)] items-baseline gap-2 py-2.5 text-left outline-none focus-visible:bg-paper">
-                  <span className="text-[12.5px] font-semibold tabular-nums text-muted">{i + 1}</span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[15.5px] font-semibold decoration-signal decoration-2 underline-offset-4 group-hover:underline" translate="no">{t.title}</span>
-                    {t.note && <span className="block truncate text-[12px] text-muted">{t.note}</span>}
-                  </span>
-                </button>
+                <RailRow n={i + 1} h={match(t.title, pool)} onClick={() => go(t.title)}>
+                  <span className="block truncate text-[15.5px] font-semibold decoration-signal decoration-2 underline-offset-4 group-hover:underline" translate="no">{t.title}</span>
+                  {t.note && <span className="block truncate text-[12px] text-muted">{t.note}</span>}
+                </RailRow>
               </li>
             ))}
           </ol>
@@ -606,6 +587,21 @@ function Side({ go }: { go: (q: string) => void }) {
         </section>
       )}
     </div>
+  )
+}
+
+/** A ranked suggestion in the rail, with a small picture from a matching headline when there is one. */
+function RailRow({ n, h, onClick, children }: { n: number; h?: Headline; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" data-result onClick={onClick} className="group grid w-full grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2 py-2.5 text-left outline-none focus-visible:bg-paper">
+      <span className="text-[12.5px] font-semibold tabular-nums text-muted">{n}</span>
+      <span className="min-w-0">{children}</span>
+      {h?.image ? (
+        <span className="relative size-10 overflow-hidden rounded-[3px] bg-paper-2">
+          <img src={h.image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.parentElement!.style.display = 'none')} className="size-full object-cover transition-transform duration-500 motion-safe:group-hover:scale-110" />
+        </span>
+      ) : <span />}
+    </button>
   )
 }
 
@@ -621,24 +617,23 @@ function useGoogleTrends() {
   }, [levels])
 }
 
-function TrendChips({ go, className }: { go: (q: string) => void; className?: string }) {
+/** A headline with a picture whose title has every word of the query, for a small picture beside a suggested search. */
+function match(q: string, pool: Headline[]): Headline | undefined {
+  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2)
+  if (!words.length) return undefined
+  return pool.find((h) => h.image && words.every((w) => h.title.toLowerCase().includes(w)))
+}
+
+function TrendChips({ go, pool, className }: { go: (q: string) => void; pool: Headline[]; className?: string }) {
   const google = useGoogleTrends()
   const popular = usePopular()
-  const chips = [...popular.map((p) => p.q), ...google.items.map((t) => t.title)].filter((v, i, all) => all.indexOf(v) === i).slice(0, 8)
+  const chips = [...popular.map((p) => p.q), ...google.items.map((t) => t.title)].filter((v, i, all) => all.indexOf(v) === i).slice(0, 10)
   if (!chips.length) return null
   return (
     <div className={className}>
       <p className="text-[13px] font-semibold">People are searching for</p>
-      <div className="mt-2 flex flex-wrap gap-2">{chips.map((c) => <QueryChip key={c} q={c} go={go} />)}</div>
+      <div className="mt-2.5 flex flex-wrap gap-2">{chips.map((c) => <QueryChip key={c} q={c} h={match(c, pool)} go={go} />)}</div>
     </div>
-  )
-}
-
-function QueryChip({ q, go }: { q: string; go: (q: string) => void }) {
-  return (
-    <button type="button" onClick={() => go(q)} title={q} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-rule-strong px-3.5 py-1.5 text-[14px] transition-colors hover:border-ink">
-      <Search aria-hidden="true" className="size-3.5 flex-none text-muted" /> <span className="truncate">{q}</span>
-    </button>
   )
 }
 
