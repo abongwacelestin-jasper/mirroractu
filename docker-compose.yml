@@ -122,10 +122,11 @@ services:
       LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-300}
       EVENTS_RETENTION_DAYS: ${EVENTS_RETENTION_DAYS:-90}
-      # Sample content: loaded into an empty database only when NODE_ENV is not production,
-      # unless set here. Never set it to true on the live site. See server/.env.example.
+      # Sample content: loaded into an empty database only when NODE_ENV is not production.
+      # In production these are ignored; only SEED_SAMPLE=true loads it (never on the live site).
       DEMO_CONTENT: ${DEMO_CONTENT:-}
       SEED_CONTENT: ${SEED_CONTENT:-}
+      SEED_SAMPLE: ${SEED_SAMPLE:-}
       OFFERS_ENABLED: ${OFFERS_ENABLED:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
     depends_on:

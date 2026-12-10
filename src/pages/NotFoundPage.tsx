@@ -7,14 +7,19 @@ import { ButtonLink, Container, PageHeader } from '@/components/ui'
 import { CATEGORIES, STORIES, newestFirst, sectionPath } from '@/data'
 import { useHeadlines } from '@/live/headlines'
 
-export function NotFoundPage() {
+/** `story`: the address was a story's, and no story is published there (removed, unpublished or mistyped). */
+export function NotFoundPage({ story = false }: { story?: boolean }) {
   // Somewhere to go next: the edition's newest headlines (other outlets, labelled), our latest stories (dated), every desk.
   const edition = useHeadlines(undefined, 25)
   const fresh = (edition?.items ?? []).slice(0, 8)
   const ours = newestFirst(STORIES).slice(0, 4)
   return (
     <>
-      <PageHeader title="Not found" intro="There is no page at this address. It may have moved, or the link may be mistyped." aside={<ButtonLink to="/">Go to the front page</ButtonLink>} />
+      <PageHeader
+        title={story ? 'Story not available' : 'Not found'}
+        intro={story ? `There is no MirrorActu story at this address. It may have been removed, or the link may be mistyped.${fresh.length ? ' Here is what is new instead.' : ''}` : 'There is no page at this address. It may have moved, or the link may be mistyped.'}
+        aside={<ButtonLink to="/">Go to the front page</ButtonLink>}
+      />
       <Container className="grid gap-x-10 gap-y-8 pb-12 pt-6 lg:grid-cols-12">
         {fresh.length > 0 && (
           <section aria-labelledby="nf-latest" data-reveal className="min-w-0 lg:col-span-8">

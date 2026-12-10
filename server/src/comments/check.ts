@@ -9,7 +9,7 @@
  *   CHECK_DATABASE_URL=postgres://… npx tsx src/comments/check.ts
  *       Also against a THROWAWAY database (every migration is applied, rows are written): the
  *       exactly-one-target constraint, a headline comment and its thread copy, a deep reply tree
- *       with a deleted comment in the middle, a headline discussion surviving the 14-day prune
+ *       with a deleted comment in the middle, old headlines keeping their pages (no prune)
  *       (and its copy standing in when the headline row is gone), likes, the moderation queue
  *       listing both kinds, and active discussions. Never point it at a real database.
  */
@@ -80,13 +80,13 @@ if (dbUrl) {
   const storyId = `check-${run}`
   await q("INSERT INTO stories (id, slug, data, cats, tier, story_date) VALUES ($1, $1, $2, '{world}', 'low', current_date)", [storyId, JSON.stringify({ h: 'A check story' })])
   const hid = run.padStart(16, '0').slice(-16).replace(/[^a-f0-9]/g, 'a')
-  // A headline last seen 20 days ago: past ITEM_KEEP_DAYS.
+  // A headline last seen 20 days ago: headlines are kept for good now (migration 021).
   await q("INSERT INTO headline_items (id, url, title, source_name, last_seen, first_seen) VALUES ($1, 'https://example.com/a', 'Rains return to the Sahel after a long drought', 'Example Times', now() - interval '20 days', now() - interval '21 days')", [hid])
   const stale = '9'.repeat(16)
   await q("INSERT INTO headline_items (id, url, title, last_seen) VALUES ($1, 'https://example.com/b', 'An undiscussed old headline', now() - interval '20 days') ON CONFLICT (id) DO UPDATE SET last_seen = EXCLUDED.last_seen", [stale])
 
-  // Before anyone comments, an old headline is gone from the site, as before.
-  assert.equal(await E.findItem(hid), null)
+  // Before anyone comments, an old headline still has its page.
+  assert.ok((await E.findItem(hid))?.title.startsWith('Rains return'))
   // Bring it back into the window, comment on it, then let it age past the window again.
   await q("UPDATE headline_items SET last_seen = now() WHERE id = $1", [hid])
   const target = await S.headlineTarget(hid)
@@ -153,10 +153,10 @@ if (dbUrl) {
   assert.ok(active.some((d) => d.kind === 'headline' && d.path === `/news/${hid}` && d.comments === 3 && d.outlet === 'Example Times'))
   assert.ok(active.some((d) => d.kind === 'story' && d.path === `/story/${storyId}` && d.comments === 2))
 
-  // The 14-day prune: the discussed headline stays, the undiscussed one goes.
+  // No prune any more: discussed or not, old headlines keep their pages.
   await q("UPDATE headline_items SET last_seen = now() - interval '30 days' WHERE id = $1", [hid])
-  const pruned = await E.pruneItems()
-  assert.ok(pruned.includes(stale) && !pruned.includes(hid))
+  assert.equal((E as Record<string, unknown>).pruneItems, undefined)
+  assert.ok((await E.findItem(stale))?.title === 'An undiscussed old headline')
   const kept = await E.findItem(hid)
   assert.ok(kept && kept.title.startsWith('Rains return') && !kept.archived)
   // Even with the headline's own row gone, the discussion's copy keeps its page working.
@@ -169,7 +169,7 @@ if (dbUrl) {
   const bad = await one<{ n: string }>('SELECT count(*) AS n FROM comments WHERE num_nonnulls(story_id, headline_id) <> 1')
   assert.equal(Number(bad?.n), 0)
   await pool.end()
-  dbChecked = 'database: one-target constraint, headline thread and copy, deep tree with a deleted middle, permalinks, likes, moderation queue with both kinds, active discussions, prune keeps discussed headlines'
+  dbChecked = 'database: one-target constraint, headline thread and copy, deep tree with a deleted middle, permalinks, likes, moderation queue with both kinds, active discussions, old headlines kept (no prune)'
 }
 
 console.log(`Comments check passed (${dbChecked}).`)

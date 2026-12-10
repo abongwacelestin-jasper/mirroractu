@@ -20,7 +20,10 @@ export function AgendaPage() {
   const nextStory = getStory(nextId)
   return (
     <>
-      <PageHeader title="Coming up" intro="Dates worth knowing, taken from the stories we are following. Each links to the story behind it." />
+      <PageHeader
+        title="Coming up"
+        intro={agenda.length ? 'Dates worth knowing, taken from the stories we are following. Each links to the story behind it.' : 'Dates worth knowing appear here once our stories set them. Until then: what is on tonight and the latest from other outlets.'}
+      />
       <Container className="grid gap-x-10 gap-y-8 pb-10 pt-5 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
         {/* No dates on our calendar: what is on tonight and the latest headlines instead of an empty list. */}
@@ -33,7 +36,7 @@ export function AgendaPage() {
         {agenda.length > 0 && <ul>
           {agenda.map(([, label, title, cats, id]) => (
             <li data-reveal="left" key={title} className="border-t border-rule first:border-t-0">
-              <Link to={id ? storyPath(id) : '/coming-up'} className="group grid items-baseline gap-1 py-4 sm:grid-cols-[120px_1fr_auto] sm:gap-6">
+              <Link to={getStory(id) ? storyPath(id) : '/coming-up'} className="group grid items-baseline gap-1 py-4 sm:grid-cols-[120px_1fr_auto] sm:gap-6">
                 <b className="text-[22px] font-semibold tracking-[-0.02em] transition-colors duration-150 group-hover:text-signal-deep">{label}</b>
                 <strong className="text-[19px] font-semibold tracking-[-0.01em]"><Hl>{title}</Hl></strong>
                 {cats[0] && <Chip>{categoryName(cats[0])}</Chip>}

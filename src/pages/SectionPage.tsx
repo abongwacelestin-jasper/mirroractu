@@ -18,7 +18,7 @@ import { OursMark, StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
 import { Container, Hl, MonoDate, Pill, TextLink } from '@/components/ui'
-import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
+import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, getStory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
 import { useHeadlines } from '@/live/headlines'
 import { DEMO } from '@/lib/demo'
 import { useFollowedSections } from '@/lib/store'
@@ -123,7 +123,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         {figures.map(([value, caption, storyId]) => (
           <Link
             key={value + caption}
-            to={storyId ? storyPath(storyId) : sectionPath(id)}
+            to={getStory(storyId) ? storyPath(storyId) : sectionPath(id)}
             className="group block border-b border-rule pb-4 pt-4 sm:border-b-0 lg:mr-6 lg:border-r lg:pb-6 lg:pr-6 lg:pt-[22px] lg:last:mr-0 lg:last:border-r-0"
           >
             <b className="block text-[28px] font-extrabold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-150 group-hover:text-signal lg:text-[40px]">
@@ -193,7 +193,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               <ul>
                 {agenda.map(([, label, title, , storyId]) => (
                   <li key={title} className="border-b border-rule">
-                    <Link to={storyId ? storyPath(storyId) : '/coming-up'} className="group grid grid-cols-[78px_1fr] items-baseline gap-3.5 py-[13px] text-[15.5px] leading-[1.35]">
+                    <Link to={getStory(storyId) ? storyPath(storyId) : '/coming-up'} className="group grid grid-cols-[78px_1fr] items-baseline gap-3.5 py-[13px] text-[15.5px] leading-[1.35]">
                       <MonoDate className="font-medium text-ink">{label}</MonoDate>
                       <Hl>{title}</Hl>
                     </Link>

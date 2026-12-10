@@ -62,7 +62,7 @@ export function StoryPage() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [storyId])
 
-  if (!story) return <NotFoundPage />
+  if (!story) return <NotFoundPage story />
   // An old id link (/story/s-cop31) moves to the readable address.
   if (!canonical) return <Navigate to={storyPath(story.id)} replace />
 

@@ -19,6 +19,7 @@ import { publish } from '../bus'
 import { bodyHtml, feed, headHtml, newsSitemap, robotsTxt, sitemap } from '../seo'
 import { resendWebhook } from '../mail/webhook'
 import { config } from '../config'
+import { popularSearches, recordSearch, search as siteSearchRun } from '../headlines/search'
 
 const email = z.string().trim().toLowerCase().email().max(254)
 const strict = { config: { rateLimit: { max: 8, timeWindow: '10 minutes' } } }
@@ -120,6 +121,38 @@ export async function publicRoutes(app: FastifyInstance) {
     ])
     reply.header('Cache-Control', 'no-store')
     return { stories, wire: wire.map((w) => ({ id: Number(w.id), at: w.at, desk: w.desk, cat: w.cat, text: w.text, storyId: w.story_id ?? undefined, kind: w.kind })), web }
+  })
+
+  /**
+   * Site search over our database: published stories and every headline from other outlets we
+   * have kept (server/src/headlines/search.ts). `log=1` (sent by the site once a search settles)
+   * counts it, privately, for "Searched on MirrorActu now"; the words are never logged with who
+   * asked.
+   */
+  const siteSearch = z.object({
+    q: z.string().trim().min(2).max(100),
+    desk: z.enum(['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport']).optional().or(z.literal('').transform(() => undefined)),
+    country: z.string().trim().regex(/^[A-Za-z]{2}$/).transform((s) => s.toUpperCase()).optional().or(z.literal('').transform(() => undefined)),
+    outlet: z.string().trim().max(120).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
+    sort: z.enum(['relevance', 'newest']).optional(),
+    cursor: z.string().regex(/^\d{1,4}$/).optional(),
+    log: z.literal('1').optional(),
+  })
+  app.get('/search', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const p = siteSearch.safeParse(req.query ?? {})
+    if (!p.success) return reply.code(400).send({ error: 'Search for at least two letters.' })
+    const answer = await siteSearchRun(p.data)
+    if (p.data.log && !p.data.cursor && (answer.items.length || answer.stories.length)) {
+      await recordSearch(p.data.q, visitorHash(req)).catch((e) => req.log.warn({ err: e?.message }, 'search count failed'))
+    }
+    reply.header('Cache-Control', 'no-store')
+    return answer
+  })
+  app.get('/search/popular', async (_req, reply) => {
+    reply.header('Cache-Control', 'public, max-age=60')
+    return { items: await popularSearches(10) }
   })
 
   app.get('/wire', async (req) => {

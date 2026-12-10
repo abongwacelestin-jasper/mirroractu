@@ -11,7 +11,7 @@ import { FormChips, LiveDot, MatchState, Score } from './live'
 import { TeamBadge, crestOf } from './TeamBadge'
 import { Modal } from '@/components/overlays/Modal'
 import { SportCredit, SportFreshness, kickoffLabel } from '@/components/live/LiveHub'
-import { Competition, Match, inPlay } from '@/live/sport'
+import { Competition, Match, hasScore, inPlay } from '@/live/sport'
 import { TeamGame, TimelineItem, useMatchCentre } from '@/live/sportStats'
 import { ago } from '@/live/webTrends'
 
@@ -88,18 +88,29 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
               <TeamBadge team={m.home} logo={m.homeLogo ?? crestOf(comp, m.home)} size={56} />
               <span className="decoration-signal decoration-2 underline-offset-4 group-enabled:group-hover:underline">{m.home}</span>
             </button>
-            <span className="flex items-baseline gap-1.5 text-[38px] font-extrabold leading-none tracking-[-0.03em] sm:text-[46px]" aria-live="polite">
-              <Score compId={comp!.id} m={m} side="home" />
-              <span className="text-[24px] font-normal text-muted">–</span>
-              <Score compId={comp!.id} m={m} side="away" />
-            </span>
+            {hasScore(m) || m.status !== 'scheduled' ? (
+              <span className="flex items-baseline gap-1.5 text-[38px] font-extrabold leading-none tracking-[-0.03em] sm:text-[46px]" aria-live="polite">
+                <Score compId={comp!.id} m={m} side="home" />
+                <span className="text-[24px] font-normal text-muted">–</span>
+                <Score compId={comp!.id} m={m} side="away" />
+              </span>
+            ) : (
+              // Not started: the kick-off where the score will be.
+              <span className="flex flex-col items-center pb-1 text-center">
+                <span className="text-[12px] font-semibold text-muted">Kick-off</span>
+                <time dateTime={m.kickoff} className="mt-0.5 text-[30px] font-extrabold leading-none tracking-[-0.03em] tabular-nums sm:text-[36px]">
+                  {new Date(m.kickoff).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                </time>
+                <span className="mt-1 text-[13px] text-muted">{new Date(m.kickoff).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+              </span>
+            )}
             <button type="button" onClick={() => onTeam?.(m.away)} disabled={!onTeam} className="group flex flex-col items-end gap-2 text-right text-[19px] font-bold leading-tight sm:text-[22px]">
               <TeamBadge team={m.away} logo={m.awayLogo ?? crestOf(comp, m.away)} size={56} />
               <span className="decoration-signal decoration-2 underline-offset-4 group-enabled:group-hover:underline">{m.away}</span>
             </button>
           </div>
           <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
-            <MatchState m={m} className="text-[14px]" />
+            {m.status !== 'scheduled' && <MatchState m={m} className="text-[14px]" />}
             {m.status !== 'scheduled' && <span className="text-[12.5px] text-muted">Kick-off {kickoffLabel(m.kickoff)}</span>}
           </p>
           <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
@@ -172,7 +183,10 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
             </Section>
           )}
 
-          {d && (
+          {d && d.h2h.meetings.length === 0 && (
+            <p className="mt-6 border-t border-rule pt-3 text-[13px] text-muted">Their first meeting in the results we hold (this season onwards, from {comp!.source}).</p>
+          )}
+          {d && d.h2h.meetings.length > 0 && (
             <Section title="Head to head" aside={d.h2h.meetings.length ? `Last ${d.h2h.meetings.length} we hold` : undefined}>
               {d.h2h.meetings.length ? (
                 <>

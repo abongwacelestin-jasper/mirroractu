@@ -4,13 +4,15 @@
  * With DEMO_CONTENT on (the default outside production, see config.ts) an empty database is
  * filled with the sample edition the website was designed with, so there is something to work
  * on. It never overwrites: once there is content, the dashboard is the only way it changes.
- * Production never loads it.
+ * Production never loads it: with NODE_ENV=production DEMO_CONTENT is ignored and only an explicit
+ * SEED_SAMPLE=true (never on the live site) gets past the check in `seed` below.
  *
  * Older versions loaded the sample in production too. `purgeSample` removes what is left of
  * it, and only what nobody has touched since: see the conditions there.
  */
 import * as snapshot from '../../src/data/snapshot'
 import { STORY_COUNTRIES } from '../../src/data/geo'
+import { config } from './config'
 import { one, pool, q } from './db'
 import { slugify } from './slug'
 
@@ -30,6 +32,17 @@ const WIRE: [string, string, string, string, string][] = [
 ]
 
 const S = snapshot as any
+
+/** Addresses of the sample stories migration 020 removed from the live site (for IndexNow). */
+export const REMOVED_SAMPLE_SLUGS = [
+  'cop31-climate-talks-in-antalya-stretch-into-overtime-over-fossil-fuels',
+  'mexican-forces-capture-fbi-most-wanted-fugitive-el-chapo-isidro-in',
+  'poland-says-russian-missiles-and-drone-landed-on-its-soil-during-major',
+  'cop31-talks-go-into-overtime-as-fossil-fuels-disappear-from-the-draft',
+  'poland-says-russian-missiles-and-a-drone-hit-its-territory-during',
+  'russia-hits-three-kyiv-bridges-in-one-of-the-wars-heaviest-aerial',
+  'arsenal-five-points-clear-after-ten-premier-league-games',
+]
 
 /** The edition data loaded with the sample. Categories and tiers are the site's structure, not sample news. */
 const sampleContent = (): Record<string, unknown> => ({
@@ -52,6 +65,11 @@ const SAMPLE_IDS = (S.S as { id: string }[]).map((s) => s.id)
 const SAMPLE_WIRE = WIRE.map((w) => w[2])
 
 export async function seed() {
+  // Belt and braces: config.demoContent is already false in production without SEED_SAMPLE=true.
+  if (config.production && !/^(1|true|yes|on)$/i.test(process.env.SEED_SAMPLE ?? '')) {
+    console.warn('Refusing to load the sample edition in production (set SEED_SAMPLE=true to override; never on the live site).')
+    return
+  }
   const { n } = (await one<{ n: string }>('SELECT count(*) AS n FROM stories'))!
   if (Number(n) > 0) return
 

@@ -19,8 +19,8 @@ export async function q<T extends pg.QueryResultRow = any>(text: string, params:
 }
 export const one = async <T extends pg.QueryResultRow = any>(text: string, params: unknown[] = []) => (await q<T>(text, params))[0] as T | undefined
 
-/** Apply any migration files that have not run yet, in name order, each in a transaction. */
-export async function migrate() {
+/** Apply any migration files that have not run yet, in name order, each in a transaction. Returns the names applied. */
+export async function migrate(): Promise<string[]> {
   const here = dirname(fileURLToPath(import.meta.url))
   const dir = [join(here, '../migrations'), join(here, 'migrations')].find((d) => {
     try {
@@ -32,6 +32,7 @@ export async function migrate() {
   if (!dir) throw new Error('Migrations folder not found')
   await pool.query('CREATE TABLE IF NOT EXISTS migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')
   const done = new Set((await q<{ name: string }>('SELECT name FROM migrations')).map((r) => r.name))
+  const applied: string[] = []
   for (const name of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     if (done.has(name)) continue
     const client = await pool.connect()
@@ -41,6 +42,7 @@ export async function migrate() {
       await client.query('INSERT INTO migrations (name) VALUES ($1)', [name])
       await client.query('COMMIT')
       console.log(`Applied migration ${name}`)
+      applied.push(name)
     } catch (e) {
       await client.query('ROLLBACK')
       throw e
@@ -48,6 +50,7 @@ export async function migrate() {
       client.release()
     }
   }
+  return applied
 }
 
 /** Wait for the database to accept connections (it may still be starting). */

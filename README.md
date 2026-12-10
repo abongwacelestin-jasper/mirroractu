@@ -912,8 +912,10 @@ In production the site shows only what the newsroom publishes and what connected
   *Can't reach MirrorActu* page with Retry.
 
 **Demo mode** is development (`npm run dev`) or a build with `VITE_DEMO=true`. The API loads the sample edition into an
-empty database when `DEMO_CONTENT` is on (the default outside production; `SEED_CONTENT` is the old name). Everything
-is labelled *Sample data*.
+empty database when `DEMO_CONTENT` is on (the default outside production; `SEED_CONTENT` is the old name). With
+`NODE_ENV=production` both are ignored and only `SEED_SAMPLE=true` loads it, so it can never refill the live site.
+Everything is labelled *Sample data*. Migration `020_remove_sample_stories.sql` removed the last sample stories from the
+live database.
 
 **Removing sample content** that an earlier version loaded into a database: Dashboard > Edition > *Remove sample
 content*, or from the command line (a dry run unless you add `--yes`):
@@ -932,7 +934,8 @@ once `src/data/offers.ts` and `src/data/partner.ts` hold real, signed partners.
 
 ## Going live
 
-1. **Settings**: `NODE_ENV=production` on the API; do **not** set `DEMO_CONTENT`, `SEED_CONTENT` or `VITE_DEMO`.
+1. **Settings**: `NODE_ENV=production` on the API; do **not** set `SEED_SAMPLE` or `VITE_DEMO`
+   (`DEMO_CONTENT` and `SEED_CONTENT` are ignored in production).
 2. **Old sample content**: run the cleanup above once, then review anything it kept.
 3. **Legal**: fill in every `[ … ]` on `/legal` (company, address, registration, privacy contact, hosting, retention,
    transfers) and have it reviewed. Register with the data-protection authorities where you have readers (for example

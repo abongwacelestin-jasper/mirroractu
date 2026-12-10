@@ -30,7 +30,12 @@ map $http_upgrade $connection_upgrade {
   ''      '';
 }
 
+# Access log without query strings: what readers search for (/search?q=, /api/v1/search?q=) never
+# reaches the logs.
+log_format ma_noquery '$remote_addr - [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "$http_user_agent"';
+
 server {
+  access_log /var/log/nginx/access.log ma_noquery;
   # ${PORT} is filled in when the container starts. Hosts such as Railway choose the port
   # themselves and pass it in; everywhere else it is 8080.
   listen ${PORT};

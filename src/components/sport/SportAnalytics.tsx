@@ -156,7 +156,7 @@ export function SportAnalytics({ comp, analytics, onTeam }: { comp: Competition;
 
       {proj && (
         <Panel
-          title="On current form"
+          title="If the pace holds"
           className={a.scorers ? 'lg:col-span-4' : 'lg:col-span-5'}
           foot={`If every team kept its current points per game for the rest of the ${proj.gamesInSeason}-game season. A plain extrapolation from the official table, not a prediction or odds.`}
         >
@@ -167,7 +167,7 @@ export function SportAnalytics({ comp, analytics, onTeam }: { comp: Competition;
                 <th className="w-[26px] pb-1.5 text-left font-medium"><span className="sr-only">Projected position</span></th>
                 <th className="pb-1.5 text-left font-medium">Team</th>
                 <th className="px-1.5 pb-1.5 text-right font-medium" title="Points per game">PPG</th>
-                <th className="px-1.5 pb-1.5 text-right font-medium" title="Points on current form">Pts</th>
+                <th className="px-1.5 pb-1.5 text-right font-medium" title="Projected points at the end of the season">Proj.</th>
                 <th className="pb-1.5 text-right font-medium" title="Places up or down from today"><span className="sr-only">Change from today</span></th>
               </tr>
             </thead>

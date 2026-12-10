@@ -150,8 +150,10 @@
  *   LOGIN_LOCK_MINUTES    how long it stays locked                            (15)
  *   RATE_LIMIT_PER_MINUTE requests allowed per address per minute             (300)
  *   EVENTS_RETENTION_DAYS how long readership events are kept                 (90)
- *   DEMO_CONTENT          "true" loads the sample edition into an empty database. Never on the live
- *                         site. Old name SEED_CONTENT still honoured.  (true, false in production)
+ *   DEMO_CONTENT          "true" loads the sample edition into an empty database, outside production
+ *                         only. Old name SEED_CONTENT still honoured.  (true; ignored in production)
+ *   SEED_SAMPLE           with NODE_ENV=production, the only way to load the sample edition: "true"
+ *                         and an empty stories table. Never on the live site.            (false)
  *   GOOGLE_SITE_VERIFICATION  the code from Google Search Console's "HTML tag" method (only the content="..." value).
  *   BING_SITE_VERIFICATION    the code from Bing Webmaster Tools' meta tag method (msvalidate.01).
  *   INDEXNOW_KEY          8-128 letters, digits or dashes. When set, publishing, editing or removing a story
@@ -323,8 +325,12 @@ export const config = {
   loginLockMinutes: int('LOGIN_LOCK_MINUTES', 15),
   rateLimitPerMinute: int('RATE_LIMIT_PER_MINUTE', 300, 10),
   eventsRetentionDays: int('EVENTS_RETENTION_DAYS', 90),
-  /** Sample content: never in production unless asked for. SEED_CONTENT is the old name. */
-  demoContent: flag('DEMO_CONTENT', flag('SEED_CONTENT', !production)),
+  /**
+   * Sample content. Outside production DEMO_CONTENT (old name SEED_CONTENT) decides, on by default.
+   * In production DEMO_CONTENT and SEED_CONTENT are ignored: only an explicit SEED_SAMPLE=true loads
+   * it, so a leftover variable can never refill the live site's empty stories table with the sample.
+   */
+  demoContent: production ? flag('SEED_SAMPLE', false) : flag('DEMO_CONTENT', flag('SEED_CONTENT', true)),
   /** Advertiser offers and enquiries: off in production until there are real advertisers. */
   offersEnabled: flag('OFFERS_ENABLED', !production),
   /** Search engines: site-ownership codes for <head>, and the IndexNow key (Bing, Yandex, Seznam, Naver). */
@@ -346,6 +352,8 @@ export function checkConfig() {
   if (config.production && config.adminOrigins.some((o) => config.siteOrigins.includes(o))) problems.push('ADMIN_ORIGIN must be a different address from SITE_ORIGIN')
   if (config.staff.length && config.adminPassword.length < 12) problems.push('ADMIN_PASSWORD needs at least 12 characters when ADMIN_EMAILS or EDITOR_EMAILS is set')
   if (config.production && /^(password|changeme|admin)/i.test(config.adminPassword)) problems.push('ADMIN_PASSWORD is too easy to guess')
+  if (config.production && !config.demoContent && (flag('DEMO_CONTENT', false) || flag('SEED_CONTENT', false))) console.warn('DEMO_CONTENT / SEED_CONTENT is set but ignored in production: the sample edition is never loaded on the live site (SEED_SAMPLE=true is the only override). Remove the variable.')
+  if (config.production && config.demoContent) console.warn('SEED_SAMPLE=true: the SAMPLE edition will be loaded if the stories table is empty. Never on the live site.')
   if (config.production && config.resendApiKey && !env.MAIL_FROM) console.warn('MAIL_FROM is not set: email is going out from Resend\'s test sender, which only reaches your own Resend address.')
   if (config.mailReplyToRejected) console.warn(`MAIL_REPLY_TO ("${config.mailReplyToRejected}") is not a valid email address and is being ignored. Replies will go to MAIL_FROM.`)
   if (config.resendApiKey && env.MAIL_FROM && !validEmail(env.MAIL_FROM)) console.warn(`MAIL_FROM ("${env.MAIL_FROM}") does not contain a valid email address. Resend will refuse to send.`)

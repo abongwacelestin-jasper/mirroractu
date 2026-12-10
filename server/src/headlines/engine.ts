@@ -45,8 +45,6 @@ export const WANTED_S = 1800
 export const IDLE_S = 4 * HOUR
 /** Desk lists nobody has asked for lately: every front page shows each desk's newest headline, so they drift less. */
 export const DESK_IDLE_S = 2 * HOUR
-/** A headline's own page keeps working this long after it was last seen in a list. */
-export const ITEM_KEEP_DAYS = 14
 /** GNews's description is read this long, then trimmed on a sentence (lists.ts, trimDescription). */
 const DESCRIPTION_READ = 1000
 /** Older than this, a list is not shown at all. */
@@ -139,18 +137,6 @@ export async function storeItems(key: string, items: HeadlineItem[], seen = true
   )
 }
 
-let lastPrune = 0
-async function prune() {
-  if (Date.now() - lastPrune < HOUR * 1000) return
-  lastPrune = Date.now()
-  await pruneItems()
-}
-
-/** Delete headlines not seen for ITEM_KEEP_DAYS. One readers have discussed keeps its page (and its row) for as long as the discussion lasts. */
-export async function pruneItems() {
-  return (await q<{ id: string }>(`DELETE FROM headline_items h WHERE h.last_seen < now() - interval '${ITEM_KEEP_DAYS} days' AND NOT EXISTS (SELECT 1 FROM headline_threads t WHERE t.id = h.id) RETURNING h.id`)).map((r) => r.id)
-}
-
 async function tryLead() {
   if (leader) return true
   const client = await pool.connect()
@@ -231,7 +217,6 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
 
 async function tick() {
   if (!headlinesOn() || !(await tryLead())) return
-  await prune()
   if (Date.now() - lastRequest < GAP_MS) return
   const state = await one<{ paused: boolean }>('SELECT coalesce(paused_until > now(), false) AS paused FROM leads_state WHERE provider = $1', [CALLER])
   if (state?.paused) return
@@ -392,15 +377,15 @@ const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
   publicItem({ id: r.id, title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url }, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, lang: r.lang, description: r.description, image: r.image, country: r.country }, images)
 
 /**
- * One stored headline, if it is still kept and no blocked word has been added since. Used by the
- * route, by seo.ts and by comments. A headline readers have discussed (headline_threads) is kept
- * past ITEM_KEEP_DAYS; should its row be gone all the same, the discussion's own copy of the title,
- * link and outlet stands in (`archived`), so its page and discussion still open.
+ * One stored headline, unless a blocked word has been added since. Used by the route, by seo.ts and
+ * by comments. Headlines are kept for good; should a discussed headline's row be gone all the same
+ * (removed by hand), the discussion's own copy of the title, link and outlet stands in
+ * (`archived`), so its page and discussion still open.
  */
 export async function findItem(id: string): Promise<(HeadlineItem & { lists: string[]; firstSeen: string; lastSeen: string; archived?: boolean }) | null> {
   if (!isItemId(id)) return null
   const r =
-    (await one<ItemRow>(`SELECT * FROM headline_items h WHERE h.id = $1 AND (h.last_seen > now() - interval '${ITEM_KEEP_DAYS} days' OR EXISTS (SELECT 1 FROM headline_threads t WHERE t.id = h.id))`, [id])) ??
+    (await one<ItemRow>('SELECT id, url, title, description, image, source_name, source_url, published_at, lang, country, lists, first_seen, last_seen FROM headline_items h WHERE h.id = $1', [id])) ??
     (await one<ItemRow>(`SELECT id, url, title, NULL AS description, NULL AS image, source_name, source_url, published_at, lang, country, '{}'::text[] AS lists, created_at AS first_seen, created_at AS last_seen, true AS archived FROM headline_threads WHERE id = $1`, [id]))
   if (!r || !cleanItems([{ title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url } }], await blockedTerms()).length) return null
   return { ...rowItem(r, imagesOn()), lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(), ...((r as ItemRow & { archived?: boolean }).archived ? { archived: true } : {}) }
@@ -459,7 +444,7 @@ export async function headlineItem(id: string): Promise<ItemAnswer | null> {
     const fromCountry = others(countryKey !== primary ? countryKey : null).filter((i) => !related.some((r) => r.id === i.id)).slice(0, 6)
     // The same event elsewhere: headlines seen within three days of this one that share its telling words.
     const near = await q<ItemRow>(
-      `SELECT * FROM headline_items WHERE id <> $1 AND last_seen > now() - interval '${ITEM_KEEP_DAYS} days'
+      `SELECT id, url, title, description, image, source_name, source_url, published_at, lang, country, lists, first_seen, last_seen FROM headline_items WHERE id <> $1
          AND coalesce(published_at, first_seen) BETWEEN coalesce($2::timestamptz, now()) - interval '3 days' AND coalesce($2::timestamptz, now()) + interval '3 days'
        ORDER BY coalesce(published_at, first_seen) DESC LIMIT 1500`,
       [id, item.publishedAt]
@@ -486,7 +471,7 @@ export async function searchHeadlines(text: string, limit = 12): Promise<{ confi
   if (!headlinesOn() || !words.length) return { configured: headlinesOn(), images: imagesOn(), items: [] }
   return cached('headlines', `search:${words.join(' ')}:${imagesOn() ? 1 : 0}`, 60, async () => {
     const rows = await q<ItemRow>(
-      `SELECT * FROM headline_items WHERE last_seen > now() - interval '7 days' AND (title || ' ' || coalesce(description, '')) ILIKE ALL($1)
+      `SELECT id, url, title, description, image, source_name, source_url, published_at, lang, country, lists, first_seen, last_seen FROM headline_items WHERE last_seen > now() - interval '7 days' AND (title || ' ' || coalesce(description, '')) ILIKE ALL($1)
        ORDER BY coalesce(published_at, first_seen) DESC LIMIT 60`,
       [words.map((w) => `%${w}%`)]
     )

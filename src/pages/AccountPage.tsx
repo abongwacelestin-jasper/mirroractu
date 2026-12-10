@@ -15,6 +15,10 @@ import { Button, ButtonLink, Container, PageHeader, TextLink, buttonClass } from
 import { ApiError, api } from '@/lib/api'
 import { currentReader, refreshReader, signOut, updateReader, useReader } from '@/lib/reader'
 import { useToast } from '@/components/overlays/Toast'
+import { useSiteActions } from '@/lib/actions'
+import { useEdition } from '@/lib/edition'
+import { getStory } from '@/data'
+import { useHiddenOutlets, useSavedHeadlines, useSavedStories } from '@/lib/store'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export function AccountPage() {
@@ -74,6 +78,37 @@ function Verify() {
   )
 }
 
+/** What this browser already keeps without an account: saved items, hidden outlets, the edition. */
+function OnThisDevice() {
+  const [stories] = useSavedStories()
+  const [headlines] = useSavedHeadlines()
+  const [hidden] = useHiddenOutlets()
+  const [country] = useEdition()
+  const { openEdition } = useSiteActions()
+  // Saved stories that are no longer published are not counted.
+  const saved = stories.filter((id) => getStory(id)).length + headlines.length
+  return (
+    <section aria-labelledby="device" className="mt-8 border-t border-ink pt-3">
+      <h2 id="device" className="text-[15px] font-semibold tracking-normal">Already in this browser, no account needed</h2>
+      <dl className="mt-3 grid grid-cols-3 gap-4">
+        <div>
+          <dt className="text-[12.5px] text-muted">Saved</dt>
+          <dd className="mt-0.5"><Link to="/saved" className="text-[22px] font-bold tabular-nums tracking-[-0.02em] decoration-signal decoration-2 underline-offset-4 hover:underline">{saved}</Link></dd>
+        </div>
+        <div>
+          <dt className="text-[12.5px] text-muted">Outlets hidden</dt>
+          <dd className="mt-0.5 text-[22px] font-bold tabular-nums tracking-[-0.02em]">{hidden.length}</dd>
+        </div>
+        <div>
+          <dt className="text-[12.5px] text-muted">Edition</dt>
+          <dd className="mt-0.5"><button type="button" onClick={openEdition} className="text-left text-[17px] font-bold leading-tight tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 hover:underline">{country.name}</button></dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-[13.5px] text-muted">Kept on this device only, and never sent to us. <TextLink to="/legal#your-data">See or erase it</TextLink></p>
+    </section>
+  )
+}
+
 /** Where each comment is: one of our stories, or a headline from another outlet (/news/:id). */
 type Mine = OwnComment & { page: { kind: 'story' | 'headline'; title: string; path: string; outlet: string | null } }
 
@@ -124,7 +159,7 @@ function Account() {
               <ButtonLink to="/community" variant="line">Community guidelines</ButtonLink>
             </div>
             {appealId && <p className="mt-5 border-l-[3px] border-signal bg-paper px-4 py-3 text-[15px]">To appeal a moderation decision, sign in with the address the email was sent to.</p>}
-            <p className="mt-5 text-[14.5px] text-muted">Saving stories and headlines needs no account: <TextLink to="/saved">Saved</TextLink> keeps them in this browser.</p>
+            <OnThisDevice />
           </div>
           <aside aria-labelledby="account-what" className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
             <h2 id="account-what" className="border-t-2 border-ink pt-3 text-[17px] tracking-[-0.01em]">With an account you can</h2>

@@ -20,12 +20,13 @@ import Fastify from 'fastify'
 import { ZodError } from 'zod'
 
 import { syncStaff } from './auth'
-import { redisClient, startCache } from './cache'
+import { bump, redisClient, startCache } from './cache'
+import { notifyStories } from './indexnow'
 import { checkConfig, config } from './config'
 import { migrate, pool, q, waitForDb } from './db'
 import { adminRoutes } from './routes/admin'
 import { publicRoutes } from './routes/public'
-import { backfillCountries, seed } from './seed'
+import { REMOVED_SAMPLE_SLUGS, backfillCountries, seed } from './seed'
 import { listenForWire } from './wire'
 import { startWebTrends } from './webtrends/engine'
 import { listenToBus } from './bus'
@@ -51,7 +52,19 @@ checkConfig()
 startCache()
 
 const app = Fastify({
-  logger: { level: config.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'] },
+  logger: {
+    level: config.logLevel,
+    redact: ['req.headers.cookie', 'req.headers.authorization'],
+    serializers: {
+      // What readers search for never reaches the logs: the query string of search requests is dropped.
+      req: (req) => ({
+        method: req.method,
+        url: /\/search\b/.test(req.url) ? req.url.split('?')[0] : req.url,
+        host: req.host,
+        remoteAddress: req.ip,
+      }),
+    },
+  },
   // Behind nginx / a platform proxy: take the reader's address from X-Forwarded-For.
   trustProxy: true,
   bodyLimit: 64 * 1024,
@@ -91,7 +104,12 @@ await app.register(async (api) => {
 }, { prefix: '/api/v1' })
 
 await waitForDb()
-await migrate()
+// A migration may change what readers see (020 removed the sample stories): drop cached editions,
+// sitemaps and trends at once rather than when they expire.
+const applied = await migrate()
+if (applied.length) for (const group of ['content', 'trends', 'comments']) await bump(group)
+// Tell IndexNow engines the removed sample stories are gone, so they drop them sooner (off without INDEXNOW_KEY).
+if (applied.includes('020_remove_sample_stories.sql')) notifyStories(REMOVED_SAMPLE_SLUGS)
 if (config.demoContent) await seed()
 await backfillCountries()
 await syncStaff()

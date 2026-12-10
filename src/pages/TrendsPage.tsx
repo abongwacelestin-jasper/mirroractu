@@ -41,23 +41,21 @@ export function TrendsPage() {
     <>
       <PageHeader
         title="Trends"
-        intro={`What matters where you are, then wider. ${EDITION_DATE}.`}
+        intro={ownTrends ? `What matters where you are, then wider. ${EDITION_DATE}.` : `What people search for, read and report, ${country.code === 'INT' ? 'around the world' : `from ${country.name} outwards`}. ${EDITION_DATE}.`}
         aside={
           <div className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14px] text-mirror-light">
             <LiveBadge dark note={false} />
-            <p className="mt-2">Three lists: your country, your region, the world. Each is ranked by stories about that place, the wire, and what measured readers there open.</p>
+            {ownTrends ? (
+              <p className="mt-2">Three lists: your country, your region, the world. Each is ranked by stories about that place, the wire, and what measured readers there open.</p>
+            ) : (
+              <p className="mt-2">
+                Searches rising on Google, the most-read Wikipedia articles and what outlets report, refreshed through the day.{' '}
+                <Link to="/search" className="font-semibold text-white underline decoration-signal decoration-2 underline-offset-4">Search the headlines</Link>
+              </p>
+            )}
           </div>
         }
       />
-
-      {!ownTrends && (
-        <Container className="pt-5">
-          <p data-reveal className="border-t-2 border-ink pt-3 text-[15px] text-muted">
-            <b className="text-ink">Our own trends start with our first stories.</b> They rank what the newsroom publishes and
-            files on the wire, by place. Until then, here is what is trending on the web.
-          </p>
-        </Container>
-      )}
 
       {/* The ladder: your country, your region, the world */}
       {ownTrends && <div className="sticky top-[calc(96px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">

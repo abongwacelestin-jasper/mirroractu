@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { checkDetails } from './check-details'
+import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './search'
 import { indexNowBody } from '../indexnow'
 import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
 import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
@@ -255,6 +256,36 @@ assert.equal(budgetFactor(650, 0, 650, noon), Infinity)
 const deskCount = lists.filter((l) => l.key.startsWith('desk:')).length
 const idlePerDay = (lists.length - deskCount) * (86400 / IDLE_S) + deskCount * (86400 / DESK_IDLE_S)
 assert.ok(idlePerDay < 650, `idle lists use ${idlePerDay} a day`)
+
+/* ---------- Site search (search.ts); the SQL itself: CHECK_DATABASE_URL=… npx tsx src/headlines/check-search.ts ---------- */
+assert.equal(normaliseQuery('  COP31   Talks!! '), 'cop31 talks')
+assert.equal(normaliseQuery('"Nairobi"'), 'nairobi')
+assert.equal(normaliseQuery('Ｒｗａｎｄａ'), 'rwanda') // full-width letters folded (NFKC)
+assert.equal(normaliseQuery('a'), null)
+assert.equal(normaliseQuery('   '), null)
+assert.equal(normaliseQuery('x'.repeat(200))!.length, 80)
+assert.equal(normaliseQuery('prix du pétrole'), 'prix du pétrole') // accents kept for display; the database folds them
+assert.equal(normaliseQuery('⟦rwanda⟧'), 'rwanda') // our highlight markers can never be typed in
+// Never counted: emails, handles, phone/card/account numbers, links.
+for (const s of ['jane.doe@example.com', 'mail me at jane@x.io', '@someone', '+250 788 123 456', '0788123456', '(415) 555-0199', '4111 1111 1111 1111', 'acct 12345678', 'https://example.com/x', 'www.example.org', 'example.com'])
+  assert.equal(loggableQuery(s), null, s)
+// Counted: ordinary news searches, years and short numbers included.
+for (const [s, n] of [['COP31', 'cop31'], ['Rwanda election 2026', 'rwanda election 2026'], ['élections au Sénégal', 'élections au sénégal'], ['G20 summit', 'g20 summit'], ['inflation 5.4%', 'inflation 5.4%']] as const)
+  assert.equal(loggableQuery(s), n, s)
+assert.equal(loggableQuery('12'), null) // no letter
+assert.equal(loggableQuery('one two three four five six seven eight nine'), null) // a sentence, not a search
+assert.equal(loggableQuery('x'.repeat(70)), null)
+// Words for the tsquery: letters and digits only (nothing can break out of the quotes), stop words dropped unless that leaves nothing.
+assert.deepEqual(searchTerms("The price of oil in Kenya"), ['price', 'oil', 'kenya'])
+assert.deepEqual(searchTerms('the who'), ['who'])
+assert.deepEqual(searchTerms('the'), ['the'])
+assert.deepEqual(searchTerms("l'économie du Sénégal"), ['économie', 'sénégal'])
+assert.deepEqual(searchTerms("x' | !y & (z) :* <-> cop31"), ['cop31'])
+assert.deepEqual(searchTerms("rob'); DROP TABLE x; --"), ['rob', 'drop', 'table'])
+assert.equal(tsQueryText(['kenya', 'oil']), "'kenya' & 'oil':*")
+assert.equal(tsQueryText(['g', '7']), "'g' & '7'")
+assert.ok(searchTerms('a b c d e f g h i j k l').length <= 8)
+assert.ok(!/['&|!:()<>\\]/.test(searchTerms(`'"&|!:()<>\\ test`).join('')))
 
 const detailsChecked = await checkDetails()
 console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min; ${detailsChecked}).`)

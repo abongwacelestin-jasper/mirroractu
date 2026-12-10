@@ -211,7 +211,7 @@ export function LegalPage() {
               <li className="border-b border-rule py-3"><button type="button" onClick={() => openCorrection()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Report a correction</button><span className="mt-0.5 block text-sm text-muted">An editor checks every report against the sources.</span></li>
               <li className="border-b border-rule py-3"><TextLink to="/how-we-work">Read how we work</TextLink><span className="mt-0.5 block text-sm text-muted">Sources, sign-off, AI, corrections and advertising.</span></li>
               <li className="border-b border-rule py-3"><a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">See or erase your browser data</a><span className="mt-0.5 block text-sm text-muted">What this site keeps in your browser.</span></li>
-              <li className="py-3"><a href="#credits" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Picture credits</a><span className="mt-0.5 block text-sm text-muted">Who made each photograph, and its licence.</span></li>
+              <li className="py-3"><a href="#credits" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Picture credits</a><span className="mt-0.5 block text-sm text-muted">Whose pictures appear here, and under which licence.</span></li>
             </ul>
           </StickyRail>
         </aside>
@@ -222,12 +222,17 @@ export function LegalPage() {
       <section id="credits" className="scroll-mt-24 bg-paper py-9 lg:py-10">
         <Container>
           <h2 className="text-[28px]">Picture credits</h2>
-          <p className="mt-2 max-w-[70ch] text-muted">
-            Photographs on MirrorActu{OFFERS ? ', including those on advertiser offers,' : ''} are file photos from Wikimedia Commons, used under the licence shown.
-            They illustrate a subject and were not taken at the events reported. Each links to its original, where the full licence terms are given.
-          </p>
-          {pictures.length === 0 && <p className="mt-6 text-muted">No photographs are in use at the moment.</p>}
-          <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-2 max-w-[70ch] space-y-2 text-muted">
+            <p>
+              Pictures beside other outlets’ headlines belong to those outlets. They load from the outlet’s own site, carry its name on the picture, and are never copied to ours.
+            </p>
+            <p>
+              {pictures.length > 0
+                ? <>Photographs on our own stories{OFFERS ? ' and advertiser offers' : ''} are file photos from Wikimedia Commons, used under the licence shown. They illustrate a subject and were not taken at the events reported. Each links to its original, where the full licence terms are given.</>
+                : 'Photographs on our own stories are listed here with their maker and licence as soon as a story that uses one is published.'}
+            </p>
+          </div>
+          {pictures.length > 0 && <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
             {pictures.map(({ key, to, label, m }) => {
               return (
                 <li data-reveal key={key} className="grid grid-cols-[96px_minmax(0,1fr)] gap-4 border-t border-rule pt-4">
@@ -240,7 +245,7 @@ export function LegalPage() {
                 </li>
               )
             })}
-          </ul>
+          </ul>}
         </Container>
       </section>
     </>

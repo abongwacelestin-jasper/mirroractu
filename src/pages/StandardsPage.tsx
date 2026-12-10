@@ -109,7 +109,7 @@ const FAQ: [string, string][] = [
   ['Will stories stay online?', 'MirrorActu keeps its own reporting as a lasting archive with stable links. Licensed material is kept only as long as the provider’s terms allow.'],
   ['Why do some figures carry a stale warning?', 'Each data module has a freshness window. When a provider misses it, the figure stays visible with its age so nobody mistakes it for current.'],
   ['Where are my saved stories kept?', 'In your browser only. Saved stories, followed sections and text size are not sent to a server.'],
-  ['Is anything here a sample or a placeholder?', 'No. Every story is published by our editors and every figure comes from a named provider. Where a provider is not connected, the page says so instead of showing a number.'],
+  ['Where do the figures and headlines come from?', 'Every figure names its provider and says how old it is. Headlines from other outlets are marked “Not MirrorActu reporting” and link to the original. Where a provider is not connected, the page says so instead of showing a number.'],
 ]
 
 /** What is and is not connected. Each part also says so on screen where it appears. */
@@ -162,7 +162,7 @@ export function StandardsPage() {
         title="How we work"
         intro="How MirrorActu decides what to publish, credits its sources and corrects its mistakes."
         aside={
-          <dl className="grid grid-cols-2 gap-x-9 gap-y-4 lg:text-right">
+          f.stories > 0 && <dl className="grid grid-cols-2 gap-x-9 gap-y-4 lg:text-right">
             {[
               ['Stories on the site', f.stories],
               ['Facts confirmed', f.confirmed],
@@ -241,12 +241,12 @@ export function StandardsPage() {
           </Block>
 
           <Block n={3} id="tiers" title="Who decides what gets published" lede="Every story is given a risk tier. The tier sets who must approve it.">
-            <div role="img" aria-label={`Stories by tier: ${f.tiers.high.length} high, ${f.tiers.medium.length} medium, ${f.tiers.low.length} low`} className="mb-1 flex h-3 gap-0.5 text-ink">
+            {f.stories > 0 && <><div role="img" aria-label={`Stories by tier: ${f.tiers.high.length} high, ${f.tiers.medium.length} medium, ${f.tiers.low.length} low`} className="mb-1 flex h-3 gap-0.5 text-ink">
               {(['high', 'medium', 'low'] as Tier[]).map((t) => (
                 <i key={t} style={{ flex: f.tiers[t].length }} className={twMerge('block', tierMark(t))} />
               ))}
             </div>
-            <p className="mb-4 text-[13.5px] text-muted">Share of the {f.stories} stories on the site today, by tier.</p>
+            <p className="mb-4 text-[13.5px] text-muted">Share of the {f.stories} stories on the site today, by tier.</p></>}
             <div className="border-b border-rule">
               {(['high', 'medium', 'low', 'blocked'] as TierId[]).map((t) => {
                 const info = TIER_INFO[t]
@@ -262,7 +262,7 @@ export function StandardsPage() {
                     <div className="text-[14.5px] md:text-right">
                       <Label>Approved by</Label>
                       <b className="font-semibold">{info.who}</b>
-                      <span className="block text-muted tabular-nums">{t === 'blocked' ? 'Never shown' : <><CountUp value={list.length} /> stories now</>}</span>
+                      {(t === 'blocked' || f.stories > 0) && <span className="block text-muted tabular-nums">{t === 'blocked' ? 'Never shown' : <><CountUp value={list.length} /> stories now</>}</span>}
                     </div>
                     {list[0] && (
                       <Link to={storyPath(list[0].id)} className="group text-[14px] text-muted md:col-span-3 md:col-start-2">
@@ -276,24 +276,24 @@ export function StandardsPage() {
           </Block>
 
           <Block n={4} id="sources" title="Sources" lede="Stories draw on licensed providers and public records. Each lists up to three sources and the part each one plays.">
-            <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+            <div className={twMerge('grid gap-x-10 gap-y-8', f.roles.length > 0 && 'md:grid-cols-2')}>
               <div>
-                <dl className="grid grid-cols-3 gap-4 border-t border-ink pt-3.5">
+                {f.citations > 0 && <dl className="mb-5 grid grid-cols-3 gap-4 border-t border-ink pt-3.5">
                   <Stat value={f.citations} label="sources cited" />
                   <Stat value={f.perStory} label="per story, average" />
                   <Stat value={f.linked} label="you can open" />
-                </dl>
-                <ul className="mt-5 text-[15px]">
+                </dl>}
+                <ul className="text-[15px]">
                   {[
                     'Up to three sources per story, never more for show.',
                     'Each source is labelled with its role.',
                     'We never add a link only to reach three.',
-                    `${f.multi} of ${f.stories} stories rest on more than one source.`,
+                    ...(f.stories ? [`${f.multi} of ${f.stories} stories rest on more than one source.`] : []),
                     'Licensed material is kept only as long as the provider’s terms allow.',
                   ].map((x) => <Tick key={x}>{x}</Tick>)}
                 </ul>
               </div>
-              <div>
+              {f.roles.length > 0 && <div>
                 <h3 className="border-t border-ink pt-3.5 text-[15px] tracking-normal">Roles sources play, across the site</h3>
                 <ul className="mt-3 grid gap-2">
                   {f.roles.slice(0, 7).map(([role, n]) => (
@@ -306,7 +306,7 @@ export function StandardsPage() {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </div>}
             </div>
           </Block>
 
@@ -338,7 +338,7 @@ export function StandardsPage() {
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4 bg-paper px-5 py-4">
               <p className="text-[15px]">
                 <b className="font-semibold">Every story shows its version.</b>{' '}
-                <span className="text-muted">{f.edited ? `${f.edited} of ${f.stories} stories have been edited since they were first published.` : 'No story has been edited since it was first published.'}</span>
+                <span className="text-muted">{!f.stories ? 'Its version number and the date of every change sit under the headline.' : f.edited ? `${f.edited} of ${f.stories} stories have been edited since they were first published.` : 'No story has been edited since it was first published.'}</span>
               </p>
               <Button size="sm" onClick={() => openCorrection()}>Report a correction</Button>
             </div>
@@ -439,9 +439,9 @@ export function StandardsPage() {
                 <p className="mt-1 text-[15px] text-muted">Pages marked <i>Not MirrorActu reporting</i> show another outlet’s headline. Cite that outlet’s original article, not our page: the Cite button there does exactly that, with the outlet’s byline when it gives one. You can add “Found via MirrorActu” as a note if your style asks where you found it.</p>
               </div>
               <div>
-                <h3 className="text-[17px] font-semibold">Example</h3>
-                <p className="mt-1 font-serif text-[16px] leading-[1.5]">MirrorActu. (2026, November 22). <i>COP31 climate talks in Antalya stretch into overtime over fossil fuels and finance</i>. https://mirroractu.net/story/…</p>
-                <p className="mt-1 text-[13px] text-muted">APA 7, as the Cite button writes it. Check your institution’s style guide for the final word.</p>
+                <h3 className="text-[17px] font-semibold">The pattern</h3>
+                <p className="mt-1 font-serif text-[16px] leading-[1.5]">MirrorActu. (Year, Month Day). <i>Headline as published</i>. https://mirroractu.net/story/…</p>
+                <p className="mt-1 text-[13px] text-muted">APA 7, as the Cite button writes it, with the story’s own date, headline and address. Check your institution’s style guide for the final word.</p>
               </div>
             </div>
           </Block>
