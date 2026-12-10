@@ -340,11 +340,13 @@ const readRows = (keys: string[]) =>
  * The list for a page: a desk's own, or the reader's edition (INT when unknown). The Africa desk
  * is its own list merged with every African edition's (already fetched for the editions: no
  * extra request). `limit`: how many headlines (10 for a panel, more for a desk's feed).
+ * `hurry: false` reads without marking the list as watched.
  */
-export async function headlines(country: string | null | undefined, desk: string | null | undefined, limit = 10): Promise<HeadlinesAnswer> {
+export async function headlines(country: string | null | undefined, desk: string | null | undefined, limit = 10, opts: { hurry?: boolean } = {}): Promise<HeadlinesAnswer> {
   const key = listKeyFor(country, desk)
   if (!headlinesOn() || !key) return off(key)
-  want(key)
+  // A reader's page hurries its list; search engines' copies (seo.ts) only read what is stored.
+  if (opts.hurry !== false) want(key)
   const n = Math.max(1, Math.min(ANSWER_MAX, limit))
   return cached('headlines', `${key}:${n}:${imagesOn() ? 1 : 0}`, 60, async () => {
     const def = listByKey(key)

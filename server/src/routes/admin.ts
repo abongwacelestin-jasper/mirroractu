@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { audit, currentUser, endSession, hashPassword, login, requireUser, sameOrigin, startSession, throughAdminGateway, userOf } from '../auth'
 import { one, q } from '../db'
 import { slugify } from '../slug'
+import { notifyStories } from '../indexnow'
 import { addWire } from '../wire'
 import { bump } from '../cache'
 import { activeCountries, globalTrends, trendLevels } from '../trends'
@@ -351,6 +352,7 @@ export async function adminRoutes(app: FastifyInstance) {
       await bump('content')
       await bump('trends')
       await audit(userOf(req), 'story.created', id, { headline: story.h, published })
+      if (published) notifyStories([slug])
       return reply.code(201).send({ id, slug })
     })
 
@@ -360,21 +362,23 @@ export async function adminRoutes(app: FastifyInstance) {
       if (!body.success) return reply.code(400).send(bad(body.error))
       const { published, ...story } = body.data
       // The address (slug) is kept when a headline changes, so links already shared keep working.
-      const row = await one('UPDATE stories SET data = $2, cats = $3, tier = $4, story_date = $5, published = $6, version = version + 1, updated_at = now(), updated_by = $7 WHERE id = $1 RETURNING version', [id, JSON.stringify({ ...story, id }), story.cats, story.tier, story.d, published, userOf(req).id])
+      const row = await one('UPDATE stories SET data = $2, cats = $3, tier = $4, story_date = $5, published = $6, version = version + 1, updated_at = now(), updated_by = $7 WHERE id = $1 RETURNING version, slug', [id, JSON.stringify({ ...story, id }), story.cats, story.tier, story.d, published, userOf(req).id])
       if (!row) return reply.code(404).send({ error: 'No such story.' })
       await bump('content')
       await bump('trends')
       await audit(userOf(req), 'story.updated', id, { headline: story.h, published, version: row.version })
+      if (published) notifyStories([row.slug])
       return { ok: true, version: row.version }
     })
 
     admin.delete('/stories/:id', { preHandler: requireUser('admin') }, async (req, reply) => {
       const { id } = z.object({ id: z.string().max(120) }).parse(req.params)
-      const row = await one("DELETE FROM stories WHERE id = $1 RETURNING data->>'h' AS h", [id])
+      const row = await one("DELETE FROM stories WHERE id = $1 RETURNING data->>'h' AS h, slug", [id])
       if (!row) return reply.code(404).send({ error: 'No such story.' })
       await bump('content')
       await bump('trends')
       await audit(userOf(req), 'story.deleted', id, { headline: row.h })
+      notifyStories([row.slug])
       return { ok: true }
     })
 
@@ -386,10 +390,12 @@ export async function adminRoutes(app: FastifyInstance) {
       if (action === 'delete' && userOf(req).role !== 'admin') return reply.code(403).send({ error: 'Only an administrator can delete stories.' })
       const rows = action === 'delete'
         ? await q('DELETE FROM stories WHERE id = ANY($1) RETURNING id', [ids])
-        : await q('UPDATE stories SET published = $2, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = ANY($1) AND published <> $2 RETURNING id', [ids, action === 'publish', userOf(req).id])
+        : await q('UPDATE stories SET published = $2, version = version + 1, updated_at = now(), updated_by = $3 WHERE id = ANY($1) AND published <> $2 RETURNING id, slug', [ids, action === 'publish', userOf(req).id])
       await bump('content')
       await bump('trends')
       await audit(userOf(req), `stories.bulk.${action}`, undefined, { count: rows.length, ids: rows.map((r) => r.id).slice(0, 50) })
+      // Unpublished or deleted pages now answer 404; search engines that take IndexNow hear of both.
+      if (rows.length) notifyStories(rows.map((r) => r.slug).filter(Boolean))
       return { ok: true, changed: rows.length }
     })
 

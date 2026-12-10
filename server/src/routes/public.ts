@@ -150,6 +150,12 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/seo/robots.txt', open, async (_req, reply) => reply.type('text/plain; charset=utf-8').header('Cache-Control', 'public, max-age=3600').send(robotsTxt()))
   app.get('/seo/sitemap.xml', open, async (_req, reply) => reply.type('application/xml; charset=utf-8').header('Cache-Control', 'public, max-age=600').send(await sitemap()))
   app.get('/seo/news-sitemap.xml', open, async (_req, reply) => reply.type('application/xml; charset=utf-8').header('Cache-Control', 'public, max-age=600').send(await newsSitemap()))
+  // IndexNow proves the site is ours with a file named after the key, holding the key.
+  app.get('/seo/:file', open, async (req, reply) => {
+    const key = config.seo.indexNowKey
+    if (!key || (req.params as { file: string }).file !== `${key}.txt`) return reply.code(404).type('text/plain').send('Not found')
+    return reply.type('text/plain; charset=utf-8').header('Cache-Control', 'public, max-age=86400').send(key)
+  })
   app.get('/seo/feed.xml', open, async (_req, reply) => reply.type('application/rss+xml; charset=utf-8').header('Cache-Control', 'public, max-age=600').send(await feed()))
 
   /* ---------- Forms ---------- */

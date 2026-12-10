@@ -19,7 +19,7 @@ import { cached } from './cache'
 import { config } from './config'
 import { one, q } from './db'
 import { siteUrl } from './mail/send'
-import { findItem } from './headlines/engine'
+import { findItem, headlines } from './headlines/engine'
 import { highwireDate } from '../../src/lib/cite'
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -88,6 +88,24 @@ const itemList = (rows: StoryRow[]) => ({
 })
 const storyLinks = (rows: StoryRow[]): Link[] => rows.map((r) => ({ h: r.data.h, url: storyUrl(r), note: r.data.st }))
 
+/**
+ * Other outlets' newest headlines for a desk (or the international edition), as search engines'
+ * copy of the page shows them: so the copy is as current as the page readers see. Reading only:
+ * it does not hurry any list. Each links to its /news page (noindex, follow), which names the outlet.
+ */
+async function webLinks(desk: string | null, limit = 15): Promise<{ links: Link[]; fetchedAt: string | null }> {
+  try {
+    const a = await headlines(null, desk, limit, { hurry: false })
+    return {
+      fetchedAt: a.fetchedAt,
+      links: a.items.map((i) => ({ h: i.title, url: `/news/${i.id}`, note: [i.source.name ? `Reported by ${i.source.name}` : '', i.publishedAt ? i.publishedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''].filter(Boolean).join(', ') })),
+    }
+  } catch {
+    return { fetchedAt: null, links: [] }
+  }
+}
+const WEB_LABEL = 'Latest headlines from other outlets (not MirrorActu reporting)'
+
 async function categories(): Promise<Category[]> {
   return ((await one<{ data: Category[] }>("SELECT data FROM content WHERE key = 'categories'"))?.data ?? []) as Category[]
 }
@@ -119,7 +137,7 @@ async function describe(raw: string): Promise<Page> {
 
   /* Front page */
   if (path === '/') {
-    const latest = await stories('', [], 12)
+    const [latest, web] = await Promise.all([stories('', [], 12), webLinks(null, 20)])
     const seo: PageSeo = { title: HOME_TITLE, description: DEFAULT_DESCRIPTION, keywords: HOME_KEYWORDS }
     return {
       ...base,
@@ -145,7 +163,7 @@ async function describe(raw: string): Promise<Page> {
           ],
         },
       ],
-      content: { h1: `${SITE_NAME}: Africa and world news, verified and live`, lead: DEFAULT_DESCRIPTION, links: [['Latest stories', storyLinks(latest)], ['Sections', sectionLinks], ['More', [{ h: 'Trending news today', url: '/trends' }, { h: 'The Brief: today’s news in two minutes', url: '/brief' }, { h: 'Live news wire, scores and markets', url: '/live' }, { h: 'Coming up', url: '/coming-up' }, { h: 'How we work', url: '/how-we-work' }]]] },
+      content: { h1: `${SITE_NAME}: Africa and world news, verified and live`, lead: DEFAULT_DESCRIPTION, links: [['Latest stories', storyLinks(latest)], [WEB_LABEL, web.links], ['Sections', sectionLinks], ['More', [{ h: 'Trending news today', url: '/trends' }, { h: 'The Brief: today’s news in two minutes', url: '/brief' }, { h: 'Live news wire, scores and markets', url: '/live' }, { h: 'Coming up', url: '/coming-up' }, { h: 'How we work', url: '/how-we-work' }]]] },
     }
   }
 
@@ -274,7 +292,7 @@ async function describe(raw: string): Promise<Page> {
   /* A section */
   const section = cats.find((c) => c.id === first)
   if (section && !second) {
-    const rows = await stories('AND $1 = ANY(cats)', [section.id], 30)
+    const [rows, web] = await Promise.all([stories('AND $1 = ANY(cats)', [section.id], 30), webLinks(section.id, 20)])
     const seo: PageSeo = SECTION_SEO[section.id] ?? { title: `${section.name} news today`, description: section.blurb, keywords: [`${section.name} news`] }
     const topical = [...new Set(rows.flatMap((r) => [r.data.sub, ...(r.data.countries ?? []).map((c: string) => getCountry(c).name)]).filter((t) => t && t !== 'International'))].slice(0, 14) as string[]
     const crumbs: Crumb[] = [['Home', '/'], [`${section.name} news`, path]]
@@ -284,7 +302,7 @@ async function describe(raw: string): Promise<Page> {
       image: rows[0] && storyImage(rows[0]) ? { url: abs(storyImage(rows[0])!.src), alt: storyImage(rows[0])!.alt } : defaultImage(),
       crumbs,
       jsonld: [{ ...webPage(seo, path), '@type': 'CollectionPage', mainEntity: itemList(rows) }, breadcrumbs(crumbs)],
-      content: { h1: seo.title, lead: seo.description, links: [[`Latest ${section.name} stories`, storyLinks(rows)], ['Other sections', sectionLinks.filter((l) => l.url !== path)]] },
+      content: { h1: seo.title, lead: seo.description, links: [[`Latest ${section.name} stories`, storyLinks(rows)], [`${WEB_LABEL.replace('headlines', `${section.name} headlines`)}`, web.links], ['Other sections', sectionLinks.filter((l) => l.url !== path)]] },
     }
   }
   return notFound()
@@ -335,6 +353,9 @@ export async function headHtml(raw: string): Promise<string> {
     p.article ? `<meta name="news_keywords" content="${esc(p.article.tags.slice(0, 10).join(', '))}" />` : '',
     `<meta name="robots" content="${p.seo.noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'}" />`,
     `<meta name="author" content="${esc(SITE_NAME)}" />`,
+    // Site ownership for Google Search Console and Bing Webmaster Tools (GOOGLE_SITE_VERIFICATION, BING_SITE_VERIFICATION).
+    config.seo.googleVerification ? `<meta name="google-site-verification" content="${esc(config.seo.googleVerification)}" />` : '',
+    config.seo.bingVerification ? `<meta name="msvalidate.01" content="${esc(config.seo.bingVerification)}" />` : '',
     `<meta name="publisher" content="${esc(PUBLISHER)}" />`,
     // The English address is the one to index: translated addresses show the same text until the reader's browser translates it.
     p.canonical ? `<link rel="canonical" href="${esc(p.canonical)}" data-locale />` : p.seo.noindex ? '' : `<link rel="canonical" href="${esc(url)}" data-locale />`,
@@ -418,14 +439,25 @@ export const sitemap = () =>
   cached('content', 'seo:sitemap', 300, async () => {
     const rows = await stories('', [], 5000)
     const cats = await categories()
-    const newest = rows[0] ? published(rows[0]) : undefined
+    // A page changes when our newest story does or when its headlines from other outlets were last
+    // refreshed (the page shows those too), whichever is later.
+    const fetched = new Map(
+      (await q<{ key: string; at: Date }>("SELECT key, fetched_at AS at FROM headline_lists WHERE fetched_at IS NOT NULL AND jsonb_array_length(items) > 0").catch(() => [])).map((r) => [r.key, new Date(r.at).toISOString()])
+    )
+    const later = (...d: (string | undefined)[]) => d.filter((x): x is string => !!x).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+    const anyList = later(...fetched.values())
+    const newestStory = rows[0] ? published(rows[0]) : undefined
+    const newest = later(newestStory, fetched.get('ed:INT') ?? anyList)
     const url = (path: string, lastmod?: string, image?: { src: string; alt: string } | null) =>
       `  <url><loc>${xml(abs(path))}</loc>${lastmod ? `<lastmod>${xml(lastmod)}</lastmod>` : ''}${image ? `<image:image><image:loc>${xml(abs(image.src))}</image:loc></image:image>` : ''}</url>`
     return [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
       url('/', newest),
-      ...cats.map((c) => url(`/${c.id}`, rows.find((r) => (r.data.cats ?? []).includes(c.id)) ? published(rows.find((r) => (r.data.cats ?? []).includes(c.id))!) : undefined)),
+      ...cats.map((c) => {
+        const own = rows.find((r) => (r.data.cats ?? []).includes(c.id))
+        return url(`/${c.id}`, later(own ? published(own) : undefined, fetched.get(`desk:${c.id}`)))
+      }),
       ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search' && (config.offersEnabled || p !== '/offers')).map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
       // Advertiser offers only when they are switched on (OFFERS_ENABLED).
       ...(config.offersEnabled ? OFFER_CATEGORIES.map((c) => url(`/offers/${c.id}`)) : []),

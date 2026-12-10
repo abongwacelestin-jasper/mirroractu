@@ -390,6 +390,15 @@ server asks the API for each page's details and stitches them in before sending 
 - **Wording** for the front page, fixed pages and sections is in `src/data/seo.ts`. Story keywords
   come from the story's own subject, tags, countries and sections.
 - If the API is down the page still loads at once, with the front page's details.
+- **As current as the page.** The front page and each desk's copy also lists the newest
+  headlines from other outlets the page shows (labelled as not our reporting, linking to their
+  `/news/` pages). Reading them never hurries a headline list. In `/sitemap.xml` the front page's and
+  each desk's `lastmod` is the later of our newest story and that list's last refresh.
+- **Ownership and fast notice.** `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` add the
+  meta tags Search Console and Bing Webmaster Tools ask for. With `INDEXNOW_KEY` set, publishing,
+  editing, unpublishing or deleting a story tells Bing and the other IndexNow engines straight away
+  (`server/src/indexnow.ts`); the key file is served at `/<key>.txt`. Google does not take IndexNow:
+  it reads the sitemaps.
 
 Links are built from the **first** address in `SITE_ORIGIN`, so put the real domain first. After
 going live, add the site in Google Search Console and Bing Webmaster Tools and submit

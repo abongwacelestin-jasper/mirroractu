@@ -152,6 +152,10 @@
  *   EVENTS_RETENTION_DAYS how long readership events are kept                 (90)
  *   DEMO_CONTENT          "true" loads the sample edition into an empty database. Never on the live
  *                         site. Old name SEED_CONTENT still honoured.  (true, false in production)
+ *   GOOGLE_SITE_VERIFICATION  the code from Google Search Console's "HTML tag" method (only the content="..." value).
+ *   BING_SITE_VERIFICATION    the code from Bing Webmaster Tools' meta tag method (msvalidate.01).
+ *   INDEXNOW_KEY          8-128 letters, digits or dashes. When set, publishing, editing or removing a story
+ *                         tells Bing and the other IndexNow engines at once; the key file is served at /<key>.txt.
  *   OFFERS_ENABLED        "true" accepts advertiser enquiries and lists /offers in the sitemap. Only
  *                         with real advertisers.                         (true, false in production)
  *   LOG_LEVEL             fatal | error | warn | info | debug                 (info in production, warn otherwise)
@@ -323,6 +327,12 @@ export const config = {
   demoContent: flag('DEMO_CONTENT', flag('SEED_CONTENT', !production)),
   /** Advertiser offers and enquiries: off in production until there are real advertisers. */
   offersEnabled: flag('OFFERS_ENABLED', !production),
+  /** Search engines: site-ownership codes for <head>, and the IndexNow key (Bing, Yandex, Seznam, Naver). */
+  seo: {
+    googleVerification: (env.GOOGLE_SITE_VERIFICATION ?? '').trim().replace(/[^A-Za-z0-9_-]/g, ''),
+    bingVerification: (env.BING_SITE_VERIFICATION ?? '').trim().replace(/[^A-Za-z0-9_-]/g, ''),
+    indexNowKey: /^[A-Za-z0-9-]{8,128}$/.test((env.INDEXNOW_KEY ?? '').trim()) ? env.INDEXNOW_KEY!.trim() : '',
+  },
   logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
 }
 
