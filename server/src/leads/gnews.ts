@@ -66,9 +66,11 @@ const SEARCH_NAMES: Record<string, string> = {
  * The request for one country's news: its top headlines where GNews has them, otherwise a search
  * for its name in titles and descriptions, newest first. `name` is the country's name in English.
  */
-export function gnewsCountryRequest(code: string, name: string | undefined, opts: { category?: GNewsCategory; lang?: string; max?: number } = {}): GNewsRequest | null {
+export function gnewsCountryRequest(code: string, name: string | undefined, opts: { category?: GNewsCategory; lang?: string; max?: number; search?: boolean } = {}): GNewsRequest | null {
   const country = code.toLowerCase()
-  if (GNEWS_HEADLINE_COUNTRIES.has(country)) return { endpoint: 'top-headlines', country, category: opts.category, lang: opts.lang, max: opts.max }
+  // `search`: news that names the country, even where GNews has a country feed (its feeds hold any
+  // outlet it files under the country, whatever the story is about).
+  if (!opts.search && GNEWS_HEADLINE_COUNTRIES.has(country)) return { endpoint: 'top-headlines', country, category: opts.category, lang: opts.lang, max: opts.max }
   const q = SEARCH_NAMES[country] ?? (name ? `"${name.replace(/"/g, '')}"` : '')
   return q ? { endpoint: 'search', q, in: ['title', 'description'], sortby: 'publishedAt', lang: opts.lang, max: opts.max } : null
 }

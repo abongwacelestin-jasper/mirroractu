@@ -93,6 +93,15 @@ async function ensureRows() {
   // Headlines stored before each had a page of its own: give them one, so links from a list served now still open.
   const rows = await q<{ key: string; items: HeadlineItem[]; fetched_at: Date | null }>("SELECT key, items, fetched_at FROM headline_lists WHERE jsonb_array_length(items) > 0")
   for (const r of rows) await storeItems(r.key, (r.items ?? []).map((i) => ({ ...publicItem(i, true, listCountry(r.key)), image: i.image ?? null })), false).catch(() => {})
+  // Lists stored before headlines kept a summary and a picture: fetch them again soon, spread out,
+  // instead of waiting up to their next turn (hours for a list nobody is reading).
+  await q(
+    `UPDATE headline_lists h SET next_at = least(h.next_at, now() + (o.rn * 20) * interval '1 second')
+     FROM (SELECT key, row_number() OVER (ORDER BY (key = 'ed:INT') DESC, wanted_at DESC NULLS LAST) AS rn FROM headline_lists
+           WHERE jsonb_array_length(items) > 0
+             AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(items) e WHERE coalesce(e->>'description', e->>'image') IS NOT NULL)) o
+     WHERE h.key = o.key`
+  ).catch((e) => console.warn('Headlines: could not bring older lists forward', e?.message ?? e))
 }
 
 /**

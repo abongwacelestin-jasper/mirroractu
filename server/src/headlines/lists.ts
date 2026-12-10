@@ -2,9 +2,10 @@
  * What "Headlines from around the web" asks GNews for, and how an answer becomes a list fit to
  * show. No database: the engine (engine.ts) stores and serves the lists.
  *
- *   Editions   One list per edition (src/data/geo.ts): GNews's top headlines for the country
- *              where it has them, otherwise a search for the country's name (Rwanda, Burundi,
- *              DR Congo…; gnewsCountryRequest in leads/gnews.ts). International: GNews's top
+ *   Editions   One list per edition (src/data/geo.ts). African editions: a search for the
+ *              country's name (Rwanda, Kenya, DR Congo…; gnewsCountryRequest in leads/gnews.ts), so
+ *              the list is news about the country. Elsewhere GNews's top headlines for the
+ *              country where it has them, otherwise the same search. International: GNews's top
  *              headlines in English, with no country.
  *   Desks      One list per desk. World, Business, Tech, Health, Culture (entertainment) and
  *              Sport use GNews's category of the same kind; Africa and Climate, which have none,
@@ -80,9 +81,11 @@ export function editionList(code: string, max = 25): ListDef | null {
   if (c === 'INT') return { key: 'ed:INT', name: 'Worldwide', request: { endpoint: 'top-headlines', category: 'general', lang: 'en', max } }
   const country = COUNTRIES.find((x) => x.code === c && x.code !== 'INT')
   if (!country) return null
-  // Local outlets in the country's own languages: no `lang`, so a German edition reads German headlines.
-  // No category: GNews's default is "general".
-  const request = gnewsCountryRequest(c, country.name, { max })
+  // No `lang`: headlines in the country's own languages, so a German edition reads German headlines.
+  // African editions: news that names the country. GNews's African country feeds carry whatever
+  // their outlets publish (a Phys.org graphene story under Uganda), and they also fill the Africa desk.
+  // Elsewhere: GNews's top headlines for the country, category "general" by default.
+  const request = gnewsCountryRequest(c, country.name, { max, search: country.region === 'Africa' })
   return request ? { key: `ed:${c}`, name: country.name, request } : null
 }
 

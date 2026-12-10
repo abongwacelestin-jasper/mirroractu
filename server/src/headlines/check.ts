@@ -128,9 +128,13 @@ assert.equal(rw.request.endpoint, 'search', 'GNews has no Rwanda headlines: sear
 assert.equal(gnewsParams(rw.request).get('q'), '"Rwanda"')
 assert.equal(gnewsParams(rw.request).get('country'), null)
 const ke = editionList('KE')!
-assert.equal(ke.request.endpoint, 'top-headlines')
-assert.equal(gnewsParams(ke.request).get('country'), 'ke')
-assert.equal(gnewsParams(ke.request).get('lang'), null, 'local outlets, in their own languages')
+assert.equal(ke.request.endpoint, 'search', 'African editions: news that names the country, not GNews\'s country feed')
+assert.ok(/Kenya/.test(gnewsParams(ke.request).get('q')!))
+assert.equal(gnewsParams(ke.request).get('country'), null)
+assert.equal(gnewsParams(ke.request).get('lang'), null, 'in the country\'s own languages')
+const de = editionList('DE')!
+assert.equal(de.request.endpoint, 'top-headlines', 'outside Africa: GNews\'s top headlines for the country')
+assert.equal(gnewsParams(de.request).get('country'), 'de')
 const int = gnewsParams(editionList('INT')!.request)
 assert.equal(int.get('country'), null)
 assert.equal(int.get('category'), 'general')
