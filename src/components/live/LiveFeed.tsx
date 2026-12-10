@@ -6,6 +6,8 @@ import { twMerge } from 'tailwind-merge'
 import { CategoryId, storyPath } from '@/data'
 import { WIRE_KIND_LABEL, WireItem, formatQuote, useLiveStatus, useMarkets, useWire, useWireSource } from '@/live/feed'
 import { useStoredValue } from '@/lib/store'
+import { newsPath, useHeadlines } from '@/live/headlines'
+import { ago } from '@/live/webTrends'
 import { Bone } from '@/components/loading/Loading'
 import { Container } from '@/components/ui'
 
@@ -97,7 +99,7 @@ export function LiveWire({
                 className={twMerge('border-t', dark ? 'border-rule-dark' : 'border-rule')}
               >
                 <Link to={w.storyId ? storyPath(w.storyId) : '/live'} className="group grid grid-cols-[48px_1fr] gap-3 py-3">
-                  <span className={twMerge('pt-0.5 font-mono text-xs tabular-nums', dark ? 'text-mirror' : 'text-muted')}>{w.time}</span>
+                  <span className={twMerge('pt-0.5 text-[12.5px] font-semibold tabular-nums', dark ? 'text-mirror' : 'text-muted')}>{w.time}</span>
                   <span>
                     <span className={twMerge('text-[12.5px] font-semibold', w.kind === 'confirmed' ? 'text-signal' : dark ? 'text-mirror-light' : 'text-muted')}>
                       {w.desk} · {WIRE_KIND_LABEL[w.kind]}
@@ -170,11 +172,45 @@ export function MarketTicker() {
  * The strip under the masthead on every page: the newest wire update, replaced as each one
  * arrives. Closing it hides it until the next visit.
  */
+/** The wire leads the bar only while its newest update is this fresh; after that, the edition's newest headline does. */
+const WIRE_FRESH_MS = 24 * 3600 * 1000
+
 export function LiveBar() {
   const { items, status } = useWire({ max: 1 })
+  const headlines = useHeadlines(undefined, 1)
   const [closed, setClosed] = useState(false)
   if (closed) return null
-  const w = items[0]
+  const newest = items[0]
+  const wireFresh = !!newest && (!newest.at || Date.now() - new Date(newest.at).getTime() < WIRE_FRESH_MS)
+  const top = headlines?.configured ? headlines.items[0] : undefined
+  // An old wire update is not "live": show the newest headline from other outlets instead, or nothing.
+  if (!wireFresh && status !== 'connecting') {
+    if (!top) return null
+    return (
+      <div className="border-b border-rule-dark bg-ink-2 text-white">
+        <Container className="flex h-11 items-center gap-4">
+          <LiveBadge dark note={false} />
+          <Link to={newsPath(top.id)} className="group flex min-w-0 flex-1 items-baseline gap-3 text-[14.5px]">
+            {top.publishedAt && <span className="whitespace-nowrap text-[12.5px] font-semibold tabular-nums text-mirror">{ago(top.publishedAt)}</span>}
+            {top.source.name && <span className="hidden whitespace-nowrap text-[12.5px] font-semibold text-mirror-light sm:inline" translate="no">{top.source.name}</span>}
+            <span className="truncate decoration-signal decoration-2 underline-offset-4 group-hover:underline" translate="no" lang={top.lang ?? undefined}>{top.title}</span>
+          </Link>
+          <Link to="/live" className="hidden whitespace-nowrap text-[13px] font-semibold text-mirror-light hover:text-white md:inline">
+            All updates
+          </Link>
+          <button
+            type="button"
+            onClick={() => setClosed(true)}
+            aria-label="Hide live updates bar"
+            className="-mr-2 flex size-8 flex-none items-center justify-center rounded-full text-lg text-mirror transition-colors duration-150 hover:bg-white/10 hover:text-white"
+          >
+            ×
+          </button>
+        </Container>
+      </div>
+    )
+  }
+  const w = newest
   return (
     <div className="border-b border-rule-dark bg-ink-2 text-white">
       <Container className="flex h-11 items-center gap-4">
@@ -198,7 +234,7 @@ export function LiveBar() {
                 className="absolute inset-0 flex items-center"
               >
                 <Link to={w.storyId ? storyPath(w.storyId) : '/live'} className="group flex min-w-0 items-baseline gap-3 text-[14.5px]">
-                  <span className="font-mono text-xs tabular-nums text-mirror">{w.time}</span>
+                  <span className="text-[12.5px] font-semibold tabular-nums text-mirror">{w.time}</span>
                   <span className={twMerge('hidden whitespace-nowrap text-[12.5px] font-semibold sm:inline', w.kind === 'confirmed' ? 'text-signal' : 'text-mirror-light')}>
                     {w.desk} · {WIRE_KIND_LABEL[w.kind]}
                   </span>
@@ -304,7 +340,7 @@ export function LiveAlert({ enabled }: { enabled: boolean }) {
             >
               Mute alerts
             </button>
-            <span className="ml-auto font-mono text-xs tabular-nums text-mirror">{alert.time}</span>
+            <span className="ml-auto text-[12.5px] tabular-nums text-mirror">{alert.time}</span>
           </div>
         </motion.div>
       )}

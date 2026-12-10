@@ -1,6 +1,6 @@
 import React from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
-import { HeadlineImage, Headlines, HeadlinesStage, NotOurs, SourceLine } from '@/components/feed/Headlines'
+import { HeadlineCard, Headlines, HeadlinesStage, NotOurs, TimelineRow } from '@/components/feed/Headlines'
 import { Link } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
@@ -10,15 +10,16 @@ import { DeskStrip, HappeningRail, YourRail } from '@/components/feed/Rails'
 import { LiveWire, MarketTicker } from '@/components/live/LiveFeed'
 import { useMarkets } from '@/live/feed'
 import { LiveHub } from '@/components/live/LiveHub'
+import { Pulse } from '@/components/live/Pulse'
 import { StoryImage } from '@/components/story/StoryImage'
-import { Kicker, Ledger } from '@/components/story/StoryParts'
-import { Container, DeskHeading, Hl, MonoDate, TextLink } from '@/components/ui'
+import { Kicker, Ledger, OursMark } from '@/components/story/StoryParts'
+import { Container, DeskHeading, Hl, LiveDot, TextLink } from '@/components/ui'
 import { CountUp } from '@/components/ui/CountUp'
 import { StickyRail } from '@/components/ui/StickyRail'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
-import { CATEGORIES, EDITION_DATE, STORIES, frontPage, isFresh, longDate, newestStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
-import { newsPath, useDeskTops, useHeadlines } from '@/live/headlines'
+import { CATEGORIES, EDITION_DATE, STORIES, Story, frontPage, isFresh, longDate, newestStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
+import { useDeskTops, useHeadlines } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
 
 /** How many of the edition's headlines lead the front page when our own stories are old. */
@@ -42,28 +43,29 @@ export function HomePage() {
 
   return (
     <>
-      {/* Stage: the lead story split down the mirror axis */}
+      {/* Stage: the dateline, then the lead split down the mirror axis */}
       <section className="bg-ink text-white">
-        <Container className="pt-6 lg:pt-14">
-          <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3 border-b border-rule-dark pb-5 lg:gap-y-5 lg:pb-8">
-            <p className="font-serif text-[clamp(46px,10.5vw,160px)] leading-[0.88] tracking-[-0.03em]">
-              <span className="rise inline-block">Today,</span>{' '}
-              <em style={{ '--rise-delay': '140ms' } as React.CSSProperties} className="rise inline-block text-mirror">reflected</em>
-              <span style={{ '--rise-delay': '320ms' } as React.CSSProperties} className="rise inline-block text-signal">.</span>
-            </p>
-            <p className="text-[14px] text-mirror-light lg:max-w-[26ch] lg:pb-2 lg:text-[15px]">
-              {/* The counts only while our stories are current; an empty or older edition shows just the date. */}
-              {fresh && STORIES.length > 0 && (
-                <>
-                  <b className="font-semibold text-white"><CountUp value={STORIES.length} /> stories</b> tracked, with{' '}
-                  <b className="font-semibold text-white"><CountUp value={totals.ok} /> facts confirmed</b> and{' '}
-                  <b className="font-semibold text-signal"><CountUp value={totals.open} /> still open</b>.{' '}
-                </>
-              )}
-              {EDITION_DATE}.{' '}
-              <button type="button" onClick={openEdition} className="whitespace-nowrap font-semibold text-white underline decoration-signal decoration-2 underline-offset-4">
+        <Container>
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-rule-dark py-3.5 text-[13px] text-mirror lg:py-4">
+            <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="font-serif text-[19px] italic font-light text-white lg:text-[21px]">Today, reflected.</span>
+              <span>{EDITION_DATE}</span>
+              <button type="button" onClick={openEdition} className="font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-4 hover:text-white">
                 {country.name} edition
               </button>
+            </p>
+            <p className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              {/* The counts only while our stories are current; an empty or older edition shows just the date. */}
+              {fresh && STORIES.length > 0 && (
+                <span>
+                  <b className="font-semibold text-white"><CountUp value={STORIES.length} /> stories</b> tracked,{' '}
+                  <b className="font-semibold text-white"><CountUp value={totals.ok} /> facts confirmed</b>,{' '}
+                  <b className="font-semibold text-signal"><CountUp value={totals.open} /> still open</b>
+                </span>
+              )}
+              {edition?.fetchedAt && (
+                <span className="flex items-center gap-2"><LiveDot live={!edition.stale} /> Updated <time dateTime={edition.fetchedAt}>{ago(edition.fetchedAt)}</time></span>
+              )}
             </p>
           </div>
         </Container>
@@ -82,7 +84,7 @@ export function HomePage() {
         ) : (
         <Container className="grid gap-y-7 pb-8 pt-6 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
           <div className="min-w-0 lg:col-span-5">
-            {!fresh && <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-signal">Earlier from MirrorActu · {longDate(lead.d)}</p>}
+            {!fresh && <p className="mb-2 kicker text-signal">Earlier from MirrorActu, {longDate(lead.d)}</p>}
             <Kicker story={lead} dark className="text-sm" />
             <h1 className="mb-4 mt-3 text-[clamp(32px,3.9vw,60px)] leading-none tracking-[-0.035em] lg:my-[18px] lg:mb-[22px]">
               <Link to={storyPath(lead.id)} className="decoration-signal decoration-[3px] underline-offset-8 hover:underline">
@@ -98,7 +100,7 @@ export function HomePage() {
           <Link to={storyPath(lead.id)} className="-mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-rule-dark py-3 text-[14px] lg:hidden">
             <span className="flex items-center gap-1.5"><i aria-hidden="true" className="inline-block size-2.5 bg-white" />{lead.ok.length} confirmed</span>
             <span className="flex items-center gap-1.5 text-mirror"><i aria-hidden="true" className="hatch inline-block size-2.5" />{lead.un.length} still open</span>
-            <span className="ml-auto font-semibold text-signal">See both sides →</span>
+            <span className="ml-auto font-semibold text-signal underline decoration-2 underline-offset-4">See both sides</span>
           </Link>
           <div className="hidden min-w-0 lg:col-span-4 lg:block lg:border-l lg:border-rule-dark lg:pl-8">
             <Ledger confirmed={lead.ok.slice(0, 3)} open={lead.un} dark stacked />
@@ -125,6 +127,7 @@ export function HomePage() {
             </Container>
           </div>
         )}
+        <Pulse />
       </section>
 
       <Container className="pt-5 lg:pt-8">
@@ -139,12 +142,12 @@ export function HomePage() {
           Left out while nothing is published: the stage above already says so, and live data comes next. */}
       {/* Our stories, once they are no longer the newest thing on the page: under a dated heading. */}
       {STORIES.length > 0 && !fresh && newest && (
-        <Container className="pt-10">
-          <div className="border-t-2 border-ink pt-4">
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Our newest story is from {longDate(newest.d)}</p>
-            <h2 className="mt-1 text-[clamp(26px,3vw,34px)] font-extrabold tracking-[-0.035em]">Earlier from MirrorActu</h2>
-            <p className="mt-1 max-w-[60ch] text-[14.5px] text-muted">Our own reporting, newest first. Each story is dated; its facts and figures are as of that date.</p>
-          </div>
+        <Container className="pt-12 lg:pt-16">
+          <DeskHeading
+            title="Earlier from MirrorActu"
+            note={<>Our own reporting, newest first. Our newest story is from {longDate(newest.d)}; each story is dated, and its facts and figures are as of that date.</>}
+            className="mb-0 lg:mb-0"
+          />
         </Container>
       )}
       {STORIES.length > 0 && <Container className="grid gap-x-10 pb-14 pt-5 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
@@ -168,53 +171,61 @@ export function HomePage() {
         </Container>
       </section>
 
-      {/* Every desk: our newest story while it is current, otherwise the desk's newest headline from other
-          outlets (labelled), otherwise our last story with its date. A desk with nothing at all is left out. */}
-      {(STORIES.length > 0 || (tops && Object.keys(tops.desks).length > 0)) && <section className="py-[52px] lg:py-[72px]">
+      {/* Every desk, one row each: our newest story while it is current, otherwise the desk's newest headlines
+          from other outlets (labelled), with our last story on the desk and its date. A desk with nothing is left out. */}
+      {(STORIES.length > 0 || (tops && Object.keys(tops.desks).length > 0)) && <section aria-labelledby="every-desk" className="py-[52px] lg:py-[80px]">
         <Container>
-          <DeskHeading title="Every desk" />
-          <ul className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+          <DeskHeading id="every-desk" title="Every desk" note="The newest on each desk, ours marked with the MirrorActu sign and other outlets’ with the scan-line sign." />
+          <ul className="border-b border-rule">
             {CATEGORIES.map((c) => {
               const list = storiesIn(c.id)
               const web = tops?.desks[c.id]
-              const top = web?.items[0]
-              const name = (
-                <span className="text-[40px] font-extrabold leading-[0.95] tracking-[-0.04em] transition-colors duration-150 group-hover:text-signal">{c.name}</span>
+              const ours = isFresh(list[0]) ? list[0] : undefined
+              const items = web?.items ?? []
+              if (!ours && !items.length && !list.length) return null
+              const head = (
+                <div className="min-w-0 lg:col-span-3">
+                  <Link to={sectionPath(c.id)} className="group inline-block">
+                    <h3 className="text-[clamp(30px,3vw,44px)] font-bold leading-[0.95] tracking-[-0.04em] transition-colors duration-150 group-hover:text-signal-deep">{c.name}</h3>
+                  </Link>
+                  <p className="mt-2 max-w-[30ch] text-[14.5px] text-muted">{c.blurb}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+                    {web?.fetchedAt && <span className="flex items-center gap-1.5"><LiveDot live={!web.stale} /> Updated {ago(web.fetchedAt)}</span>}
+                    <TextLink to={sectionPath(c.id)} className="text-[13.5px] text-ink">All {c.name}</TextLink>
+                  </div>
+                </div>
               )
-              if (!isFresh(list[0]) && top) {
-                return (
-                  <li data-reveal key={c.id} className="flex min-w-0 flex-col">
-                    <Link to={newsPath(top.id)} tabIndex={-1} aria-hidden="true" className="group block">
-                      <HeadlineImage h={top} ratio="aspect-[3/2]" />
-                    </Link>
-                    <Link to={sectionPath(c.id)} className="group mt-4 border-t border-ink pt-3">{name}</Link>
-                    <p className="mb-4 mt-2 text-[15px] text-muted">{c.blurb}</p>
-                    <div className="mt-auto border-t border-rule pt-3.5">
-                      <MonoDate className="text-signal">From other outlets{web?.fetchedAt ? ` · updated ${ago(web.fetchedAt)}` : ''}</MonoDate>
-                      <Link to={newsPath(top.id)} className="group mt-1.5 block text-[17px] font-semibold leading-[1.25] tracking-[-0.01em]" lang={top.lang ?? undefined}><Hl>{top.title}</Hl></Link>
-                      <div className="mt-1"><SourceLine h={top} small /></div>
-                      {list[0] && <Link to={storyPath(list[0].id)} className="mt-2 block text-[13px] text-muted underline decoration-rule underline-offset-4 hover:text-ink">Our last {c.name} story: {storyDate(list[0], true)}</Link>}
-                    </div>
-                  </li>
-                )
-              }
-              if (!list.length) return null
               return (
-                <li data-reveal key={c.id} className="flex min-w-0 flex-col">
-                  <Link to={storyPath(list[0].id)} className="group block">
-                    <StoryImage story={list.find((s) => s.cats[0] === c.id) ?? list[0]} caption={false} ratio="aspect-[3/2]" />
-                  </Link>
-                  <Link to={sectionPath(c.id)} className="group mt-4 border-t border-ink pt-3">{name}</Link>
-                  <p className="mb-4 mt-2 text-[15px] text-muted">{c.blurb}</p>
-                  <Link to={storyPath(list[0].id)} className="group mt-auto border-t border-rule pt-3.5">
-                    <MonoDate className={isFresh(list[0]) ? 'text-signal' : 'text-muted'}>{isFresh(list[0]) ? 'Latest' : 'Earlier'} · {storyDate(list[0], true)}</MonoDate>
-                    <span className="mt-1.5 block text-[17px] font-semibold leading-[1.25] tracking-[-0.01em]"><Hl>{list[0].h}</Hl></span>
-                  </Link>
+                <li data-reveal key={c.id} className="grid gap-x-8 gap-y-6 border-t border-rule py-8 lg:grid-cols-12 lg:py-10">
+                  {head}
+                  <div className="grid min-w-0 gap-x-7 gap-y-8 sm:grid-cols-2 lg:col-span-9 lg:grid-cols-3">
+                    {ours ? (
+                      <OurStoryCard story={ours} image={list.find((s) => s.cats[0] === c.id) ?? ours} />
+                    ) : (
+                      items[0] && <HeadlineCard h={items[0]} />
+                    )}
+                    <div className="flex min-w-0 flex-col sm:col-span-1 lg:col-span-2">
+                      {items.length > (ours ? 0 : 1) && (
+                        <ol className="border-t border-rule sm:border-t-0">
+                          {items.slice(ours ? 0 : 1, ours ? 3 : 5).map((h) => <TimelineRow key={h.id} h={h} />)}
+                        </ol>
+                      )}
+                      {!ours && list[0] && (
+                        <Link to={storyPath(list[0].id)} className="group mt-auto block rounded-[var(--radius-media)] bg-paper p-4 pt-3.5">
+                          <span className="flex items-center gap-2 text-[12.5px] text-muted">
+                            <OursMark label className="font-semibold text-ink" />
+                            <span>Our last {c.name} story, {storyDate(list[0], true)}</span>
+                          </span>
+                          <span className="mt-1.5 block text-[16px] font-semibold leading-[1.3] tracking-[-0.01em]"><Hl>{list[0].h}</Hl></span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
                 </li>
               )
             })}
           </ul>
-          {tops && Object.keys(tops.desks).length > 0 && <div className="mt-8 max-w-[70ch]"><NotOurs small /></div>}
+          {tops && Object.keys(tops.desks).length > 0 && <div className="mt-6 max-w-[70ch]"><NotOurs small /></div>}
         </Container>
       </section>}
 
@@ -242,5 +253,16 @@ export function HomePage() {
         </Container>
       </section>
     </>
+  )
+}
+
+/** One of our own stories as a card: its picture, our mark, the desk and date, the headline. */
+function OurStoryCard({ story, image }: { story: Story; image: Story }) {
+  return (
+    <Link to={storyPath(story.id)} className="group flex min-w-0 flex-col">
+      <StoryImage story={image} caption={false} ratio="aspect-[3/2]" />
+      <Kicker story={story} className="mt-3.5" />
+      <span className="mt-2 block text-[19px] font-bold leading-[1.18] tracking-[-0.02em]"><Hl>{story.h}</Hl></span>
+    </Link>
   )
 }

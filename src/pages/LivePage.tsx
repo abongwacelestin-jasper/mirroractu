@@ -20,13 +20,13 @@ export function LivePage() {
       <section className="bg-paper py-[52px] lg:py-[72px]">
         <Container>
           <div className="mb-10 grid gap-8 lg:grid-cols-12 lg:gap-x-8">
-            <div className="bg-white px-7 py-[26px] lg:col-span-8">
+            <div className="rounded-[var(--radius-media)] bg-white px-6 py-6 sm:px-7 lg:col-span-8">
               <LiveWire max={10} />
               {/* Nothing on our wire yet: the newest headlines from other outlets instead, labelled. */}
               {wireEmpty && <Headlines compact title="The latest, from other outlets" />}
             </div>
             <div className="flex flex-col gap-6 lg:col-span-4">
-              <div className="bg-ink p-7 text-white">
+              <div className="rounded-[var(--radius-media)] bg-ink p-7 text-white">
                 <LiveBadge dark note={false} />
                 <p className="mt-3 font-serif text-[26px] leading-[1.15]">Updates arrive here as desks file them.</p>
                 <p className="mt-3 text-[14.5px] text-mirror-light">

@@ -204,7 +204,8 @@ export function toItems(articles: GNewsArticle[], blocked: string[], country: st
       lang: a.lang,
       description: trimDescription(a.description),
       image: a.image ?? null,
-      country: (country ?? a.source.country ?? null)?.toUpperCase() ?? null,
+      // The list's country (an edition), never the outlet's: an Indian outlet writing about Africa is not news about India.
+      country: country?.toUpperCase() ?? null,
     })),
     blocked
   )

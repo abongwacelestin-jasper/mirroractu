@@ -7,9 +7,10 @@ import { LiveWire } from '@/components/live/LiveFeed'
 import { SportHub } from '@/components/sport/SportHub'
 import { useToast } from '@/components/overlays/Toast'
 import { Commodities, DeskLive, Freshness, LeagueTable } from '@/components/live/LiveHub'
-import { WebTrends } from '@/components/feed/WebTrends'
+import { TrendingList, WebTrends } from '@/components/feed/WebTrends'
+import { PulseList } from '@/components/live/Pulse'
 import { DeskFeed } from '@/components/feed/Headlines'
-import { StoryCard } from '@/components/story/StoryParts'
+import { OursMark, StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { CountUp } from '@/components/ui/CountUp'
 import { Button, Container, Hl, MonoDate, PageHeader, Pill, TextLink } from '@/components/ui'
@@ -71,7 +72,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
           {more.length > 0 && (
             <>
-              <h2 className="mt-[52px] border-b-2 border-ink pb-3.5 text-[22px]">More in {topic === 'All' ? cat.name : topic}</h2>
+              <h2 className="mt-[52px] border-b border-ink pb-3.5 text-[22px]">More in {topic === 'All' ? cat.name : topic}</h2>
               <ul>
                 {more.map((s, i) => (
                   <React.Fragment key={s.id}>
@@ -120,7 +121,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             <Button
               variant={following ? 'solid' : 'line'}
               aria-pressed={following}
-              className="w-full text-white aria-pressed:border-signal aria-pressed:bg-signal aria-pressed:text-ink hover:bg-white/10 lg:w-auto"
+              className="w-full border-white/35 text-white hover:border-white hover:bg-white/10 aria-pressed:border-signal aria-pressed:bg-signal aria-pressed:text-ink lg:w-auto"
               onClick={() => {
                 toggleFollow(id)
                 toast(following ? `Stopped following ${cat.name}` : `Following ${cat.name}. It now leads your front page.`)
@@ -152,7 +153,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       {id === 'sport' && <SportHub />}
 
       {/* Topic filters and order only when there are stories to filter. */}
-      {deskFresh && all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[68px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
+      {deskFresh && all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[58px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
         <div role="tablist" aria-label={`Topics in ${cat.name}`} className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto lg:flex-wrap">
           {topics.map((t) => (
             <Pill key={t} role="tab" selected={topic === t} onClick={() => setTopic(t)}>
@@ -189,10 +190,10 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           {!all.length && <DeskLive desk={id} />}
           {!deskFresh && lead && (
             <section aria-labelledby="earlier" className={hasWeb ? 'mt-16' : ''}>
-              <div className="mb-7 border-t-2 border-ink pt-4">
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Our last {cat.name} story is from {longDate(all[0].d)}</p>
-                <h2 id="earlier" className="mt-1 text-[clamp(24px,3vw,32px)] font-extrabold tracking-[-0.035em]">Earlier from MirrorActu</h2>
-                <p className="mt-1 max-w-[60ch] text-[14.5px] text-muted">Our own reporting, newest first. Each story is dated; its facts and figures are as of that date.</p>
+              <div className="mb-8 rounded-[var(--radius-media)] bg-paper px-5 py-5 sm:px-6">
+                <p className="flex items-center gap-2 text-[13px] font-semibold text-ink"><OursMark label /> <span className="font-normal text-muted">Our own reporting</span></p>
+                <h2 id="earlier" className="mt-2 text-[clamp(24px,2.6vw,32px)] font-bold tracking-[-0.03em]">Earlier from MirrorActu</h2>
+                <p className="mt-1.5 max-w-[60ch] text-[14.5px] text-muted">Newest first. Our last {cat.name} story is from {longDate(all[0].d)}; each story is dated, and its facts and figures are as of that date.</p>
               </div>
               {ours(false)}
             </section>
@@ -215,6 +216,11 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </SideBlock>
           )}
 
+          {/* Live figures that belong to the desk (rates, weather), each with its source and age. */}
+          {id !== 'sport' && (
+            <PulseList kinds={id === 'business' ? ['fx'] : id === 'climate' ? ['weather'] : id === 'africa' ? ['fx', 'weather'] : ['weather', 'fx']} title={`Live on ${cat.name}`} />
+          )}
+
           {/* TV listings from TVmaze: hidden when switched off or empty. */}
           {id === 'culture' && <TvTonight />}
 
@@ -234,7 +240,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
 
           {id !== 'sport' && (
-            <div className="mb-10 border-t-2 border-ink pt-3 empty:hidden">
+            <div className="mb-10 empty:hidden">
               <LiveWire cat={id} max={4} title={`${cat.name} wire`} />
             </div>
           )}
@@ -242,6 +248,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           {/* Other outlets' headlines for this desk are in the main column (DeskFeed). */}
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
+
+          {id !== 'sport' && <TrendingList max={6} />}
 
           {mix.length > 0 && (
           <SideBlock title="How this desk publishes">
@@ -280,7 +288,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 export function SideBlock({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div data-reveal className="mb-10">
-      <h2 className="mb-1.5 border-t-2 border-ink pt-3 text-base tracking-normal">{title}</h2>
+      <span aria-hidden="true" className="mb-2.5 block h-[3px] w-8 bg-ink" />
+      <h2 className="mb-1.5 text-[17px] tracking-[-0.01em]">{title}</h2>
       {children}
     </div>
   )

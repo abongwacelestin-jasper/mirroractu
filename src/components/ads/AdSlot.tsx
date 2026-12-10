@@ -137,7 +137,7 @@ export function AdSlot({
       ) : (
         <div role="status" aria-label="Advert loading" className={twMerge('relative w-full', spec.minH)}>
           <Bone className="absolute inset-0" />
-          <span className="absolute inset-0 flex items-center justify-center font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">
+          <span className="absolute inset-0 flex items-center justify-center kicker text-muted">
             {spec.tag} · {spec.size}
           </span>
         </div>

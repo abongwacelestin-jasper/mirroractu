@@ -11,15 +11,19 @@ export function Container({ className, children, ...rest }: React.HTMLAttributes
   )
 }
 
-type ButtonStyle = { variant?: 'solid' | 'line'; size?: 'md' | 'sm'; className?: string }
+type ButtonStyle = { variant?: 'solid' | 'line' | 'ink'; size?: 'md' | 'sm'; className?: string }
 
+/**
+ * Buttons are pills. Solid: the signal colour, for the one main action of a block. Ink: a dark
+ * pill for strong secondary actions on light ground. Line: an outline for everything else.
+ */
 export function buttonClass({ variant = 'solid', size = 'md', className }: ButtonStyle = {}) {
   return twMerge(
-    'inline-flex items-center justify-center whitespace-nowrap rounded-full border font-semibold transition-[color,background-color,border-color,translate,box-shadow] duration-150 ease-out motion-safe:hover:-translate-y-px',
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border font-semibold transition-[color,background-color,border-color,box-shadow] duration-150 ease-out',
     size === 'sm' ? 'px-[15px] py-[7px] text-sm' : 'px-5 py-2.5 text-[15px]',
-    variant === 'solid'
-      ? 'border-signal bg-signal text-ink hover:bg-signal-hover hover:shadow-[0_8px_18px_-8px_rgba(255,90,54,.75)]'
-      : 'border-current bg-transparent hover:bg-ink/5 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white',
+    variant === 'solid' && 'border-signal bg-signal text-ink hover:border-signal-hover hover:bg-signal-hover',
+    variant === 'ink' && 'border-ink bg-ink text-white hover:bg-ink-3',
+    variant === 'line' && 'border-rule-strong bg-transparent hover:border-current aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white',
     className
   )
 }
@@ -32,28 +36,37 @@ export function ButtonLink({ variant, size, className, ...rest }: ButtonStyle & 
   return <Link className={buttonClass({ variant, size, className })} {...rest} />
 }
 
-/** Bold inline link with the signal underline. */
+/** Inline link with the signal underline. */
 export function TextLink({ className, ...rest }: LinkProps) {
   return (
     <Link
-      className={twMerge('border-b-2 border-signal pb-px font-semibold transition-colors duration-150 hover:border-current', className)}
+      className={twMerge('font-semibold underline decoration-signal decoration-2 underline-offset-[5px] transition-[text-decoration-color] duration-150 hover:decoration-current', className)}
       {...rest}
     />
   )
 }
 
-/** A headline inside a `group` link: underlines in signal on hover. */
+/** A headline inside a `group` link: underlines in signal on hover and keyboard focus. */
 export function Hl({ children }: { children: React.ReactNode }) {
   return (
-    <span className="decoration-signal decoration-2 underline-offset-[5px] group-hover:underline group-focus-visible:underline">
+    <span className="decoration-signal decoration-2 underline-offset-[0.16em] group-hover:underline group-focus-visible:underline">
       {children}
     </span>
   )
 }
 
+/** A date or time as a small label: tabular figures, sentence case. (The name is historical.) */
 export function MonoDate({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <span className={twMerge('whitespace-nowrap text-[12.5px] font-medium tabular-nums tracking-[0.005em]', className)}>{children}</span>
+}
+
+/** The live dot: signal, with a slow ring while something is live. Still for reduced motion. */
+export function LiveDot({ live = true, className }: { live?: boolean; className?: string }) {
   return (
-    <span className={twMerge('whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.12em]', className)}>{children}</span>
+    <span aria-hidden="true" className={twMerge('relative inline-flex size-2 flex-none', className)}>
+      {live && <span className="absolute inset-0 rounded-full bg-signal opacity-60 motion-safe:animate-ping" />}
+      <span className={twMerge('relative size-2 rounded-full', live ? 'bg-signal' : 'bg-faint')} />
+    </span>
   )
 }
 
@@ -73,30 +86,39 @@ export function Pill({ selected, className, ...rest }: { selected?: boolean } & 
   )
 }
 
-/** Section heading with a heavy top rule and an optional link on the right. */
-export function DeskHeading({ title, to, linkLabel }: { title: string; to?: string; linkLabel?: string }) {
+/**
+ * Section heading: a short ink rule (the width of a column, not the page), the title, an optional
+ * line under it, and a link on the right.
+ */
+export function DeskHeading({ title, to, linkLabel, note, id, className }: { title: string; to?: string; linkLabel?: string; note?: React.ReactNode; id?: string; className?: string }) {
   return (
-    <div data-reveal="left" className="mb-[30px] flex items-baseline justify-between gap-5 border-t-2 border-ink pt-4">
-      <h2 className="text-[34px] font-extrabold tracking-[-0.035em]">{title}</h2>
+    <div data-reveal="left" className={twMerge('mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 lg:mb-9', className)}>
+      <div className="min-w-0">
+        <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
+        <h2 id={id} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">{title}</h2>
+        {note && <p className="mt-1.5 max-w-[60ch] text-[14.5px] text-muted">{note}</p>}
+      </div>
       {to && <TextLink to={to} className="text-[14.5px]">{linkLabel}</TextLink>}
     </div>
   )
 }
 
 /**
- * Full-bleed ink hero for every inner page: a giant title, a serif standfirst and a dashed
- * signal axis along its foot, the same mirror line that splits the lead story.
+ * Ink hero for every inner page: the title large, a serif standfirst, room on the right for
+ * figures or actions, and the dashed signal axis along its foot.
  */
-export function PageHeader({ title, intro, aside }: { title: string; intro?: React.ReactNode; aside?: React.ReactNode }) {
+export function PageHeader({ title, intro, aside, eyebrow }: { title: string; intro?: React.ReactNode; aside?: React.ReactNode; eyebrow?: React.ReactNode }) {
   return (
-    <section className="bg-ink text-white">
-      <Container className="grid items-end gap-6 pb-8 pt-8 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-16 lg:pt-20">
+    <section className="relative overflow-hidden bg-ink text-white">
+      <Container className="relative grid items-end gap-6 pb-8 pt-8 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-14 lg:pt-16">
         <div className="min-w-0">
-          <h1 className="rise break-words text-[clamp(44px,10vw,148px)] font-extrabold leading-[0.86] tracking-[-0.05em]">
-            {title}
-            <span className="text-signal">.</span>
-          </h1>
-          {intro && <p style={{ '--rise-delay': '120ms' } as React.CSSProperties} className="rise mt-4 max-w-[34em] font-serif text-[20px] leading-[1.25] text-mirror-light sm:mt-6 sm:text-[28px]">{intro}</p>}
+          {eyebrow && <div className="mb-4 text-[13px] text-mirror-light">{eyebrow}</div>}
+          <h1 className="rise break-words text-[clamp(46px,8.4vw,120px)] font-bold leading-[0.88] tracking-[-0.045em]">{title}</h1>
+          {intro && (
+            <p style={{ '--rise-delay': '120ms' } as React.CSSProperties} className="rise mt-4 max-w-[36em] font-serif text-[19px] font-light leading-[1.35] text-mirror-light sm:mt-5 sm:text-[23px]">
+              {intro}
+            </p>
+          )}
         </div>
         {aside}
       </Container>

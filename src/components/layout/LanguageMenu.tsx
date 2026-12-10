@@ -99,9 +99,9 @@ export function LanguageMenu({ className }: { className?: string }) {
             className="fixed inset-x-[18px] top-[52px] z-40 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+10px)] sm:w-[290px] bg-white text-ink shadow-[0_24px_48px_-16px_rgba(14,20,36,.5)] ring-1 ring-rule"
           >
             <div className="max-h-[min(60vh,440px)] overflow-y-auto overscroll-contain py-2">
-              <p className="px-4 pb-1 pt-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">Suggested for {country.name}</p>
+              <p className="px-4 pb-1 pt-1.5 kicker text-muted">Suggested for {country.name}</p>
               <ul>{suggested.map(row)}</ul>
-              <p className="mt-2 border-t border-rule px-4 pb-1 pt-3 font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">All languages</p>
+              <p className="mt-2 border-t border-rule px-4 pb-1 pt-3 kicker text-muted">All languages</p>
               <ul>{others.map((l, i) => row(l, i + suggested.length))}</ul>
             </div>
             <div className="border-t border-rule bg-paper px-4 py-3">

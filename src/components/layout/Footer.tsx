@@ -27,7 +27,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
             <p className="mb-5 mt-[18px] font-serif text-[26px] leading-[1.15] text-white">
               Today, reflected. <span className="text-mirror">Tomorrow, remembered.</span>
             </p>
-            <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.14em]">
+            <div className="flex items-center gap-2.5 kicker">
               <i className="size-2 rounded-full bg-dew" />
               Powered by <b className="font-medium normal-case tracking-[0.02em]">TheGoodMorningDewPub</b>
             </div>

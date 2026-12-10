@@ -53,7 +53,7 @@ export function Unreachable() {
   return (
     <main className="flex min-h-[100dvh] items-center bg-white font-display text-ink">
       <Container className="max-w-[640px] py-20">
-        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">MirrorActu</p>
+        <p className="kicker text-muted">MirrorActu</p>
         <h1 className="mt-3 text-[clamp(32px,6vw,52px)] font-extrabold leading-none tracking-[-0.035em]">Can’t reach MirrorActu</h1>
         <p className="mt-4 text-[17px] text-muted">
           We could not load today’s edition. Check your connection, then try again. If the problem continues, our service may be down for a moment.

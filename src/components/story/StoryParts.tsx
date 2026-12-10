@@ -8,10 +8,24 @@ import { Hl, MonoDate } from '@/components/ui'
 import { StoryImage, hasPhoto } from '@/components/story/StoryImage'
 import { Viz, VizTone } from '@/components/story/Viz'
 
-/** Section name and date above a headline. */
+/**
+ * Our own reporting carries the logo's mark, solid: a reader can tell it at a glance from other
+ * outlets' headlines, which carry the scan-line mark (OtherMark in feed/Headlines).
+ */
+export function OursMark({ dark = false, label = false, className }: { dark?: boolean; label?: boolean; className?: string }) {
+  return (
+    <span className={twMerge('inline-flex items-center gap-1.5', className)}>
+      <img src={dark ? '/brand/mark.svg' : '/brand/mark-on-light.svg'} alt="" aria-hidden="true" width={14} height={14} className="size-3.5 flex-none" draggable={false} />
+      <span className={label ? '' : 'sr-only'}>MirrorActu</span>
+    </span>
+  )
+}
+
+/** Our mark, the section name and the date, above a headline. */
 export function Kicker({ story, dark = false, className }: { story: Story; dark?: boolean; className?: string }) {
   return (
-    <div className={twMerge('flex items-baseline gap-3.5 text-[13.5px] font-semibold', className)}>
+    <div className={twMerge('flex items-center gap-2.5 text-[13px] font-semibold', className)}>
+      <OursMark dark={dark} />
       <span>{categoryName(story.cats[0])}</span>
       <MonoDate className={twMerge('font-normal', dark ? 'text-mirror' : 'text-muted')}>{storyDate(story)}</MonoDate>
     </div>

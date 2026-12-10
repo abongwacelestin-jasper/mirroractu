@@ -20,7 +20,7 @@ import { apiOnline } from '@/lib/api'
 import { DEMO } from '@/lib/demo'
 
 export type WireKind = 'update' | 'confirmed' | 'result' | 'data'
-export type WireItem = { id: number; time: string; desk: string; cat: CategoryId; text: string; storyId?: string; kind: WireKind }
+export type WireItem = { id: number; /** When it was filed (ISO), from the API; absent on the demo wire. */ at?: string; time: string; desk: string; cat: CategoryId; text: string; storyId?: string; kind: WireKind }
 export type Quote = { id: string; label: string; value: number; change: number; unit: string; digits: number; stale?: boolean; storyId?: string }
 export type LiveStatus = 'connecting' | 'live' | 'offline'
 
@@ -93,7 +93,7 @@ export function setQuotes(quotes: Quote[]) {
 let stream: EventSource | null = null
 
 type ApiWire = { id: number; at: string; desk: string; cat: CategoryId; text: string; storyId?: string; kind: WireKind }
-const fromApi = (w: ApiWire): WireItem => ({ id: w.id, time: clock(new Date(w.at)), desk: w.desk, cat: w.cat, text: w.text, storyId: w.storyId, kind: w.kind })
+const fromApi = (w: ApiWire): WireItem => ({ id: w.id, at: w.at, time: clock(new Date(w.at)), desk: w.desk, cat: w.cat, text: w.text, storyId: w.storyId, kind: w.kind })
 
 /** Demo mode only: sample quotes drift locally. There is no market data provider. */
 function tickQuotes() {

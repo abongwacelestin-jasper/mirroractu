@@ -268,7 +268,7 @@ export function VideoTrends() {
                     </span>
                   </span>
                   <span className="min-w-0 pr-2">
-                    <span className="block font-mono text-[10.5px] uppercase tracking-[0.12em] text-mirror">{i === current ? 'Now showing' : `Video ${i + 1}`}</span>
+                    <span className="block kicker text-mirror">{i === current ? 'Now showing' : `Video ${i + 1}`}</span>
                     <span className="mt-0.5 block text-[15px] font-semibold leading-snug">{v.title}</span>
                   </span>
                 </button>

@@ -53,7 +53,7 @@ export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => v
           <span className="absolute bottom-1 right-1 bg-ink/85 px-1 font-mono text-[10.5px] tabular-nums">{formatSeconds(video.seconds)}</span>
         </span>
         <span className="min-w-0 pr-2">
-          <span className="block font-mono text-[10.5px] uppercase tracking-[0.12em] text-mirror">Trending video</span>
+          <span className="block kicker text-mirror">Trending video</span>
           <span className="mt-0.5 block text-[15px] font-semibold leading-snug">{video.title}</span>
         </span>
       </Link>}

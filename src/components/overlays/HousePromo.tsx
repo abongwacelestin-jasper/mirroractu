@@ -100,7 +100,7 @@ export function HousePromo({ enabled }: { enabled: boolean }) {
               </Button>
               <button type="button" onClick={close} className="text-[13.5px] text-mirror hover:text-white">Not now</button>
             </motion.div>
-            <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">From MirrorActu · not a paid advert</p>
+            <p className="mt-4 kicker text-faint">From MirrorActu · not a paid advert</p>
           </div>
           <button type="button" onClick={close} aria-label="Close" className="absolute right-2 top-3 flex size-9 items-center justify-center rounded-full text-xl text-mirror hover:bg-white/10 hover:text-white">
             ×

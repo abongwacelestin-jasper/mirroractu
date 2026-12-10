@@ -1,7 +1,8 @@
 import React from 'react'
 import { ArrowUpRight, Globe2, Newspaper, Search } from 'lucide-react'
 
-import { Container } from '@/components/ui'
+import { Container, LiveDot } from '@/components/ui'
+import { OtherMark } from '@/components/feed/Headlines'
 import { WebLevel, WebList, ago, useWebTrends } from '@/live/webTrends'
 
 const ICON = { google: Search, gdelt: Newspaper, wikimedia: Globe2 } as const
@@ -20,14 +21,16 @@ export function WebTrends({ level }: { level: 'country' | 'region' | 'global' })
 
   return (
     <section aria-labelledby="web-trends" className="border-y border-rule bg-paper">
-      <Container className="py-10 lg:py-12">
+      <Container className="py-12 lg:py-16">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
           <div className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-signal">From outside sources</p>
-            <h2 id="web-trends" className="mt-1 text-[30px] font-extrabold tracking-[-0.035em]">Trending on the web {where}</h2>
+            <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
+            <h2 id="web-trends" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Trending on the web {where}</h2>
+            <p className="mt-1.5 text-[14px] text-muted">What people search for, what the most outlets report and what is read on Wikipedia.</p>
           </div>
-          <p className="max-w-[46ch] border-l-2 border-signal pl-4 text-[13.5px] text-muted">
-            <b className="text-ink">Not MirrorActu reporting.</b> These lists are produced by the sources named on each. We have not checked them, and every link opens another site.
+          <p className="flex max-w-[46ch] items-start gap-2.5 text-[13px] text-muted">
+            <OtherMark className="mt-[3px]" />
+            <span><b className="font-semibold text-ink">Not MirrorActu reporting.</b> These lists are produced by the sources named on each. We have not checked them, and every link opens another site.</span>
           </p>
         </div>
         <div className={`mt-7 grid gap-x-8 gap-y-9 ${current.lists.length >= 3 ? 'lg:grid-cols-3' : current.lists.length === 2 ? 'lg:grid-cols-2' : ''}`}>
@@ -42,7 +45,7 @@ function List({ list }: { list: WebList }) {
   const Icon = ICON[list.source]
   return (
     <div data-reveal className="min-w-0">
-      <div className="flex items-center gap-2.5 border-t-2 border-ink pt-3">
+      <div className="flex items-center gap-2.5 border-t border-ink pt-3.5">
         <span className="flex size-8 flex-none items-center justify-center rounded-full bg-ink text-white"><Icon className="size-4" /></span>
         <div className="min-w-0 leading-tight">
           <h3 className="text-[18px]">{list.label}</h3>
@@ -52,7 +55,7 @@ function List({ list }: { list: WebList }) {
       <ol className="mt-3">
         {list.items.slice(0, 8).map((item, i) => (
           <li key={item.url + i} className="grid grid-cols-[26px_minmax(0,1fr)] gap-x-2 border-b border-rule py-2.5">
-            <span className="font-mono text-[12.5px] leading-6 text-signal tabular-nums" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+            <span className="text-[13px] font-bold leading-6 text-signal-deep tabular-nums" aria-hidden="true">{i + 1}</span>
             <div className="min-w-0">
               <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" data-track={`webtrend:${list.source}`} className="group inline text-[15.5px] font-semibold leading-snug decoration-signal decoration-2 underline-offset-4 hover:underline" translate="no">
                 {item.title}
@@ -71,8 +74,40 @@ function List({ list }: { list: WebList }) {
       </ol>
       <p className="mt-2.5 text-[12px] text-muted">
         Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{list.credit.name}</a>
-        {list.fetchedAt && <> · updated {ago(list.fetchedAt)}</>}
+        {list.fetchedAt && <>, updated {ago(list.fetchedAt)}</>}
       </p>
     </div>
+  )
+}
+
+/**
+ * A short list of what is being searched for, for a side column: Google Trends for the reader's
+ * country (or region), each linking out. Nothing when there is no list.
+ */
+export function TrendingList({ max = 6 }: { max?: number }) {
+  const levels = useWebTrends()
+  const level = levels.find((l) => l.lists.some((x) => x.source === 'google' && x.items.length))
+  const list = level?.lists.find((x) => x.source === 'google')
+  if (!level || !list) return null
+  return (
+    <section aria-labelledby="side-trending" data-reveal className="mb-10">
+      <span aria-hidden="true" className="mb-2.5 block h-[3px] w-8 bg-ink" />
+      <h2 id="side-trending" className="flex items-center gap-2 text-[17px] tracking-[-0.01em]"><LiveDot /> Searched now {level.level === 'global' ? 'worldwide' : level.level === 'region' ? `across ${level.name}` : `in ${level.name}`}</h2>
+      <ol className="mt-2">
+        {list.items.slice(0, max).map((item, i) => (
+          <li key={item.url + i} className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-2 border-b border-rule py-2.5 last:border-b-0">
+            <span aria-hidden="true" className="text-[13px] font-bold leading-6 text-signal-deep tabular-nums">{i + 1}</span>
+            <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" data-track="webtrend:google" className="group min-w-0 text-[15.5px] font-semibold leading-snug first-letter:uppercase" translate="no">
+              <span className="decoration-signal decoration-2 underline-offset-4 group-hover:underline">{item.title}</span>
+              <span className="block truncate text-[12.5px] font-normal text-muted">{item.note}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-[12px] text-muted">
+        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{list.credit.name}</a>
+        {list.fetchedAt && <>, updated {ago(list.fetchedAt)}</>}. Not MirrorActu reporting.
+      </p>
+    </section>
   )
 }

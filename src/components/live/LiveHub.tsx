@@ -19,7 +19,7 @@ export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'st
       <span
         aria-hidden="true"
         className={twMerge(
-          'size-2 flex-none rounded-full bg-ink',
+          'size-2 flex-none rounded-full bg-signal',
           state === 'stale' && 'rotate-45 rounded-none bg-dew ring-1 ring-ink',
           state === 'off' && 'bg-transparent ring-[1.5px] ring-inset ring-ink'
         )}
@@ -183,7 +183,7 @@ export const upcomingMatches = (rows: Match[], max: number) => rows.filter((m) =
 
 type Rates = { asOf: string | null; source: 'live' | 'built-in'; rates: Record<string, number> }
 
-function useRates() {
+export function useRates() {
   const [rates, setRates] = useState<Rates>({ asOf: null, source: 'built-in', rates: FALLBACK_RATES })
   useEffect(() => {
     if (!apiOnline) return
@@ -276,8 +276,8 @@ function WeatherTile({ w }: { w: Weather }) {
 
 function Tile({ title, children, className, surface }: { title: string; children: React.ReactNode; className?: string; surface: 'white' | 'paper' }) {
   return (
-    <section data-reveal className={twMerge('flex h-full flex-col gap-4 px-7 py-[26px]', surface === 'white' ? 'bg-white' : 'bg-paper', className)}>
-      <h3 className="text-[21px]">{title}</h3>
+    <section data-reveal className={twMerge('flex h-full flex-col gap-4 rounded-[var(--radius-media)] px-6 py-6 sm:px-7', surface === 'white' ? 'bg-white shadow-[0_1px_0_rgba(14,20,36,.06)]' : 'bg-paper', className)}>
+      <h3 className="text-[20px] font-bold tracking-[-0.02em]">{title}</h3>
       {children}
     </section>
   )

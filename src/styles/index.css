@@ -1,25 +1,109 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap');
 @import 'tailwindcss';
 
+/* ---------- Type ----------
+   Two faces, both self-hosted (src/assets/fonts, SIL Open Font License, licences beside them):
+   Bricolage Grotesque, the wordmark's face, for headlines and the interface (variable: weight and
+   optical size, so a 13px label and a 72px headline each get the right drawing); Newsreader, a
+   text serif drawn for news, for what an outlet or an editor says in sentences (standfirsts,
+   outlets' summaries, quotes). The two fonts most pages need are preloaded in index.html.
+   Each has a metric-matched fallback, so the page does not move when the font arrives. */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/bricolage-grotesque-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/bricolage-grotesque-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/newsreader-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/newsreader-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Newsreader';
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/newsreader-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Newsreader';
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/newsreader-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Local fonts stretched to the web fonts' widths and heights (measured with fontTools), so text
+   set in the fallback takes the same room as the real font and nothing reflows on swap. */
+@font-face {
+  font-family: 'Bricolage Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  size-adjust: 100.1%;
+  ascent-override: 92.9%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia');
+  size-adjust: 96.6%;
+  ascent-override: 76.1%;
+  descent-override: 27.4%;
+  line-gap-override: 0%;
+}
 
+/* ---------- Tokens ----------
+   Ink and signal are the brand. The neutrals are cool, taken from the mirror grey of the logo
+   (not a warm cream), so photographs from hundreds of outlets sit on a quiet, even ground.
+   signal-deep is the signal colour dark enough for small text on white (AA, 5.2:1); signal
+   itself is for fills, rules, the live dot and text on ink. */
 @theme {
   --color-ink: #0e1424;
-  --color-ink-2: #1a2236;
-  --color-paper: #f4f1ea;
-  --color-paper-2: #e9e4d8;
+  --color-ink-2: #182036;
+  --color-ink-3: #232c44;
+  --color-paper: #eef1f5;
+  --color-paper-2: #e1e6ed;
   --color-mirror: #aeb8c6;
   --color-mirror-light: #c9d1dc;
   --color-signal: #ff5a36;
   --color-signal-hover: #ff7a5c;
+  --color-signal-deep: #c8381a;
+  --color-signal-wash: #fff0eb;
   --color-dew: #f2b441;
   --color-muted: #4a5166;
   --color-faint: #8a93a6;
-  --color-rule: rgb(14 20 36 / 0.13);
+  --color-rule: rgb(14 20 36 / 0.12);
+  --color-rule-strong: rgb(14 20 36 / 0.22);
   --color-rule-dark: rgb(174 184 198 / 0.2);
 
-  --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --font-display: 'Bricolage Grotesque', 'Bricolage Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Newsreader', 'Newsreader Fallback', Georgia, 'Times New Roman', serif;
+  /* No web font for code-like text: the system's own monospace (the dashboard uses it for data). */
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --radius-media: 4px;
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -58,6 +142,14 @@
     line-height: 1.08;
     text-wrap: balance;
   }
+  p,
+  blockquote,
+  li {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: rgb(255 90 54 / 0.28);
+  }
   :focus-visible {
     outline: 2px solid var(--color-signal);
     outline-offset: 3px;
@@ -86,6 +178,50 @@
   background-image: linear-gradient(90deg, var(--color-signal) 55%, transparent 0);
   background-size: 9px 2px;
 }
+/* A dashed signal rule down the page: the axis of the logo, used once per page at most. */
+@utility axis-y-wide {
+  background-image: linear-gradient(var(--color-signal) 50%, transparent 0);
+  background-size: 1px 10px;
+  background-repeat: repeat-y;
+  background-position: center;
+}
+
+/* Label above or beside content: sentence case, semibold, small. (Never tracked capitals.) */
+@utility kicker {
+  font-size: 12.5px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+/* A picture's frame: a fixed shape, a small radius and a hairline inside the edge, so pale
+   pictures (logos on white) still read as pictures. */
+@utility media {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-media);
+  isolation: isolate;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(14 20 36 / 0.08);
+    pointer-events: none;
+  }
+}
+
+/* Where an outlet sent no picture: the logo's scan lines, faintly, as the ground. It says "from
+   another outlet" in the brand's own language rather than pretending to be a photograph. */
+@utility plate {
+  background-color: var(--color-paper);
+  background-image: repeating-linear-gradient(0deg, rgb(14 20 36 / 0.055) 0 1px, transparent 1px 5px);
+}
+@utility plate-dark {
+  background-color: var(--color-ink-2);
+  background-image: repeating-linear-gradient(0deg, rgb(174 184 198 / 0.09) 0 1px, transparent 1px 5px);
+}
+
 /* A thin, quiet scrollbar for panels that scroll on their own (the dashboard's columns). */
 @utility scroll-quiet {
   scrollbar-width: thin;

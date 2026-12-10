@@ -12,7 +12,7 @@ import { OFFERS } from '@/lib/features'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageMenu } from '@/components/layout/LanguageMenu'
 import { WeatherChip } from '@/components/layout/WeatherChip'
-import { Container, Hl, MonoDate, TextLink, buttonClass } from '@/components/ui'
+import { Container, Hl, LiveDot, MonoDate, TextLink, buttonClass } from '@/components/ui'
 
 export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSubscribe: () => void }) {
   const [saved] = useSavedStories()
@@ -28,6 +28,15 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
   const activeSection = storyMatch ? resolveStory(storyMatch[1]).story?.cats[0] : pathname.slice(1)
 
   useEffect(() => setMenu(null), [pathname])
+
+  // Once the page has scrolled, the header tightens and casts a shadow over what passes under it.
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 48)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
 
   const hover = (id: CategoryId | null) => {
     window.clearTimeout(timer.current)
@@ -52,14 +61,17 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             <NavLink to="/coming-up" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Coming up</NavLink>
             <NavLink to="/live" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Live data</NavLink>
             <NavLink to="/how-we-work" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>How we work</NavLink>
-            {OFFERS && <NavLink to="/offers" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Offers <span className="ml-1 bg-mirror/20 px-1 py-px font-mono text-[9.5px] uppercase tracking-[0.12em]">Ad</span></NavLink>}
+            {OFFERS && <NavLink to="/offers" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Offers <span className="ml-1 rounded-[3px] bg-mirror/20 px-1 py-px text-[10.5px] font-semibold">Ad</span></NavLink>}
             <NavLink to="/account" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</NavLink>
           </nav>
         </Container>
       </div>
 
-      <header className="sticky top-[var(--safe-top)] z-30 bg-ink text-white" onMouseLeave={() => hover(null)}>
-        <Container className="flex flex-wrap items-center gap-x-4 pt-2.5 lg:h-[68px] lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9">
+      <header
+        className={twMerge('sticky top-[var(--safe-top)] z-30 bg-ink text-white transition-shadow duration-200', scrolled && 'shadow-[0_10px_30px_-12px_rgba(14,20,36,.55)]')}
+        onMouseLeave={() => hover(null)}
+      >
+        <Container className={twMerge('flex flex-wrap items-center gap-x-4 pt-2.5 transition-[height] duration-200 ease-out lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9', scrolled ? 'lg:h-[58px]' : 'lg:h-[68px]')}>
           <Link to="/" aria-label="MirrorActu, home" className="mr-auto flex items-center gap-2 sm:gap-2.5 lg:mr-0">
             <Logo className="size-7 sm:size-8" />
             <span aria-hidden="true" className="whitespace-nowrap text-[21px] font-extrabold leading-[0.9] tracking-[-0.035em] sm:text-[26px]">
@@ -88,6 +100,12 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           </ul>
 
           <div className="flex items-center gap-1.5 sm:gap-3">
+            <NavLink
+              to="/live"
+              className={({ isActive }) => twMerge('hidden items-center gap-2 rounded-full px-3 py-2 text-[14px] font-semibold text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white lg:flex', isActive && 'text-white')}
+            >
+              <LiveDot /> Live
+            </NavLink>
             <button
               type="button"
               onClick={onSearch}
