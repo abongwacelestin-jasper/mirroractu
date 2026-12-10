@@ -7,6 +7,8 @@ import { LiveWire } from '@/components/live/LiveFeed'
 import { SportHub } from '@/components/sport/SportHub'
 import { MatchStrip, SportHero, SportNews } from '@/components/sport/SportFront'
 import { DeskHeader } from '@/components/layout/DeskHeader'
+import { StickyRail } from '@/components/layout/StickyRail'
+import { MostLiked } from '@/components/news/NewsSections'
 import { useToast } from '@/components/overlays/Toast'
 import { Commodities, DeskLive, Freshness, LeagueTable } from '@/components/live/LiveHub'
 import { TrendingList, WebTrends } from '@/components/feed/WebTrends'
@@ -184,6 +186,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         </div>
 
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          {/* Stays in view beside the longer feed, so the column is never an empty strip. */}
+          <StickyRail>
           {agenda.length > 0 && (
             <SideBlock title={`Coming up in ${cat.name}`}>
               <ul>
@@ -234,6 +238,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
           {id !== 'sport' && <TrendingList max={6} />}
 
+          {id !== 'sport' && <MostLiked max={5} className="mb-10" />}
+
           {mix.length > 0 && (
           <SideBlock title="How this desk publishes">
             <div role="img" aria-label="Share of stories by risk tier" className="mb-2.5 mt-3.5 flex h-2.5 gap-0.5 text-ink">
@@ -258,6 +264,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </ul>
           </SideBlock>
           )}
+          </StickyRail>
         </aside>
       </div>
       <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />
