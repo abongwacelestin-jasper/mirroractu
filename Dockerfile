@@ -61,6 +61,8 @@ RUN npm ci --no-audit --no-fund
 COPY server/ ./
 # The snapshot the API loads into an empty database on first start.
 COPY src/data /app/src/data
+# Citation formats, shared with the website (server/src/seo.ts). It imports nothing else.
+COPY src/lib/cite.ts /app/src/lib/cite.ts
 RUN npm run typecheck && npm run build && npm prune --omit=dev
 
 # ---------- 3. The image that runs ----------
