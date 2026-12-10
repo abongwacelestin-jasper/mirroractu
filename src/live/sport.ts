@@ -1,13 +1,18 @@
 /**
  * Live sport (GET /api/v1/sport): league tables, fixtures and scores, as the API's engine last
  * fetched them from the data provider. Readers never cause a request to the provider: the API
- * serves only what it has stored. Loaded once and shared by every block on the page, loaded again
- * when the API says the scores changed (the 'sport' nudge), and every two minutes as a fallback.
+ * serves only what it has stored. Loaded once and shared by every block on the page.
+ *
+ * Wired live: the moment the engine has a new score, minute or status, the API pushes the changed
+ * matches over the live connection ('sport.live'); they are patched into the board in place, and
+ * the match briefly flashes. The full board is then loaded again (the 'sport' nudge). If the
+ * connection drops, the board is fetched every 30 seconds while a match is on (every 2 minutes
+ * otherwise) until it is back.
  *
  * When no provider is connected the state is 'off' and sport blocks hide themselves. Only in demo
  * mode (development, or VITE_DEMO=true) is a small snapshot shown instead, marked "Sample data".
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { siteSocket } from './socket'
 import { api, apiOnline } from '@/lib/api'
@@ -15,7 +20,9 @@ import { DEMO } from '@/lib/demo'
 
 export type Standing = { pos: number; team: string; logo?: string; p: number; w: number; d: number; l: number; gf: number; ga: number; pts: number; form?: string; group?: string; pct?: number }
 export type MatchStatus = 'scheduled' | 'live' | 'ht' | 'ft' | 'postponed' | 'cancelled'
-export type Match = { id: string; comp: string; kickoff: string; status: MatchStatus; minute?: string; home: string; away: string; homeLogo?: string; awayLogo?: string; hs?: number; as?: number }
+export type Match = { id: string; comp: string; kickoff: string; status: MatchStatus; minute?: string; home: string; away: string; homeLogo?: string; awayLogo?: string; hs?: number; as?: number; round?: number }
+/** A moment pushed live. */
+export type LiveEvent = { id: string; kind: 'kickoff' | 'goal' | 'correction' | 'ht' | 'resume' | 'ft' | 'postponed' | 'cancelled'; side?: 'home' | 'away' }
 /** Basketball, American football and baseball tables rank by win rate; the others by points. */
 export type Sport = 'football' | 'basketball' | 'american-football' | 'baseball' | 'ice-hockey' | 'rugby' | 'cricket' | 'other'
 export const byWinRate = (sport: Sport) => sport === 'basketball' || sport === 'american-football' || sport === 'baseball'
@@ -29,8 +36,11 @@ export type Competition = {
   fetchedAt: string | null
   stale: boolean
   status: 'ok' | 'waiting' | 'unsupported' | 'error'
-  table: { fetchedAt: string | null; rows: Standing[] }
+  /** `computed`: worked out by MirrorActu from the results, the provider having no table. */
+  table: { fetchedAt: string | null; rows: Standing[]; computed?: boolean }
   matches: { fetchedAt: string | null; rows: Match[] }
+  /** How often scores are asked for while a match is on (seconds), and a note about them. Absent from older APIs. */
+  live?: { everyS: number | null; note?: string }
 }
 /** `sample` is true only for the demo snapshot, which must be labelled "Sample data" wherever it shows. */
 export type SportBoard = { configured: boolean; generatedAt: string; competitions: Competition[]; sample?: boolean }
@@ -44,12 +54,75 @@ const set = (next: SportState) => {
   watchers.forEach((w) => w())
 }
 
+/* ---------- Live moments: which matches just changed, for the flash ---------- */
+
+/** Per match: when it last changed live, and the moment it was (a goal, full time…). */
+const moments = new Map<string, { at: number; event?: LiveEvent }>()
+/** When the last live push arrived. */
+let lastPush = 0
+export const lastLivePush = () => lastPush
+/** The last live moment of a match, if it was in the last `withinMs`. */
+export function recentMoment(id: string, withinMs = 12000) {
+  const m = moments.get(id)
+  return m && Date.now() - m.at < withinMs ? m : null
+}
+const momentKey = (compId: string, id: string) => `${compId}~${id}`
+export const momentOf = (compId: string, id: string, withinMs?: number) => recentMoment(momentKey(compId, id), withinMs)
+
+/** Moments shown to screen readers, as a polite live region reads them. */
+let announcement = ''
+export const sportAnnouncement = () => announcement
+
+const momentWords = (e: LiveEvent, m: Match) => {
+  const score = `${m.home} ${m.hs ?? 0}, ${m.away} ${m.as ?? 0}`
+  if (e.kind === 'goal') return `Goal for ${e.side === 'home' ? m.home : m.away}. ${score}.`
+  if (e.kind === 'kickoff') return `Kick-off: ${m.home} v ${m.away}.`
+  if (e.kind === 'ht') return `Half time. ${score}.`
+  if (e.kind === 'resume') return `Second half under way: ${m.home} v ${m.away}.`
+  if (e.kind === 'ft') return `Full time. ${score}.`
+  if (e.kind === 'correction') return `Score corrected. ${score}.`
+  if (e.kind === 'postponed') return `${m.home} v ${m.away} is postponed.`
+  return `${m.home} v ${m.away} is called off.`
+}
+
+/** Patch pushed matches into the board in place: no request, no reload. */
+export function applyLive(d: any) {
+  const board = state.board
+  if (!board || typeof d?.comp !== 'string' || !Array.isArray(d?.patches)) return false
+  const comp = board.competitions.find((c) => c.id === d.comp)
+  if (!comp) return false
+  const now = Date.now()
+  lastPush = now
+  const byId = new Map(comp.matches.rows.map((m) => [m.id, m]))
+  for (const p of d.patches as Partial<Match>[]) {
+    if (typeof p?.id !== 'string') continue
+    // Keep what the push leaves out (badges, matchday); take everything it says, including "no minute".
+    byId.set(p.id, { ...byId.get(p.id), ...p, minute: p.minute } as Match)
+    moments.set(momentKey(comp.id, p.id), { at: now })
+  }
+  const said: string[] = []
+  for (const e of (Array.isArray(d.events) ? d.events : []) as LiveEvent[]) {
+    const m = byId.get(e.id)
+    if (!m) continue
+    moments.set(momentKey(comp.id, e.id), { at: now, event: e })
+    said.push(momentWords(e, m))
+  }
+  if (said.length) announcement = said.slice(-3).join(' ')
+  const rows = [...byId.values()].sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.id.localeCompare(b.id))
+  const at = typeof d.at === 'string' ? d.at : new Date(now).toISOString()
+  set({ ...state, board: { ...board, competitions: board.competitions.map((c) => (c === comp ? { ...c, fetchedAt: at > (c.fetchedAt ?? '') ? at : c.fetchedAt, stale: false, matches: { fetchedAt: at, rows } } : c)) } })
+  return true
+}
+
 let inflight = false
-function load() {
+/** Bumped by each nudge, so the reload is not served from the browser's 30-second cache. */
+let version = 0
+function load(fresh = false) {
   if (inflight) return
   if (!apiOnline) return set(DEMO ? { status: 'ready', board: sampleBoard() } : { status: state.board ? 'ready' : 'unavailable', board: state.board })
   inflight = true
-  api<SportBoard>('/sport')
+  if (fresh) version++
+  api<SportBoard>(version ? `/sport?v=${version}` : '/sport')
     .then((b) => {
       if (b?.configured) set({ status: 'ready', board: b })
       else set(DEMO ? { status: 'ready', board: sampleBoard() } : { status: 'off', board: null })
@@ -65,12 +138,44 @@ let users = 0
 let stop: (() => void) | null = null
 function start() {
   load()
-  const off = siteSocket.subscribe((m) => (m.t === 'sport' || m.t === 'resync') && load())
-  const timer = window.setInterval(load, 120000)
+  let nudge = 0
+  const off = siteSocket.subscribe((m) => {
+    if (m.t === 'sport.live') {
+      // With the changes: patched at once. Without (a burst too big for the bus): reload.
+      if (!m.d || !applyLive(m.d)) load(true)
+      return
+    }
+    if (m.t === 'sport' || m.t === 'resync') {
+      // Several changes land together at full time: one reload for the lot.
+      window.clearTimeout(nudge)
+      nudge = window.setTimeout(() => load(true), m.t === 'resync' ? 0 : 1500)
+    }
+  })
+  // The fallback: while the live connection is down, ask every 30 seconds if a match is on, else
+  // every 2 minutes. While it is up, every 5 minutes, in case a push was missed.
+  let last = Date.now()
+  const timer = window.setInterval(() => {
+    if (document.visibilityState === 'hidden') return
+    const playing = state.board?.competitions.some((c) => c.matches.rows.some(inPlay)) ?? false
+    const every = siteSocket.status() === 'live' ? 300000 : playing ? 30000 : 120000
+    if (Date.now() - last < every) return
+    last = Date.now()
+    load(true)
+  }, 10000)
   stop = () => {
     off()
     window.clearInterval(timer)
+    window.clearTimeout(nudge)
   }
+}
+
+/** Re-render every `ms` so "updated 2 min ago" and the flash fade stay true. */
+export function useTick(ms = 15000) {
+  const [, setN] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => setN((n) => n + 1), ms)
+    return () => window.clearInterval(t)
+  }, [ms])
 }
 
 export function useSport(): SportState {

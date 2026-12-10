@@ -2,6 +2,8 @@
  * Live sport over HTTP.
  *
  *   GET  /api/v1/sport                 the scoreboard, public, from stored data only
+ *   GET  /api/v1/sport/analytics?comp= form, splits, position history, projection, scorers, head-to-head (public, stored data only)
+ *   GET  /api/v1/sport/match?comp=&id= the match centre: score, detail, head-to-head, form (public, stored data only)
  *   GET  /api/v1/admin/sport           the engine's state and today's usage (staff)
  *   POST /api/v1/admin/sport/refresh   queue tables and fixtures for fetching (staff)
  *
@@ -15,11 +17,33 @@ import { audit, requireUser, throughAdminGateway, userOf } from '../auth'
 import { sportBoard } from './board'
 import { refreshSport, sportStatus } from './engine'
 import { PROVIDERS } from './providers'
+import { matchCentre, sportAnalytics } from './stats'
+
+const compParam = z.string().regex(/^[a-z-]{3,30}:[A-Za-z0-9]{1,10}$/)
 
 export async function sportRoutes(app: FastifyInstance) {
   app.get('/sport', async (_req, reply) => {
     reply.header('Cache-Control', 'public, max-age=30')
     return sportBoard()
+  })
+
+  app.get('/sport/analytics', async (req, reply) => {
+    const comp = compParam.safeParse((req.query as any)?.comp)
+    if (!comp.success) return reply.code(400).send({ error: 'Unknown competition.' })
+    const a = await sportAnalytics(comp.data)
+    if (!a) return reply.code(404).send({ error: 'Unknown competition.' })
+    reply.header('Cache-Control', 'public, max-age=60')
+    return a
+  })
+
+  app.get('/sport/match', async (req, reply) => {
+    const comp = compParam.safeParse((req.query as any)?.comp)
+    const id = z.string().regex(/^[\w-]{1,40}$/).safeParse((req.query as any)?.id)
+    if (!comp.success || !id.success) return reply.code(400).send({ error: 'Unknown match.' })
+    const m = await matchCentre(comp.data, id.data)
+    if (!m) return reply.code(404).send({ error: 'Unknown match.' })
+    reply.header('Cache-Control', 'public, max-age=15')
+    return m
   })
 
   await app.register(async (admin) => {

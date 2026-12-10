@@ -83,6 +83,7 @@ With no `APP_TARGET` (`npm run dev`) both run together, with the dashboard under
 | `POST /hooks/resend` | Signed webhook from Resend: bounces and spam complaints |
 | `GET /rates` | Exchange rates against the US dollar, for prices in the reader's currency |
 | `GET /sport` | League tables, fixtures and live scores, from stored data only (`configured: false` when no provider is set) |
+| `GET /sport/analytics?comp=`, `GET /sport/match?comp=&id=` | Form, splits, position history, projection, scorers, head to head; one match's centre. Stored data only |
 | `POST /account/signin`, `/account/verify`, `/account/signout` | Reader sign-in by emailed link |
 | `GET`, `PATCH`, `DELETE /account/me`, `GET /account/export`, `GET /account/comments` | The reader's own account: display name, their data as JSON, their comments and appeals, deletion |
 | `GET /stories/:key/comments`, `POST /stories/:key/comments` | Published comments with their replies; post a comment or reply |
@@ -173,7 +174,7 @@ index.html                 page shell and the first-load splash (logo, wordmark,
 public/                    favicon, manifest, service worker, offline page; brand/ (logo), icons/ (app icons), media/ (photos, video)
 Dockerfile, docker-compose.yml, deploy/   container build, web server config, settings template
 server/                    the API: Fastify + Postgres (routes, sign-in, migrations, first-run content)
-  src/sport/               live sport: providers, the fetching engine (daily budgets), the board, routes
+  src/sport/               live sport: providers, the fetching engine (budgets, live push), the board, analytics, routes
   src/readers/, comments/  reader accounts and sessions; comments, the filter and moderation
   src/purge-sample.ts      removes old sample content from the command line
 src/
@@ -195,7 +196,7 @@ src/
     media/                 VideoPlayer (poster, play, optional Google pre-roll)
     feed/                  Feed (For you / Following / Latest, new-updates prompt, endless scroll),
                            FeedCard, Rails (your edition, desks to follow, happening now)
-    sport/                 SportHub (scoreboard: competitions, table, results, fixtures, sport wire)
+    sport/                 SportHub (live scoreboard, league table, match centre, team view, analytics, SVG charts)
     comments/              Comments (thread, composer, report, block), SignInDialog
     story/                 StoryParts (cards, rows, Confirmed / Still open ledger), Viz (charts),
                            StoryImage (photos and video with credits)
@@ -644,6 +645,8 @@ provider. The scoreboard (`SportHub`) and the *Live data* tiles show when the da
 | `SPORT_BUDGET_THESPORTSDB_PER_MINUTE` | Most TheSportsDB requests a minute (100 of the plan's 120) |
 | `SPORT_BUDGET_APISPORTS_FOOTBALL` / `_BASKETBALL` | Most requests a day to each (92 of the free 100) |
 | `SPORT=off` | Stop fetching |
+| `SPORT_ANALYTICS=off` | Skip the analytics requests: football-data.org's whole season and top scorers (each every 6 hours per league), API-Football's top scorers (once a day) |
+| `SPORT_THESPORTSDB_DETAILS=off` | No match stats, timelines or line-ups from TheSportsDB v2 |
 
 - **TheSportsDB**: v2 (premium) for season schedules and live scores, v1 for league tables. A key v2 refuses is used
   through v1 only, with live scores marked unavailable. Its badges are never shown: most are fan-made and its terms
@@ -653,6 +656,19 @@ provider. The scoreboard (`SportHub`) and the *Live data* tiles show when the da
   says that league is not covered. Live matchdays and commercial use need a paid plan (about $19–29 a month).
 - **Polling**: tables a few times a day, fixtures every few hours, live scores only while a match is on, spread over
   what is left of the day's budget. A provider that reports its limit is paused until it resets.
+- **Wired live**: each answer about matches is compared with the last (`sport/changes.ts`); the changed matches and
+  the moments in them (kick-off, goal, half time, full time, postponed) go out at once over the live connection as
+  `sport.live`, and open pages patch the score in place (it flashes; screen readers hear "Goal for…"). Live scores are
+  asked for every minute from football-data.org and every 2 minutes from TheSportsDB while a match is on (the engine
+  runs every 15 seconds). If the connection drops, pages fetch the board every 30 seconds during play.
+- **Analytics** (`sport/analytics.ts`, `store.ts`, `stats.ts`): every match seen is kept in `sport_results` and each
+  day's table in `sport_table_snapshots`, so form, home and away splits, goals per game, clean sheets, biggest wins,
+  head to head, position history (rebuilt by matchday when the stored results account for every game, else from the
+  daily snapshots), the points race and a plainly labelled "on current points per game" projection cost no extra
+  requests. `GET /api/v1/sport/analytics?comp=` and `/sport/match?comp=&id=` (match centre) are public and cached.
+  Leagues with no table from the provider (TheSportsDB's NBA) get one worked out from the results, labelled as such.
+- **Match detail**: TheSportsDB v2 stats, timeline and line-ups, only for matches in play or just finished in the
+  leagues followed, at most 60% of the per-minute allowance (`sport/details.ts`).
 - **No key**: no sport data is shown, only "Live sports data is not connected yet". `npx tsx src/sport/check.ts`
   (in `server/`) checks the parsers offline. Dashboard status: `GET /api/v1/admin/sport`.
 

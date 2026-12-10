@@ -1,8 +1,9 @@
 /**
  * The engine that keeps live sport fresh inside each provider's allowance.
  *
- * Every feed (a league table, a window of fixtures, the matches in play) has its own next-fetch
- * time. Every 30 seconds the engine makes at most one request per provider:
+ * Every feed (a league table, a window of fixtures, the matches in play, and where the allowance
+ * affords it the whole season and the top scorers) has its own next-fetch time. Every 15 seconds the
+ * engine makes at most one request per provider (TheSportsDB: a few):
  *
  *   Pace       Tables a few times a day, fixtures every few hours, live scores only while a
  *              match is on: from five minutes before kickoff until it should be over.
@@ -20,18 +21,27 @@
  *   Failure    A feed that errors is retried later and later (doubling), on its own.
  *   Never out  A failed fetch never removes anything: the last good answer is kept and served
  *              with its age.
+ *   Live push  Each answer about matches is compared with the one before (changes.ts): what moved
+ *              (a goal, kick-off, half time, full time, the minute) is sent at once to open pages
+ *              over the live connection ('sport.live'), as well as the usual 'sport' nudge.
+ *   Kept       Every match seen goes into sport_results and each day's table into
+ *              sport_table_snapshots (store.ts), for the analytics: no extra requests.
  *
  * Only one API instance runs the engine at a time (a database lock decides which). Readers
  * never cause a request: the site reads only what is in sport_feeds (see board.ts).
  */
 import type pg from 'pg'
 
+import { publish } from '../bus'
 import { bump } from '../cache'
 import { config } from '../config'
 import { one, pool, q } from '../db'
-import { DayLimit, FeedDef, Kind, Match, PROVIDERS, Provider, ProviderId, RateLimited, Unsupported, remaining, wantedFeeds } from './providers'
+import { diffMatches } from './changes'
+import { detailPass } from './details'
+import { DayLimit, FeedDef, Got, Kind, Match, PROVIDERS, Provider, ProviderId, RateLimited, Standing, Unsupported, remaining, wantedFeeds } from './providers'
+import { snapshotTable, storeResults } from './store'
 
-const TICK_MS = 30000
+const TICK_MS = 15000
 const LOCK_KEY = 778202
 const lastRequest = new Map<string, number>()
 let leader: pg.PoolClient | null = null
@@ -39,12 +49,15 @@ let leader: pg.PoolClient | null = null
 const MIN = 60
 const HOUR = 3600
 /** Normal time between fetches, in seconds. football-data.org has no daily cap, so it can afford more. */
-const PACE: Record<ProviderId, Record<Exclude<Kind, 'live'>, number>> = {
-  'apisports-football': { standings: 8 * HOUR, fixtures: 3 * HOUR },
+/** The whole season and the top scorers change only when results come in: a few times a day is plenty. */
+type Paced = Exclude<Kind, 'live'>
+const PACE: Record<ProviderId, Partial<Record<Paced, number>> & { standings: number; fixtures: number }> = {
+  'apisports-football': { standings: 8 * HOUR, fixtures: 3 * HOUR, scorers: 24 * HOUR },
   'apisports-basketball': { standings: 8 * HOUR, fixtures: 6 * HOUR },
-  'football-data': { standings: 1 * HOUR, fixtures: 1 * HOUR },
+  'football-data': { standings: 1 * HOUR, fixtures: 1 * HOUR, season: 6 * HOUR, scorers: 6 * HOUR },
   thesportsdb: { standings: 1 * HOUR, fixtures: 1 * HOUR },
 }
+const paceOf = (provider: ProviderId, kind: Paced) => PACE[provider][kind] ?? 6 * HOUR
 const jitter = (seconds: number) => Math.round(seconds * (0.95 + Math.random() * 0.1))
 const today = "(now() AT TIME ZONE 'UTC')::date"
 const secondsToMidnightUtc = (now = new Date()) => Math.max(60, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000))
@@ -141,7 +154,7 @@ const usedToday = async (provider: string) => Number((await one<{ requests: numb
 /** Requests the tables and fixtures of this provider will still need before 00:00 UTC. */
 function reserveToday(provider: ProviderId, feeds: FeedDef[]) {
   const left = secondsToMidnightUtc()
-  return feeds.filter((f) => f.provider === provider && f.kind !== 'live').reduce((n, f) => n + Math.ceil(left / PACE[provider][f.kind as 'standings' | 'fixtures']), 0)
+  return feeds.filter((f) => f.provider === provider && f.kind !== 'live').reduce((n, f) => n + Math.ceil(left / paceOf(provider, f.kind as Paced)), 0)
 }
 
 /* ---------- One fetch ---------- */
@@ -155,14 +168,14 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
   const where = 'provider = $1 AND kind = $2 AND competition = $3'
   const key = [feed.provider, feed.kind, feed.competition]
   try {
-    const got = feed.kind === 'standings' ? await provider.standings(feed.competition) : feed.kind === 'fixtures' ? await provider.fixtures(feed.competition) : await provider.live(feed.covers)
+    const got: Got<unknown> = await ask(provider, feed)
     const items = got.items as unknown[]
     const old = row.data ?? []
     // An empty table never replaces a good one. An empty list of matches is a real answer (a
     // break in the season, nothing in play).
     const keep = feed.kind === 'standings' && items.length === 0 && old.length > 0
     const changed = !keep && !same(items, old)
-    const interval = feed.kind === 'live' ? liveEvery : jitter(PACE[provider.id][feed.kind])
+    const interval = feed.kind === 'live' ? liveEvery : jitter(paceOf(provider.id, feed.kind))
     const status = items.length || keep ? 'ok' : 'empty'
     await q(
       `UPDATE sport_feeds SET data = CASE WHEN $4 THEN data ELSE $5::jsonb END, name = coalesce($6, name), status = $7, fails = 0, last_error = NULL,
@@ -175,6 +188,8 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
       merged = await mergeLive(provider, feed, items as Match[])
       await afterLive(provider, feed, old as Match[], items as Match[])
     }
+    // Kept for the analytics, from this same answer. A failure here must not fail the fetch.
+    await keepForAnalytics(provider, feed, got, old, changed).catch((e) => console.warn(`Sport: could not keep ${feed.kind} ${feed.competition} for the analytics (${e?.message ?? e})`))
     if (changed || merged || status !== row.status) await bump('sport')
     // A clean answer lifts any slow-down.
     await q('UPDATE sport_providers SET pause_s = 0 WHERE provider = $1 AND pause_s > 0 AND (paused_until IS NULL OR paused_until < now())', [provider.id])
@@ -215,6 +230,34 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
   }
 }
 
+/** One request for one feed. */
+function ask(provider: Provider, feed: FeedDef): Promise<Got<unknown>> {
+  if (feed.kind === 'standings') return provider.standings(feed.competition)
+  if (feed.kind === 'fixtures') return provider.fixtures(feed.competition)
+  if (feed.kind === 'live') return provider.live(feed.covers)
+  if (feed.kind === 'season' && provider.season) return provider.season(feed.competition)
+  if (feed.kind === 'scorers' && provider.scorers) return provider.scorers(feed.competition)
+  return Promise.reject(new Unsupported(`${provider.label} has no ${feed.kind} feed`))
+}
+
+/** Push what changed in one competition's matches to open pages, at once. */
+function pushLive(provider: ProviderId, competition: string, before: Match[], after: Match[]) {
+  const { patches, events } = diffMatches(before, after)
+  if (!patches.length) return
+  // The bus carries up to about 7 KB; a bigger burst goes as a bare signal and pages reload instead.
+  publish('sport.live', { comp: `${provider}:${competition}`, at: new Date().toISOString(), patches, events })
+}
+
+/** Keep the answer for the analytics: each day's table, every match seen. Pushes fixture changes live. */
+async function keepForAnalytics(provider: Provider, feed: FeedDef, got: Got<unknown>, old: unknown[], changed: boolean) {
+  if (feed.kind === 'standings') return snapshotTable(provider.id, feed.competition, got.items as Standing[])
+  if (feed.kind === 'fixtures' || feed.kind === 'season') {
+    const items = got.items as Match[]
+    if (feed.kind === 'fixtures' && changed) pushLive(provider.id, feed.competition, old as Match[], items)
+    await storeResults(provider.id, feed.competition, (got.all ?? items) as Match[])
+  }
+}
+
 /**
  * Live scores are written into the fixtures they belong to, so the site reads one list per
  * competition. A match that drops out of the in-play list keeps its last known score until the
@@ -234,6 +277,8 @@ async function mergeLive(provider: Provider, feed: FeedDef, live: Match[]) {
     if (same(next, row.data)) continue
     changed = true
     await q("UPDATE sport_feeds SET data = $3::jsonb, changed_at = now() WHERE provider = $1 AND kind = 'fixtures' AND competition = $2", [provider.id, comp, JSON.stringify(next)])
+    pushLive(provider.id, comp, row.data ?? [], next)
+    await storeResults(provider.id, comp, mine.map((m) => byId.get(m.id)!)).catch(() => {})
   }
   return changed
 }
@@ -258,9 +303,10 @@ async function tick() {
   if (!(await tryLead())) return
   const feeds = wantedFeeds()
   if (!feeds.length) return
-  const rows = await q<Row>('SELECT provider, kind, competition, data, status, fetched_at, next_at, fails FROM sport_feeds')
+  // A whole season is large and not needed to plan the pass: left out here.
+  const rows = await q<Row>("SELECT provider, kind, competition, CASE WHEN kind IN ('season', 'scorers') THEN '[]'::jsonb ELSE data END AS data, status, fetched_at, next_at, fails FROM sport_feeds")
   const paused = new Set((await q<{ provider: string }>('SELECT provider FROM sport_providers WHERE paused_until > now()')).map((r) => r.provider))
-  const order: Record<Kind, number> = { live: 0, fixtures: 1, standings: 2 }
+  const order: Record<Kind, number> = { live: 0, fixtures: 1, standings: 2, season: 3, scorers: 4 }
 
   await Promise.all(
     [...new Set(feeds.map((f) => f.provider))].map(async (id) => {
@@ -280,7 +326,7 @@ async function tick() {
         if (feed.kind === 'live') {
           const s = liveState(provider, feed, rows)
           if (!s.on) continue
-          every = provider.budget === null ? 2 * MIN : liveInterval(budgetLeft, reserveToday(id, mine), s.playMinutesLeft)
+          every = provider.budget === null ? (provider.liveEveryS ?? 2 * MIN) : liveInterval(budgetLeft, reserveToday(id, mine), s.playMinutesLeft)
         }
         due.push({ feed, row, every })
       }
@@ -292,9 +338,11 @@ async function tick() {
       }
     })
   )
+  // Match detail (TheSportsDB v2) for matches in play or just over, with what the minute leaves.
+  if (feeds.some((f) => f.provider === 'thesportsdb') && !paused.has('thesportsdb')) await detailPass().catch((e) => console.warn('Sport: match detail pass failed', e?.message ?? e))
 }
 
-/** One pass of the loop, for checks. The running engine calls it every 30 seconds. */
+/** One pass of the loop, for checks. The running engine calls it every 15 seconds. */
 export const sportTick = () => tick()
 
 export async function startSport() {

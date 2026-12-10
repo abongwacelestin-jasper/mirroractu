@@ -6,8 +6,11 @@
  */
 import assert from 'node:assert/strict'
 
+import { Result, computedTable, currentSeason, headToHead, leagueSummary, positionHistory, projection, snapshotHistory, teamStats } from './analytics'
+import { diffMatches } from './changes'
+import { partsDue } from './details'
 import { liveInterval, matchWindows, windowMinutes } from './engine'
-import { DayLimit, KeyRefused, MinuteBudget, RateLimited, Unsupported, abGames, abStandings, afFixtures, afStandings, apiSportsErrors, byWinRate, fdMatches, fdStandings, theSportsDbId, tsdbEvents, tsdbKickoff, tsdbLeague, tsdbProblem, tsdbSport, tsdbStatus, tsdbTable, within } from './providers'
+import { DayLimit, KeyRefused, Match, MinuteBudget, RateLimited, Standing, Unsupported, abGames, abStandings, afFixtures, afScorers, afStandings, apiSportsErrors, byWinRate, fdMatches, fdScorers, fdStandings, isLeagueRound, rankScorers, roundNumber, theSportsDbId, tsdbEvents, tsdbKickoff, tsdbLeague, tsdbLineup, tsdbProblem, tsdbSport, tsdbStats, tsdbStatus, tsdbTable, tsdbTimeline, within } from './providers'
 
 /* API-Football v3 */
 const af = afStandings([
@@ -198,4 +201,189 @@ assert.equal(liveInterval(80, 10, 130), 2 * 60) // plenty left: every 2 minutes
 assert.equal(liveInterval(20, 10, 130), 13 * 60) // 10 spare over 130 minutes
 assert.equal(liveInterval(12, 12, 130), 15 * 60) // nothing spare: the slowest pace
 
-console.log('sport parsers (API-Sports, football-data.org, TheSportsDB) and polling: all checks passed')
+/* Rounds (matchdays) */
+assert.equal(roundNumber('Regular Season - 14'), 14)
+assert.equal(roundNumber('38'), 38)
+assert.equal(roundNumber('500'), 500) // TheSportsDB pre-season code, kept…
+assert.ok(!isLeagueRound(500) && !isLeagueRound(160) && isLeagueRound(0) && isLeagueRound(14) && isLeagueRound(undefined)) // …and left out of tables
+assert.equal(roundNumber('Final'), undefined)
+assert.equal(fdMatches({ competition: { code: 'PL' }, matches: [{ id: 1, utcDate: '2026-08-16T14:00:00Z', status: 'FINISHED', matchday: 1, stage: 'REGULAR_SEASON', homeTeam: { shortName: 'Arsenal' }, awayTeam: { shortName: 'Wolves' }, score: { fullTime: { home: 2, away: 0 } } }] }).items[0].round, 1)
+assert.equal(fdMatches({ competition: { code: 'CL' }, matches: [{ id: 2, utcDate: '2026-08-16T14:00:00Z', status: 'FINISHED', matchday: 1, stage: 'LAST_16', homeTeam: { shortName: 'A' }, awayTeam: { shortName: 'B' }, score: { fullTime: { home: 2, away: 0 } } }] }).items[0].round, undefined)
+assert.equal(afFixtures([{ fixture: { id: 1, date: '2026-08-16T14:00:00+00:00', status: { short: 'FT' } }, league: { id: 39, round: 'Regular Season - 1' }, teams: { home: { name: 'A' }, away: { name: 'B' } }, goals: { home: 1, away: 0 } }]).items[0].round, 1)
+assert.equal(tsdbEvents({ schedule: [tsEvent({ intRound: '15' })] }).items[0].round, 15)
+
+/* Top scorers */
+const sc = fdScorers({ competition: { name: 'Premier League' }, scorers: [
+  { player: { name: 'Erling Haaland' }, team: { name: 'Manchester City FC', shortName: 'Man City' }, playedMatches: 14, goals: 15, assists: 2, penalties: 3 },
+  { player: { name: 'Bukayo Saka' }, team: { shortName: 'Arsenal' }, playedMatches: 14, goals: 8, assists: null, penalties: null },
+  { player: { name: 'Igor Thiago' }, team: { shortName: 'Brentford' }, playedMatches: 14, goals: 8, assists: 1, penalties: 2 },
+  { player: { name: 'Danny Welbeck' }, team: { shortName: 'Brighton Hove' }, playedMatches: 13, goals: 6, assists: 0, penalties: 0 },
+] })
+assert.deepEqual(sc.items.map((r) => [r.rank, r.player, r.team, r.goals, r.assists]), [[1, 'Erling Haaland', 'Man City', 15, 2], [2, 'Bukayo Saka', 'Arsenal', 8, undefined], [2, 'Igor Thiago', 'Brentford', 8, 1], [4, 'Danny Welbeck', 'Brighton Hove', 6, 0]])
+assert.deepEqual(afScorers([{ player: { name: 'Mohamed Salah' }, statistics: [{ team: { name: 'Liverpool' }, league: { name: 'Premier League' }, games: { appearences: 14 }, goals: { total: 9, assists: 5 }, penalty: { scored: 2 } }] }]).items, [{ rank: 1, player: 'Mohamed Salah', team: 'Liverpool', goals: 9, assists: 5, penalties: 2, played: 14 }])
+assert.deepEqual(rankScorers([{ player: 'A', team: 'X', goals: 3 }, { player: 'B', team: 'X', goals: 3 }, { player: 'C', team: 'X', goals: 3 }, { player: 'D', team: 'X', goals: 1 }]).map((r) => r.rank), [1, 1, 1, 4])
+
+/* TheSportsDB match detail (v2 published examples) */
+const stat = (strStat: string, intHome: string, intAway: string) => ({ idStatistic: '261675', idEvent: '1937584', strEvent: 'Malmo FF vs Kalmar FF', strStat, intHome, intAway })
+assert.deepEqual(tsdbStats({ lookup: [stat('Shots on Goal', '10', '1'), stat('Total Shots', '24', '3'), stat('Ball Possession', '67%', '33%'), stat('expected_goals', '3', '0'), stat('Yellow Cards', '0', '0'), stat('Passes %', '92', '83')] }), [
+  { name: 'Possession', home: 67, away: 33, unit: '%' },
+  { name: 'Shots', home: 24, away: 3 },
+  { name: 'Shots on target', home: 10, away: 1 },
+  { name: 'Yellow cards', home: 0, away: 0 },
+  { name: 'Pass accuracy', home: 92, away: 83, unit: '%' },
+])
+assert.deepEqual(tsdbStats(null), [])
+const tline = (o: Record<string, unknown>) => ({ idTimeline: '1145059', idEvent: '1937584', strTimeline: 'Goal', strTimelineDetail: 'Normal Goal', strHome: 'Yes', strPlayer: 'Hugo Bolin', strAssist: 'Busanello', intTime: '4', strTeam: 'Malmo FF', ...o })
+assert.deepEqual(tsdbTimeline({ lookup: [
+  tline({ intTime: '31', strPlayer: 'Erik Botheim', strAssist: 'Isaac Kiese Thelin' }),
+  tline({}),
+  tline({ strTimeline: 'subst', strTimelineDetail: 'A. Gersbach', strHome: 'No', strPlayer: 'Arash Motaraghebjafarpour', strAssist: 'Alex Gersbach', intTime: '35' }),
+  tline({ strTimeline: 'Card', strTimelineDetail: 'Yellow Card', strHome: 'No', strPlayer: 'Kalmar Six', strAssist: '', intTime: '40' }),
+  tline({ strTimelineDetail: 'Own Goal', strHome: 'No', strPlayer: 'Kalmar Two', strAssist: '', intTime: '50' }),
+  tline({ strTimelineDetail: 'Penalty', intTime: '88', strAssist: '' }),
+  tline({ strPlayer: '', intTime: '89' }), // no player: dropped
+] }).map((t) => [t.minute, t.kind, t.side, t.player, t.assist]), [
+  [4, 'goal', 'home', 'Hugo Bolin', 'Busanello'],
+  [31, 'goal', 'home', 'Erik Botheim', 'Isaac Kiese Thelin'],
+  [35, 'sub', 'away', 'Arash Motaraghebjafarpour', 'Alex Gersbach'],
+  [40, 'yellow', 'away', 'Kalmar Six', undefined],
+  [50, 'own-goal', 'away', 'Kalmar Two', undefined],
+  [88, 'penalty', 'home', 'Hugo Bolin', undefined],
+])
+assert.deepEqual(tsdbLineup({ lookup: [
+  { idLineup: '438003', strPosition: 'Goalkeeper', strHome: 'Yes', strSubstitute: 'No', intSquadNumber: '27', strCutout: 'https://www.thesportsdb.com/images/media/player/cutout/idi9ro1632998859.png', strPlayer: 'Johan Dahlin' },
+  { idLineup: '438009', strPosition: 'Forward', strHome: 'No', strSubstitute: 'Yes', intSquadNumber: null, strPlayer: 'Bench Player' },
+] }), [{ side: 'home', player: 'Johan Dahlin', number: 27, position: 'Goalkeeper', sub: false }, { side: 'away', player: 'Bench Player', number: undefined, position: 'Forward', sub: true }])
+assert.deepEqual(partsDue(undefined), ['timeline', 'stats', 'lineup'])
+assert.deepEqual(partsDue({ lineup: [{ side: 'home', player: 'X', sub: false }] }), ['timeline', 'stats'])
+const used = new MinuteBudget(5)
+used.take(0)
+used.take(30000)
+assert.equal(used.used(40000), 2)
+assert.equal(used.used(70000), 1)
+
+/* Live diffing: what is pushed to open pages */
+const m0 = (o: Partial<Match>): Match => ({ id: '9002', comp: 'PL', kickoff: '2026-12-12T15:00:00.000Z', status: 'scheduled', home: 'Chelsea', away: 'Everton', homeLogo: 'https://crests.football-data.org/61.png', ...o })
+const before = [m0({}), m0({ id: '9003', home: 'Fulham', away: 'Spurs', status: 'live', minute: "44'", hs: 0, as: 0 }), m0({ id: '9004', home: 'Leeds', away: 'Wolves', status: 'live', minute: "88'", hs: 2, as: 1 }), m0({ id: '9005', home: 'A', away: 'B', status: 'live', minute: "60'", hs: 1, as: 1 }), m0({ id: '9006', home: 'C', away: 'D', status: 'live', minute: "70'", hs: 2, as: 0 })]
+const after = [m0({ status: 'live', minute: "1'", hs: 0, as: 0 }), m0({ id: '9003', home: 'Fulham', away: 'Spurs', status: 'ht', minute: 'HT', hs: 0, as: 1 }), m0({ id: '9004', home: 'Leeds', away: 'Wolves', status: 'ft', hs: 2, as: 1 }), m0({ id: '9005', home: 'A', away: 'B', status: 'live', minute: "61'", hs: 1, as: 1 }), m0({ id: '9006', home: 'C', away: 'D', status: 'live', minute: "72'", hs: 1, as: 0 })]
+const dl = diffMatches(before, after)
+assert.deepEqual(dl.patches.map((p) => [p.id, p.status, p.minute, p.hs, p.as]), [['9002', 'live', "1'", 0, 0], ['9003', 'ht', 'HT', 0, 1], ['9004', 'ft', undefined, 2, 1], ['9005', 'live', "61'", 1, 1], ['9006', 'live', "72'", 1, 0]])
+assert.ok(dl.patches.every((p) => !('homeLogo' in p))) // pushed without badges
+assert.deepEqual(dl.events, [{ id: '9002', kind: 'kickoff' }, { id: '9003', kind: 'ht' }, { id: '9003', kind: 'goal', side: 'away' }, { id: '9004', kind: 'ft' }, { id: '9006', kind: 'correction' }])
+assert.deepEqual(diffMatches(after, after), { patches: [], events: [] })
+assert.deepEqual(diffMatches([m0({ status: 'ht', minute: 'HT', hs: 1, as: 0 })], [m0({ status: 'live', minute: "46'", hs: 1, as: 0 })]).events, [{ id: '9002', kind: 'resume' }])
+assert.deepEqual(diffMatches([m0({})], [m0({ status: 'postponed' })]).events, [{ id: '9002', kind: 'postponed' }])
+// Kick-off missed between two polls: a goal already in counts as a goal.
+assert.deepEqual(diffMatches([m0({})], [m0({ status: 'live', minute: "7'", hs: 1, as: 0 })]).events, [{ id: '9002', kind: 'kickoff' }, { id: '9002', kind: 'goal', side: 'home' }])
+
+/* Analytics: a small league, six teams, three matchdays, and one rearranged game */
+const R = (id: string, day: string, round: number, home: string, hs: number, as: number, away: string): Result => ({ id, kickoff: `${day}T15:00:00.000Z`, round, home, away, hs, as })
+const season: Result[] = [
+  R('1', '2026-08-16', 1, 'Arsenal', 2, 0, 'Wolves'), R('2', '2026-08-16', 1, 'Chelsea', 1, 1, 'Leeds'), R('3', '2026-08-17', 1, 'Everton', 0, 3, 'Fulham'),
+  R('4', '2026-08-23', 2, 'Wolves', 1, 1, 'Chelsea'), R('5', '2026-08-23', 2, 'Leeds', 0, 4, 'Arsenal'),
+  R('7', '2026-08-30', 3, 'Arsenal', 1, 2, 'Chelsea'), R('8', '2026-08-30', 3, 'Fulham', 2, 2, 'Leeds'), R('9', '2026-08-30', 3, 'Wolves', 3, 1, 'Everton'),
+  // Matchday 2's Fulham v Everton, moved a month: counted when it was played, after matchday 3.
+  R('6', '2026-09-27', 2, 'Fulham', 1, 0, 'Everton'),
+]
+const st = teamStats(season, 'football')
+const ars = st.get('Arsenal')!
+assert.deepEqual(ars.all, { p: 3, w: 2, d: 0, l: 1, gf: 7, ga: 2, pts: 6 })
+assert.deepEqual(ars.home, { p: 2, w: 1, d: 0, l: 1, gf: 3, ga: 2, pts: 3 })
+assert.deepEqual(ars.away, { p: 1, w: 1, d: 0, l: 0, gf: 4, ga: 0, pts: 3 })
+assert.deepEqual(ars.form, ['W', 'W', 'L'])
+assert.equal(ars.ppg, 2)
+assert.equal(ars.gfPer, 2.33)
+assert.equal(ars.cleanSheets, 2)
+assert.equal(ars.failedToScore, 0)
+assert.deepEqual([ars.biggestWin?.id, ars.biggestWin?.gf, ars.biggestWin?.ga, ars.biggestWin?.venue], ['5', 4, 0, 'A'])
+assert.equal(ars.heaviestDefeat?.opp, 'Chelsea')
+assert.deepEqual(ars.runs, { wins: 0, unbeaten: 0, winless: 1, losses: 1 })
+assert.deepEqual(ars.last.map((g) => g.id), ['7', '5', '1'])
+const ful = st.get('Fulham')!
+assert.deepEqual(ful.runs, { wins: 1, unbeaten: 3, winless: 0, losses: 0 })
+const eve = st.get('Everton')!
+assert.deepEqual([eve.failedToScore, eve.cleanSheets, eve.winRate], [2, 0, 0])
+assert.equal(teamStats(season, 'basketball').get('Arsenal')!.all.pts, null) // no points outside football
+assert.equal(st.get('Chelsea')!.winRate, 0.667) // a draw counts half
+
+const lg = leagueSummary(season)!
+assert.deepEqual([lg.matches, lg.goals, lg.goalsPerGame, lg.homeWins, lg.draws, lg.awayWins], [9, 25, 2.78, 33, 33, 33])
+assert.equal(lg.biggestWin?.id, '5')
+assert.equal(lg.highestScoring?.id, '5')
+assert.equal(leagueSummary([]), null)
+
+const sRow = (pos: number, team: string, p: number, pts: number, o: Partial<Standing> = {}): Standing => ({ pos, team, p, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts, ...o })
+const tbl = [sRow(1, 'Fulham', 3, 7), sRow(2, 'Arsenal', 3, 6), sRow(3, 'Chelsea', 3, 5), sRow(4, 'Wolves', 3, 4), sRow(5, 'Leeds', 3, 2), sRow(6, 'Everton', 3, 0)]
+const ph = positionHistory(season, tbl, 'football')!
+assert.equal(ph.basis, 'matchday')
+assert.deepEqual(ph.labels, [1, 2, 3])
+const line = (t: string) => ph.series.find((s) => s.team === t)!
+// MD1: Fulham ahead on goal difference. MD2: Fulham's game was moved, so Arsenal lead. The last point
+// counts every game played so far (the moved one too), so it matches today's table.
+assert.deepEqual(line('Arsenal').pos, [2, 1, 2])
+assert.deepEqual(line('Arsenal').pts, [3, 6, 6])
+assert.deepEqual(line('Fulham').pts, [3, 3, 7])
+assert.deepEqual(line('Everton').pos, [6, 6, 6])
+assert.deepEqual(ph.adjusted, [])
+// Played within a week of its matchday, the game counts there.
+const inWeek = season.map((r) => (r.id === '6' ? { ...r, kickoff: '2026-08-24T19:00:00.000Z' } : r))
+const ph2 = positionHistory(inWeek, tbl, 'football')!
+assert.deepEqual(ph2.series.find((s) => s.team === 'Fulham')!.pts, [3, 6, 7])
+assert.deepEqual(ph2.adjusted, [])
+// A points deduction shows as a difference with the official table.
+assert.deepEqual(positionHistory(inWeek, tbl.map((r) => (r.team === 'Leeds' ? { ...r, pts: -4 } : r)), 'football')!.adjusted, ['Leeds'])
+// Refused: results missing a game, a team not in the table, no matchdays, or not football.
+assert.equal(positionHistory(inWeek.slice(1), tbl, 'football'), null)
+assert.equal(positionHistory(inWeek.map((r) => ({ ...r, round: undefined })), tbl, 'football'), null)
+assert.equal(positionHistory(inWeek, tbl, 'basketball'), null)
+
+const snaps = snapshotHistory([
+  { day: '2026-12-09', rows: [sRow(1, 'Arsenal', 14, 31), sRow(2, 'Man City', 14, 27)] },
+  { day: '2026-12-08', rows: [sRow(1, 'Man City', 13, 27), sRow(2, 'Arsenal', 13, 28)] },
+  { day: '2026-12-10', rows: [sRow(1, 'Arsenal', 15, 34), sRow(2, 'Man City', 15, 27), sRow(3, 'Liverpool', 15, 26)] },
+])!
+assert.deepEqual(snaps.labels, ['2026-12-08', '2026-12-09', '2026-12-10'])
+assert.deepEqual(snaps.series.map((s) => [s.team, s.pos]), [['Arsenal', [2, 1, 1]], ['Man City', [1, 2, 2]], ['Liverpool', [null, null, 3]]])
+assert.equal(snapshotHistory([{ day: '2026-12-10', rows: [sRow(1, 'A', 1, 3)] }]), null)
+
+const h2h = headToHead(season, 'Chelsea', 'Arsenal')
+assert.deepEqual([h2h.meetings.map((r) => r.id), h2h.aWins, h2h.draws, h2h.bWins, h2h.aGoals, h2h.bGoals], [['7'], 1, 0, 0, 2, 1])
+assert.equal(headToHead(season, 'Arsenal', 'Everton').meetings.length, 0)
+
+// Projection: today's Premier League (from the live board, 10 December 2026), 20 teams, 14 games each.
+const pl = [['Arsenal', 31], ['Man City', 27], ['Liverpool', 25], ['Brighton Hove', 24], ['Leeds United', 23], ['Brentford', 22], ['Chelsea', 22], ['Bournemouth', 22], ['Hull City', 21], ['Tottenham', 20], ['Aston Villa', 19], ['Newcastle', 19], ['Everton', 18], ['Coventry City', 15], ['Nottingham', 14], ['Fulham', 13], ['Ipswich Town', 12], ['Sunderland', 12], ['Man United', 11], ['Crystal Palace', 8]].map(([t, pts], i) => sRow(i + 1, t as string, 14, pts as number))
+const pr = projection(pl, 'football')!
+assert.equal(pr.gamesInSeason, 38)
+assert.deepEqual(pr.rows[0], { team: 'Arsenal', pos: 1, p: 14, pts: 31, ppg: 2.21, projectedPts: 84, projectedPos: 1 })
+assert.equal(pr.rows.at(-1)!.projectedPts, 22) // 8 + 8/14 × 24
+assert.equal(projection(pl.map((r) => ({ ...r, p: 5 })), 'football'), null) // too early in the season
+assert.equal(projection(pl, 'basketball'), null)
+assert.equal(projection(pl.slice(0, 6), 'football'), null)
+
+// Seasons: only results after the summer break count.
+assert.deepEqual(currentSeason([{ kickoff: '2026-05-20T15:00:00Z' }, { kickoff: '2026-08-16T15:00:00Z' }, { kickoff: '2026-08-23T15:00:00Z' }]).map((r) => r.kickoff), ['2026-08-16T15:00:00Z', '2026-08-23T15:00:00Z'])
+
+// A computed table, for a league whose provider gives none (TheSportsDB's NBA).
+const nbaGames: Result[] = [
+  { id: 'n1', kickoff: '2026-12-08T00:00:00.000Z', home: 'Indiana Pacers', away: 'Miami Heat', hs: 138, as: 110 },
+  { id: 'n2', kickoff: '2026-12-08T00:30:00.000Z', home: 'Toronto Raptors', away: 'Charlotte Hornets', hs: 117, as: 111 },
+  { id: 'n3', kickoff: '2026-12-08T01:00:00.000Z', home: 'New Orleans Pelicans', away: 'Golden State Warriors', hs: 119, as: 120 },
+  { id: 'n4', kickoff: '2026-12-09T01:00:00.000Z', home: 'Miami Heat', away: 'Toronto Raptors', hs: 101, as: 99 },
+]
+const nb = computedTable(nbaGames, 'basketball', true)
+assert.deepEqual(nb.map((r) => [r.group, r.pos, r.team, r.w, r.l, r.pct]), [
+  ['Eastern Conference', 1, 'Indiana Pacers', 1, 0, 1],
+  ['Eastern Conference', 2, 'Miami Heat', 1, 1, 0.5],
+  ['Eastern Conference', 3, 'Toronto Raptors', 1, 1, 0.5],
+  ['Eastern Conference', 4, 'Charlotte Hornets', 0, 1, 0],
+  ['Western Conference', 1, 'Golden State Warriors', 1, 0, 1],
+  ['Western Conference', 2, 'New Orleans Pelicans', 0, 1, 0],
+])
+assert.equal(nb[0].pts, 1) // wins, for win-rate sports
+assert.equal(computedTable(nbaGames, 'basketball', false)[0].group, undefined)
+const fb = computedTable(season, 'football')
+assert.deepEqual(fb.slice(0, 2).map((r) => [r.pos, r.team, r.pts, r.form]), [[1, 'Fulham', 7, 'WDW'], [2, 'Arsenal', 6, 'WWL']])
+// TheSportsDB's NBA times are UTC: 7pm in New York is midnight UTC, kept as given.
+assert.equal(tsdbKickoff({ strTimestamp: '2026-12-08T00:00:00', dateEvent: '2026-12-08', strTime: '00:00:00' }), '2026-12-08T00:00:00.000Z')
+
+console.log('sport parsers (API-Sports, football-data.org, TheSportsDB), polling, live diffing and analytics: all checks passed')

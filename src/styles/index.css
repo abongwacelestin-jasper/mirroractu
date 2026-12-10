@@ -219,3 +219,15 @@ body {
     animation: ma-burst 0.5s ease-out forwards;
   }
 }
+
+/* Live sport: a score that just changed flashes once, and settles. Off for reduced motion, where the
+   changed score is still marked in bold signal colour for a few seconds (see components/sport). */
+@keyframes ma-score-flash {
+  0% { background-color: rgb(255 90 54 / 0.55); }
+  100% { background-color: rgb(255 90 54 / 0); }
+}
+@utility score-flash {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-score-flash 2.4s var(--ease-out-strong) both;
+  }
+}

@@ -5,7 +5,9 @@
  */
 import { cached } from '../cache'
 import { q } from '../db'
+import { computedTable, currentSeason } from './analytics'
 import { Match, PROVIDERS, ProviderId, Sport, Standing, theSportsDbSport, wantedFeeds } from './providers'
+import { finishedResults } from './store'
 
 export type Competition = {
   /** "football-data:PL", "apisports-basketball:12", "thesportsdb:4387" */
@@ -20,8 +22,15 @@ export type Competition = {
   stale: boolean
   /** 'ok', or why there is nothing: 'waiting' (not fetched yet), 'unsupported' (the plan does not cover it), 'error'. */
   status: 'ok' | 'waiting' | 'unsupported' | 'error'
-  table: { fetchedAt: string | null; rows: Standing[] }
+  /**
+   * `computed`: the provider gives no table for this competition (TheSportsDB has tables for featured
+   * football leagues only), so it was worked out from the stored results; `fetchedAt` is then the time
+   * of the newest result. Labelled as computed wherever it shows.
+   */
+  table: { fetchedAt: string | null; rows: Standing[]; computed?: boolean }
   matches: { fetchedAt: string | null; rows: Match[] }
+  /** While a match is on: how often the scores are asked for, in seconds, and anything a reader should know about them. */
+  live: { everyS: number | null; note?: string }
 }
 export type Board = { configured: boolean; generatedAt: string; competitions: Competition[] }
 
@@ -38,15 +47,15 @@ export async function sportBoard(): Promise<Board> {
   const feeds = wantedFeeds()
   if (!feeds.length) return { configured: false, generatedAt: new Date().toISOString(), competitions: [] }
   return cached('sport', 'board', 30, async () => {
-    const rows = await q<Row>('SELECT provider, kind, competition, name, sport, data, status, fetched_at FROM sport_feeds')
+    const rows = await q<Row>("SELECT provider, kind, competition, name, sport, data, status, fetched_at FROM sport_feeds WHERE kind IN ('standings', 'fixtures', 'live')")
     const now = Date.now()
     const find = (provider: string, kind: string, competition: string) => rows.find((r) => r.provider === provider && r.kind === kind && r.competition === competition)
     const at = (r?: Row) => (r?.fetched_at ? new Date(r.fetched_at).toISOString() : null)
     const old = (r: Row | undefined, ms: number) => !!r?.fetched_at && now - new Date(r.fetched_at).getTime() > ms
 
-    const competitions = feeds
+    const competitions = await Promise.all(feeds
       .filter((f) => f.kind === 'standings')
-      .map((f): Competition => {
+      .map(async (f): Promise<Competition> => {
         const p = PROVIDERS[f.provider]
         const table = find(f.provider, 'standings', f.competition)
         const fixtures = find(f.provider, 'fixtures', f.competition)
@@ -56,6 +65,16 @@ export async function sportBoard(): Promise<Board> {
         let standings = (table?.data ?? []) as Standing[]
         // Basketball tables come in conferences and divisions: show the conferences when there are any.
         if (sport === 'basketball' && standings.some((s) => /conference/i.test(s.group ?? ''))) standings = standings.filter((s) => /conference/i.test(s.group ?? ''))
+        // No table from the provider: work one out from the season's results, if there are enough.
+        let computed: { at: string | null } | null = null
+        if (!standings.length) {
+          const { results, updatedAt } = await finishedResults(f.provider, f.competition).catch(() => ({ results: [], updatedAt: null }))
+          const season = currentSeason(results)
+          if (season.length >= 10) {
+            standings = computedTable(season, sport, f.provider === 'thesportsdb' && f.competition === '4387')
+            computed = { at: updatedAt }
+          }
+        }
         const matches = ((fixtures?.data ?? []) as Match[]).filter((m) => {
           const t = new Date(m.kickoff).getTime()
           return t > now - 3 * 24 * HOUR && t < now + 8 * 24 * HOUR
@@ -66,6 +85,7 @@ export async function sportBoard(): Promise<Board> {
         const stale = old(table, STALE.standings) || old(fixtures, STALE.fixtures) || (inPlay && now - newestScores > STALE.inPlay)
         const times = [at(table), at(fixtures)].filter((t): t is string => !!t).sort()
         const statuses = [table?.status, fixtures?.status]
+        const tableAt = computed ? computed.at : at(table)
         const status: Competition['status'] = standings.length || matches.length ? 'ok' : statuses.includes('unsupported') ? 'unsupported' : statuses.includes('error') ? 'error' : 'waiting'
         return {
           id: `${f.provider}:${f.competition}`,
@@ -77,10 +97,14 @@ export async function sportBoard(): Promise<Board> {
           fetchedAt: times.at(-1) ?? null,
           stale,
           status,
-          table: { fetchedAt: at(table), rows: standings },
+          table: computed ? { fetchedAt: tableAt, rows: standings, computed: true } : { fetchedAt: tableAt, rows: standings },
           matches: { fetchedAt: newestScores ? new Date(newestScores).toISOString() : null, rows: matches },
+          live: {
+            everyS: live ? (p.liveEveryS ?? (p.budget === null ? 120 : null)) : null,
+            note: f.provider === 'football-data' ? 'On football-data.org’s free plan, live scores can run a few minutes behind.' : undefined,
+          },
         }
-      })
+      }))
     return { configured: true, generatedAt: new Date().toISOString(), competitions }
   })
 }

@@ -10,6 +10,7 @@ import { Competition, Match, Sport, Standing, byWinRate, hasScore, inPlay, useSp
 import { ago } from '@/live/webTrends'
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { useEdition } from '@/lib/edition'
+import { MatchState, Score, kickoffLabel } from '@/components/sport/live'
 
 /** Freshness label. `stale` data stays visible with its age; `off` has no provider yet. */
 export function Freshness({ state = 'fresh', children }: { state?: 'fresh' | 'stale' | 'off'; children: React.ReactNode }) {
@@ -134,19 +135,7 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
   )
 }
 
-const dayKey = (d: Date) => d.toLocaleDateString('en-CA')
-/** "Today 15:00", "Tomorrow 20:45", "Sat 29 Nov 16:30", in the reader's own time zone. */
-export function kickoffLabel(iso: string) {
-  const d = new Date(iso)
-  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-  const now = new Date()
-  const tomorrow = new Date(now.getTime() + 86400000)
-  const yesterday = new Date(now.getTime() - 86400000)
-  if (dayKey(d) === dayKey(now)) return `Today ${time}`
-  if (dayKey(d) === dayKey(tomorrow)) return `Tomorrow ${time}`
-  if (dayKey(d) === dayKey(yesterday)) return `Yesterday ${time}`
-  return `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`
-}
+export { kickoffLabel }
 
 /** What to say where the score goes: the minute in play, "FT", or why there is no match. */
 export function matchState(m: Match) {
@@ -158,8 +147,11 @@ export function matchState(m: Match) {
   return kickoffLabel(m.kickoff)
 }
 
-/** One match: teams and score (or kickoff time), the winner in bold, the minute in signal red while in play. */
-export function MatchRow({ m, dark = false }: { m: Match; dark?: boolean }) {
+/**
+ * One match: teams and score (or kickoff time), the winner in bold, the minute in signal red while in
+ * play. With `compId` the score flashes when it changes live.
+ */
+export function MatchRow({ m, dark = false, compId }: { m: Match; dark?: boolean; compId?: string }) {
   const scored = hasScore(m)
   const homeWon = m.status === 'ft' && scored && m.hs! > m.as!
   const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
@@ -168,15 +160,15 @@ export function MatchRow({ m, dark = false }: { m: Match; dark?: boolean }) {
       <span className={twMerge('truncate', homeWon && 'font-semibold')}>{m.home}</span>
       {scored ? (
         <span className="flex items-baseline gap-1.5 tabular-nums">
-          <b className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.hs}</b>
+          {compId ? <Score compId={compId} m={m} side="home" className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')} /> : <b className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.hs}</b>}
           <span className="text-muted">–</span>
-          <b className={twMerge('text-[20px]', homeWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.as}</b>
+          {compId ? <Score compId={compId} m={m} side="away" className={twMerge('text-[20px]', homeWon ? 'font-normal text-muted' : 'font-extrabold')} /> : <b className={twMerge('text-[20px]', homeWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.as}</b>}
         </span>
       ) : (
         <span className="text-muted">v</span>
       )}
       <span className={twMerge('truncate text-right', awayWon && 'font-semibold')}>{m.away}</span>
-      <span className={twMerge('col-span-3 -mt-1 text-center text-[12px]', inPlay(m) ? 'font-semibold text-signal' : 'text-muted')}>{matchState(m)}</span>
+      <span className="col-span-3 -mt-1 flex justify-center">{inPlay(m) ? <MatchState m={m} /> : <span className="text-[12px] text-muted">{matchState(m)}</span>}</span>
     </li>
   )
 }
@@ -332,7 +324,7 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
         body: (
           <>
             <SportFreshness comp={c} sample={sample} />
-            <ul>{recent.map((m) => <MatchRow key={m.id} m={m} />)}</ul>
+            <ul>{recent.map((m) => <MatchRow key={m.id} m={m} compId={c.id} />)}</ul>
             <Note><SportCredit comp={c} sample={sample} /></Note>
           </>
         ),

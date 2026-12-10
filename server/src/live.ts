@@ -35,6 +35,13 @@ const PUBLIC_TOPICS = new Set(['wire', 'trends', 'webtrends', 'content', 'sport'
 PUBLIC_TOPICS.add('weather')
 // Headlines from around the web: a list changed (pages refetch only their own list).
 PUBLIC_TOPICS.add('headlines')
+// Live sport: 'sport.live' carries the matches that just changed (scores, minute, status; no reader
+// data, nothing private), sent at once rather than as a nudge. 'sport-detail': a match centre's
+// stats or timeline were updated.
+PUBLIC_TOPICS.add('sport.live')
+PUBLIC_TOPICS.add('sport-detail')
+/** Topics sent on with their data, straight away. Everything else is a bare nudge, held for a moment. */
+const PASS_THROUGH = new Set(['sport.live'])
 // News leads (server/src/leads): 'leads' is staff only and must never be added above.
 const STAFF_ONLY_TOPICS = new Set(['leads'])
 for (const t of STAFF_ONLY_TOPICS) if (PUBLIC_TOPICS.has(t)) throw new Error(`Live topic "${t}" is staff only`)
@@ -75,6 +82,11 @@ function onMessage(m: BusMessage) {
     const d = { storyId: (m.d as any).storyId as string, id: Number((m.d as any).id) || 0 }
     for (const c of clients) if (!c.admin && c.story === d.storyId) send(c, { t: 'comments', d })
     nudge('comments')
+    return
+  }
+  if (PASS_THROUGH.has(m.t) && PUBLIC_TOPICS.has(m.t)) {
+    // Without data (too big for the bus) it is still a signal: pages reload the scoreboard.
+    broadcast(m.d === undefined ? { t: m.t } : { t: m.t, d: m.d }, 'all')
     return
   }
   if (m.t === 'event') {

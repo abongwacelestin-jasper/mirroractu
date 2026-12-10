@@ -63,6 +63,9 @@
  *   SPORT_BUDGET_THESPORTSDB_PER_MINUTE   most requests a minute, under the plan's 120  (100)
  *   SPORT_BUDGET_APISPORTS_FOOTBALL / _BASKETBALL   most requests a day to each      (92)
  *   SPORT_SEASON_FOOTBALL / _BASKETBALL   force a season ("2026", "2026-2027"). Default: worked out from the date
+ *   SPORT_ANALYTICS       "off" skips the extra analytics requests: football-data.org's whole season and
+ *                         top scorers (4 + 4 a day per league), API-Football's top scorers (1 a day)   (on)
+ *   SPORT_THESPORTSDB_DETAILS  "off" fetches no match stats, timelines or line-ups from TheSportsDB v2 (on)
  *
  * Weather (server/src/weather): MET Norway's Locationforecast, for the city of each country edition.
  * Readers never cause a request to MET; the site reads only what the engine stored.
@@ -225,6 +228,8 @@ export const config = {
       budget: { 'apisports-football': int('SPORT_BUDGET_APISPORTS_FOOTBALL', 92), 'apisports-basketball': int('SPORT_BUDGET_APISPORTS_BASKETBALL', 92) } as Record<string, number>,
       seasonFootball: (env.SPORT_SEASON_FOOTBALL ?? '').trim(),
       seasonBasketball: (env.SPORT_SEASON_BASKETBALL ?? '').trim(),
+      analytics: !/^(off|false|0|no)$/i.test(env.SPORT_ANALYTICS ?? ''),
+      thesportsdbDetails: !/^(off|false|0|no)$/i.test(env.SPORT_THESPORTSDB_DETAILS ?? ''),
     }
   })(),
   /** Weather from MET Norway. `ready` is false when off, or in production without a User-Agent. */
