@@ -833,6 +833,7 @@ reporting"* and *"Headlines via GNews"*.
 |---|---|
 | `HEADLINES` | `off` stops fetching and hides every headline block. Otherwise on whenever `GNEWS_API_KEY` is set |
 | `GNEWS_HEADLINES_BUDGET` | The headlines' share of the GNews quota (default 650) |
+| `GNEWS_SEARCH_BUDGET` | GNews searches a day for reader searches with few results in our database; what they find is kept and searchable (default 150) |
 | `HEADLINES_IMAGES` | `off` hides the outlets' pictures (default on) |
 | `VITE_STALE_AFTER_HOURS` | Build time: after how many hours our newest story stops leading (default 36) |
 

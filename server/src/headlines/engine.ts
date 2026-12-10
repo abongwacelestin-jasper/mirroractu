@@ -23,6 +23,7 @@
  * "gnews:headlines"), so a restart carries on where it left off.
  */
 import type pg from 'pg'
+import { createHash } from 'node:crypto'
 
 import { bump, cached } from '../cache'
 import { publish } from '../bus'
@@ -463,6 +464,49 @@ export async function headlineItem(id: string): Promise<ItemAnswer | null> {
       coverage,
     }
   })
+}
+
+/** Who asks GNews on behalf of reader searches (its own line in the usage table). */
+export const SEARCH_CALLER = 'gnews:search'
+
+/** The GNews query for a reader's search terms: every word must appear. Terms are letters and digits only. */
+export const gnewsSearchQuery = (terms: string[]) =>
+  terms
+    .map((t) => t.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter((t) => t.length > 1)
+    .slice(0, 6)
+    .map((t) => `"${t}"`)
+    .join(' AND ')
+
+/**
+ * When our database has little for a search, ask GNews once and keep what it finds (as headlines
+ * like any other: metadata only, never the article's text). The same question is asked at most
+ * once every six hours, within its own daily budget and what is left of the account's quota.
+ * Returns how many headlines were stored. Never throws.
+ */
+export async function topUpSearch(terms: string[]): Promise<number> {
+  const query = gnewsSearchQuery(terms)
+  if (!headlinesOn() || !query) return 0
+  try {
+    return await cached('gsearch', createHash('sha1').update(query).digest('hex'), 6 * HOUR, async () => {
+      const paused = await one<{ paused: boolean }>('SELECT coalesce(paused_until > now(), false) AS paused FROM leads_state WHERE provider = $1', [CALLER])
+      if (paused?.paused) return 0
+      const left = budgetLeft(config.headlines.searchBudget, (await usageToday(SEARCH_CALLER)).requests, config.leads.gnews.quota, await accountUsedToday('gnews'))
+      if (left < 1) return 0
+      await countUsage(SEARCH_CALLER, 'requests')
+      const got = await fetchGNews({ endpoint: 'search', q: query, sortby: 'publishedAt', max: config.leads.gnews.max }, config.leads.gnews.apiKey, {
+        timeoutMs: 6000,
+        parse: { descriptionMax: DESCRIPTION_READ, image: true },
+      })
+      const items = toItems(got.articles, await blockedTerms(), null)
+      await storeItems('search', items, false)
+      return items.length
+    })
+  } catch (e: any) {
+    await countUsage(SEARCH_CALLER, 'errors').catch(() => {})
+    if (config.logLevel === 'debug') console.warn('Search top-up failed:', e?.message ?? e)
+    return 0
+  }
 }
 
 /** Headlines kept in the last week whose title or description has every word searched for. Database only: never a GNews request. */

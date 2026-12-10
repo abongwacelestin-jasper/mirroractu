@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 import { checkDetails } from './check-details'
 import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './search'
+import { gnewsSearchQuery } from './engine'
 import { indexNowBody } from '../indexnow'
 import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
 import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
@@ -286,6 +287,13 @@ assert.equal(tsQueryText(['kenya', 'oil']), "'kenya' & 'oil':*")
 assert.equal(tsQueryText(['g', '7']), "'g' & '7'")
 assert.ok(searchTerms('a b c d e f g h i j k l').length <= 8)
 assert.ok(!/['&|!:()<>\\]/.test(searchTerms(`'"&|!:()<>\\ test`).join('')))
+
+// A reader's search sent on to GNews: every word quoted and required; nothing of GNews's own syntax gets through.
+assert.equal(gnewsSearchQuery(['kagame']), '"kagame"')
+assert.equal(gnewsSearchQuery(['côte', 'divoire']), '"côte" AND "divoire"')
+assert.equal(gnewsSearchQuery(['a"b', 'or', 'x)']), '"ab" AND "or"')
+assert.equal(gnewsSearchQuery([]), '')
+assert.ok(gnewsSearchQuery('a1 b2 c3 d4 e5 f6 g7 h8'.split(' ')).split(' AND ').length <= 6)
 
 const detailsChecked = await checkDetails()
 console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min; ${detailsChecked}).`)

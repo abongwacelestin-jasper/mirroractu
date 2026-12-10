@@ -281,6 +281,8 @@ export const config = {
   headlines: {
     on: !/^(off|false|0|no)$/i.test((env.HEADLINES ?? '').trim()),
     budget: int('GNEWS_HEADLINES_BUDGET', 650),
+    /** GNews searches a day for reader searches our own database cannot answer well (results are then kept). */
+    searchBudget: int('GNEWS_SEARCH_BUDGET', 150),
     /** The publisher's picture with each headline (a link to the outlet's own file, credited). "off" hides them. */
     images: !/^(off|false|0|no)$/i.test((env.HEADLINES_IMAGES ?? '').trim()),
   },

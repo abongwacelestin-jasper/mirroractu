@@ -24,7 +24,7 @@ import { cached, redisClient } from '../cache'
 import { config } from '../config'
 import { pool, q } from '../db'
 import { blockedTerms } from '../webtrends/engine'
-import { headlinesOn, imagesOn } from './engine'
+import { headlinesOn, imagesOn, topUpSearch } from './engine'
 import { HeadlineItem, cleanItems, publicItem } from './lists'
 
 export const PAGE = 20
@@ -127,6 +127,8 @@ async function bounded<T>(fn: (run: (text: string, params: unknown[]) => Promise
 }
 
 const TIME = 'coalesce(h.published_at, h.first_seen)'
+/** Fewer results than this on a first page, and GNews is asked (engine.ts, topUpSearch). */
+export const THIN = 8
 
 /** Filters shared by every headline query, as SQL and parameters (numbered from `start`). */
 function itemFilters(p: SearchParams, start: number) {
@@ -155,7 +157,14 @@ export async function search(p: SearchParams): Promise<SearchAnswer> {
   const empty: SearchAnswer = { q: norm, configured: headlinesOn(), images: imagesOn(), fuzzy: false, stories: [], items: [], outlets: [], next: null }
   if (!terms.length) return empty
   const key = JSON.stringify([terms, p.desk ?? '', p.country ?? '', p.outlet ?? '', p.from ?? '', p.to ?? '', sort, offset, imagesOn()])
-  return cached('headlines', `site-search:${createHash('sha1').update(key).digest('hex')}`, 30, () => runSearch({ ...p, sort }, terms, offset, empty))
+  return cached('headlines', `site-search:${createHash('sha1').update(key).digest('hex')}`, 30, async () => {
+    const first = await runSearch({ ...p, sort }, terms, offset, empty)
+    // Little in our own database for this: ask GNews once, keep what it finds, and search again.
+    if (offset === 0 && !p.outlet && !p.from && !p.to && first.items.length + first.stories.length < THIN && (await topUpSearch(terms)) > 0) {
+      return runSearch({ ...p, sort }, terms, offset, empty)
+    }
+    return first
+  })
 }
 
 async function runSearch(p: SearchParams, terms: string[], offset: number, empty: SearchAnswer): Promise<SearchAnswer> {
@@ -207,13 +216,13 @@ async function runSearch(p: SearchParams, terms: string[], offset: number, empty
       [tq, PAGE + 1, offset, hlOpts, snipOpts, ...f.params]
     )
     // Nothing at all: close matches on the title, if trigrams are available.
-    if (!rows.length && offset === 0 && !stories.length && (await hasTrgm())) {
+    if (!rows.length && offset === 0 && !stories.length && terms.every((t) => t.length >= 5) && (await hasTrgm())) {
       const g = itemFilters(p, 3)
       rows = await run(
         `SELECT h.id, h.url, h.title, h.description, h.image, h.source_name, h.source_url, h.published_at, h.lang, h.country, h.lists,
                 NULL AS hl, h.description AS snip, '[]'::jsonb AS outlets
-         FROM headline_items h WHERE ma_unaccent($1) <% ma_unaccent(lower(h.title)) ${g.sql}
-         ORDER BY word_similarity(ma_unaccent($1), ma_unaccent(lower(h.title))) DESC, ${TIME} DESC LIMIT $2`,
+         FROM headline_items h WHERE ma_unaccent($1) <<% ma_unaccent(lower(h.title)) AND strict_word_similarity(ma_unaccent($1), ma_unaccent(lower(h.title))) >= 0.6 ${g.sql}
+         ORDER BY strict_word_similarity(ma_unaccent($1), ma_unaccent(lower(h.title))) DESC, ${TIME} DESC LIMIT $2`,
         [terms.join(' '), PAGE, ...g.params]
       )
       fuzzy = rows.length > 0
