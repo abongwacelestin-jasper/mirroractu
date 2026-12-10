@@ -91,6 +91,7 @@ for (const d of ['climate', 'africa']) {
   assert.ok(p.get('q')!.length <= 200, `${d}: GNews allows 200 characters in q`)
   assert.equal(p.get('lang'), 'en')
   assert.equal(p.get('sortby'), 'publishedAt')
+  assert.equal(p.get('in'), 'title', `${d}: titles only`)
 }
 assert.equal(deskList('nowhere'), null)
 assert.equal(listKeyFor('rw', null), 'ed:RW')

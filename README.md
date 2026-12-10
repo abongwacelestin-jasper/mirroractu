@@ -767,7 +767,7 @@ quota. `npx tsx src/leads/check.ts` (in `server/`) checks both parsers offline.
 `server/src/headlines/`, `src/components/feed/Headlines.tsx`. **Public.** Other outlets' headlines from GNews, so the
 site never looks stale between our own stories: on the front page for the reader's edition, and in the side column of
 every desk page (worldwide, in English: by GNews category, or for Africa and Climate, which have no category, a
-search). A desk with no stories of ours yet shows its headlines in the main column instead of the side. Each headline names its outlet and links to the original in a new tab
+search in titles). A desk with no stories of ours yet shows its headlines in the main column instead of the side. Each headline names its outlet and links to the original in a new tab
 (`rel="noopener noreferrer nofollow"`). The panel says *"Not MirrorActu reporting"* and *"Headlines via GNews"*.
 
 - **Stored and shown**: title, link, outlet name and address, time, language. Never the article's text, description or

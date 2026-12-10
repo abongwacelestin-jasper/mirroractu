@@ -44,7 +44,7 @@ export function editionList(code: string, max = 25): ListDef | null {
   return request ? { key: `ed:${c}`, name: country.name, request } : null
 }
 
-/** Desks with no GNews category of their own: a search in titles and descriptions, newest first. */
+/** Desks with no GNews category of their own: a search in titles only (descriptions mention "Africa" or "emissions" in passing), newest first. */
 export const DESK_SEARCH: Record<string, string> = {
   africa: 'Africa OR African OR "African Union" OR ECOWAS OR "East African Community" OR SADC',
   climate: '"climate change" OR "global warming" OR emissions OR drought OR "extreme weather" OR "renewable energy"',
@@ -55,7 +55,7 @@ export function deskList(desk: string, max = 25): ListDef | null {
   const category = DESK_CATEGORY[desk]
   if (category) return { key: `desk:${desk}`, name: desk, request: { endpoint: 'top-headlines', category, lang: 'en', max } }
   const q = DESK_SEARCH[desk]
-  return q ? { key: `desk:${desk}`, name: desk, request: { endpoint: 'search', q, lang: 'en', in: ['title', 'description'], sortby: 'publishedAt', max } } : null
+  return q ? { key: `desk:${desk}`, name: desk, request: { endpoint: 'search', q, lang: 'en', in: ['title'], sortby: 'publishedAt', max } } : null
 }
 
 const DESKS = [...Object.keys(DESK_CATEGORY), ...Object.keys(DESK_SEARCH)]
