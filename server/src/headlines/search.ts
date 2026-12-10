@@ -29,6 +29,7 @@ import { HeadlineItem, cleanItems, publicItem } from './lists'
 
 export const PAGE = 20
 export const MAX_OFFSET = 200
+/** At most this many matches are ranked and counted (the count then reads "3,000 or more"). */
 export const CANDIDATES = 3000
 /** Shown under "Searched on MirrorActu now" only when this many different people searched it in a day. */
 export const POPULAR_MIN_SESSIONS = 3
@@ -99,6 +100,10 @@ export type SearchAnswer = {
   stories: StoryHit[]
   items: HeadlineHit[]
   outlets: { name: string; n: number }[]
+  /** Every headline that matches (first page only; at most CANDIDATES), plus our stories found. Null on later pages. */
+  total: number | null
+  /** How many of those are in each desk (first page only). */
+  desks: { id: string; n: number }[]
   next: string | null
 }
 
@@ -154,7 +159,7 @@ export async function search(p: SearchParams): Promise<SearchAnswer> {
   const terms = searchTerms(norm)
   const offset = Math.min(MAX_OFFSET, Math.max(0, Number.parseInt(p.cursor ?? '0', 10) || 0))
   const sort = p.sort === 'newest' ? 'newest' : 'relevance'
-  const empty: SearchAnswer = { q: norm, configured: headlinesOn(), images: imagesOn(), fuzzy: false, stories: [], items: [], outlets: [], next: null }
+  const empty: SearchAnswer = { q: norm, configured: headlinesOn(), images: imagesOn(), fuzzy: false, stories: [], items: [], outlets: [], total: null, desks: [], next: null }
   if (!terms.length) return empty
   const key = JSON.stringify([terms, p.desk ?? '', p.country ?? '', p.outlet ?? '', p.from ?? '', p.to ?? '', sort, offset, imagesOn()])
   return cached('headlines', `site-search:${createHash('sha1').update(key).digest('hex')}`, 30, async () => {
@@ -211,7 +216,9 @@ async function runSearch(p: SearchParams, terms: string[], offset: number, empty
        SELECT r.id, r.url, r.title, r.description, r.image, r.source_name, r.source_url, r.published_at, r.lang, r.country, r.lists,
               ts_headline('simple', r.title, x.tq, $4) AS hl,
               CASE WHEN r.description IS NULL THEN NULL ELSE ts_headline('simple', r.description, x.tq, $5) END AS snip,
-              ${offset === 0 ? '(SELECT coalesce(jsonb_agg(o ORDER BY o.n DESC, o.name), \'[]\') FROM (SELECT source_name AS name, count(*)::int AS n FROM c WHERE source_name IS NOT NULL GROUP BY source_name ORDER BY count(*) DESC LIMIT 12) o)' : "'[]'::jsonb"} AS outlets
+              ${offset === 0 ? '(SELECT coalesce(jsonb_agg(o ORDER BY o.n DESC, o.name), \'[]\') FROM (SELECT source_name AS name, count(*)::int AS n FROM c WHERE source_name IS NOT NULL GROUP BY source_name ORDER BY count(*) DESC LIMIT 12) o)' : "'[]'::jsonb"} AS outlets,
+              ${offset === 0 ? '(SELECT count(*)::int FROM c)' : 'NULL::int'} AS total,
+              ${offset === 0 ? "(SELECT coalesce(jsonb_agg(d ORDER BY d.n DESC, d.id), '[]') FROM (SELECT substr(l, 6) AS id, count(DISTINCT c.id)::int AS n FROM c, unnest(c.lists) l WHERE l LIKE 'desk:%' GROUP BY 1) d)" : "'[]'::jsonb"} AS desks
        FROM ranked r, x ORDER BY ${newest ? 'r.t DESC, r.id' : 'r.score DESC, r.t DESC, r.id'}`,
       [tq, PAGE + 1, offset, hlOpts, snipOpts, ...f.params]
     )
@@ -220,7 +227,7 @@ async function runSearch(p: SearchParams, terms: string[], offset: number, empty
       const g = itemFilters(p, 3)
       rows = await run(
         `SELECT h.id, h.url, h.title, h.description, h.image, h.source_name, h.source_url, h.published_at, h.lang, h.country, h.lists,
-                NULL AS hl, h.description AS snip, '[]'::jsonb AS outlets
+                NULL AS hl, h.description AS snip, '[]'::jsonb AS outlets, NULL::int AS total, '[]'::jsonb AS desks
          FROM headline_items h WHERE ma_unaccent($1) <<% ma_unaccent(lower(h.title)) AND strict_word_similarity(ma_unaccent($1), ma_unaccent(lower(h.title))) >= 0.6 ${g.sql}
          ORDER BY strict_word_similarity(ma_unaccent($1), ma_unaccent(lower(h.title))) DESC, ${TIME} DESC LIMIT $2`,
         [terms.join(' '), PAGE, ...g.params]
@@ -251,6 +258,8 @@ async function runSearch(p: SearchParams, terms: string[], offset: number, empty
         .map((s) => ({ id: s.id, slug: s.slug, path: `/story/${s.slug}`, title: s.h, titleHl: s.hl ?? s.h, snippet: s.snip ?? '', cat: s.cat ?? null, date: s.d })),
       items,
       outlets: (rows[0]?.outlets ?? []) as { name: string; n: number }[],
+      total: offset > 0 ? null : fuzzy ? rows.length : (rows[0]?.total ?? 0) + stories.length,
+      desks: (rows[0]?.desks ?? []) as { id: string; n: number }[],
       next: more ? String(offset + PAGE) : null,
     }
   })

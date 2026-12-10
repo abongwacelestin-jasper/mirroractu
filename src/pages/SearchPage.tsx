@@ -53,7 +53,14 @@ const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 
 type StoryHit = { id: string; path: string; title: string; titleHl: string; snippet: string; cat: string | null; date: string }
 type ItemHit = Headline & { titleHl: string; snippet: string | null; desks: string[] }
-type Answer = { q: string; fuzzy: boolean; stories: StoryHit[]; items: ItemHit[]; outlets: { name: string; n: number }[]; next: string | null }
+/** "1,284", "3,000+" at the counting cap, or what is loaded with "+" when the server gave no total. */
+const COUNT_CAP = 3000
+function countText(total: number | null, loaded: number, more: boolean): string {
+  if (total == null) return `${loaded.toLocaleString('en')}${more ? '+' : ''}`
+  return total >= COUNT_CAP ? `${COUNT_CAP.toLocaleString('en')}+` : total.toLocaleString('en')
+}
+
+type Answer = { q: string; fuzzy: boolean; stories: StoryHit[]; items: ItemHit[]; outlets: { name: string; n: number }[]; total?: number | null; desks?: { id: string; n: number }[]; next: string | null }
 type State = { key: string; answer: Answer | null; loading: boolean; more: boolean; error: string | null }
 
 function apiPath(a: Ask, extra: Record<string, string> = {}) {
@@ -324,7 +331,7 @@ export function SearchPage() {
 
       <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6' : 'pt-8 sm:pt-10')}>
         <p id="search-status" aria-live="polite" className="sr-only">
-          {typed ? (live.loading ? 'Searching' : found ? `${found}${live.answer?.next ? ' or more' : ''} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
+          {typed ? (live.loading ? 'Searching' : found ? `${countText(live.answer?.total ?? null, found, !!live.answer?.next)} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
         </p>
         {typed ? (
           <Results ask={ask} live={live} items={items} stories={stories} filtersOn={filtersOn} set={set} go={go} remember={remember} footRef={foot} pool={pool} />
@@ -359,15 +366,17 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
   const pictures = useMemo(() => rest.map((g) => g.lead).filter((h) => !!h.image).slice(0, 14), [groups])
   const deskOf = (h: ItemHit) => h.desks.find(isDesk) ?? null
   const desks = useMemo(() => {
+    // Counted by the server over every match, like the outlets, so the numbers agree with the total.
     const n = new Map<string, number>()
-    for (const h of items) for (const d of h.desks.filter(isDesk)) n.set(d, (n.get(d) ?? 0) + 1)
-    if (ask.desk && !n.has(ask.desk)) n.set(ask.desk, 0)
+    if (a?.desks) for (const d of a.desks) if (isDesk(d.id)) n.set(d.id, d.n)
+    else for (const h of items) for (const d of h.desks.filter(isDesk)) n.set(d, (n.get(d) ?? 0) + 1)
+    if (ask.desk && !n.has(ask.desk)) n.set(ask.desk, a?.total ?? 0)
     return [...n.entries()].sort((x, y) => y[1] - x[1]).map(([id, c]) => ({ id, name: categoryName(id as CategoryId), n: c }))
-  }, [items, ask.desk])
+  }, [a?.desks, a?.total, items, ask.desk])
   const outlets = useMemo(() => {
     const list = (a?.outlets ?? []).filter((o) => o.n > 0).slice(0, 10)
-    return ask.outlet && !list.some((o) => o.name === ask.outlet) ? [{ name: ask.outlet, n: items.length }, ...list] : list
-  }, [a?.outlets, ask.outlet, items.length])
+    return ask.outlet && !list.some((o) => o.name === ask.outlet) ? [{ name: ask.outlet, n: a?.total ?? items.length }, ...list] : list
+  }, [a?.outlets, a?.total, ask.outlet, items.length])
   const iconFor = (name: string) => items.find((h) => h.source.name === name)
   const deskName = (h: ItemHit) => {
     const d = deskOf(h)
@@ -389,8 +398,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               <>No exact matches. Close matches for <b className="text-ink">“{ask.q.trim()}”</b></>
             ) : (
               <>
-                <b className="tabular-nums text-ink">{items.length + stories.length}{a?.next ? '+' : ''}</b> results for <b className="text-ink">“{ask.q.trim()}”</b>
-                {groups.length < items.length && <span>, {groups.length} stories</span>}
+                <b className="tabular-nums text-ink">{countText(a?.total ?? null, items.length + stories.length, !!a?.next)}</b> {(a?.total ?? items.length + stories.length) === 1 ? 'result' : 'results'} for <b className="text-ink">“{ask.q.trim()}”</b>
                 {filtersOn && <span> with filters</span>}
               </>
             )}

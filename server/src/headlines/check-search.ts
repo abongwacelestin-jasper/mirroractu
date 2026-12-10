@@ -59,6 +59,13 @@ assert.ok(k.titleHl.includes(`${S.HL_START}${tag}${S.HL_END}`) && k.titleHl.repl
 assert.ok(k.desks.includes('business'))
 // Outlet facets on the first page.
 assert.ok(r.outlets.some((o) => o.name === 'Outlet 0' && o.n >= 15))
+// One true total over every match, and facets that agree with it.
+const realTotal = (await one<{ n: number }>("SELECT count(*)::int AS n FROM headline_items WHERE search_tsv @@ to_tsquery('simple', ma_unaccent($1))", [S.tsQueryText(S.searchTerms(tag))]))!.n
+assert.equal(r.total, realTotal, 'total counts every match')
+assert.ok(r.total! > r.items.length, 'total is more than the first page')
+assert.equal(r.outlets.reduce((a, o) => a + o.n, 0) <= r.total!, true)
+assert.ok(r.desks.every((d) => d.n <= r.total!) && r.desks.some((d) => d.id === 'business'))
+assert.equal((await S.search({ q: tag, sort: 'relevance', cursor: String(S.PAGE) })).total, null, 'later pages carry no total')
 
 // The prefix of the last word, and two words together.
 r = await S.search({ q: `kenya ${tag.slice(0, -2)}` })
