@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { checkDetails } from './check-details'
 import { indexNowBody } from '../indexnow'
 import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
-import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -107,6 +107,10 @@ assert.ok(!JSON.stringify(publicItem(stored, true)).includes('SECRET'), 'content
   const b = indexNowBody(['a-story', 'a-story', ''], 'https://mirroractu.net', 'k'.repeat(32))
   assert.deepEqual(b, { host: 'mirroractu.net', key: 'k'.repeat(32), keyLocation: `https://mirroractu.net/${'k'.repeat(32)}.txt`, urlList: ['https://mirroractu.net/story/a-story', 'https://mirroractu.net/'] })
 }
+// Bot checks and error pages read instead of an article are not headlines.
+for (const t of ['Checking your browser', 'Just a moment...', 'Access Denied', 'Attention Required! | Cloudflare', '404 Not Found']) assert.ok(NOT_AN_ARTICLE.test(t), t)
+for (const t of ['Arsenal check on Saka before Wolves trip', 'Kenya denies access to protesters', 'Just a moment of silence: Kigali remembers', 'Access denied to opposition candidate, party says']) assert.ok(!NOT_AN_ARTICLE.test(t), t)
+assert.equal(cleanItems([{ title: 'Checking your browser', url: 'https://a.example/x', source: { name: 'A', url: null } }, { title: 'A real headline about Kigali', url: 'https://b.example/y', source: { name: 'B', url: null } }], []).length, 1)
 // Outlet icons and logos sent as the picture are dropped; real photos are kept.
 for (const u of ['https://s.yimg.com/cv/apiv2/default/icons/favicon_y24_48x48.svg', 'https://x.example/favicon.ico', 'https://x.example/img/site-logo.png', 'https://x.example/default-image.jpg']) assert.ok(isIconImage(u), u)
 for (const u of ['https://www.sportsnet.ca/wp-content/uploads/2026/12/Leafs-1.jpg', 'https://img1.hscicdn.com/image/upload/f_auto/lsci/db/PICTURES/CMS/400700/400758.6.jpg', 'https://x.example/2026/12/catalogue-launch.jpg']) assert.ok(!isIconImage(u), u)

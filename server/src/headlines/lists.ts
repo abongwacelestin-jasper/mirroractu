@@ -148,8 +148,14 @@ export function nearSame(a: string, b: string) {
 
 const blockedBy = (i: Pick<HeadlineItem, 'title' | 'url' | 'source'>, blocked: string[]) => {
   const t = i.title.toLowerCase()
-  return ALWAYS_BLOCKED.test(i.title) || ALWAYS_BLOCKED.test(i.url) || GAMBLING.test(`${i.title} ${i.url} ${i.source.name ?? ''} ${i.source.url ?? ''}`) || blocked.some((b) => t.includes(b))
+  return NOT_AN_ARTICLE.test(i.title.trim()) || ALWAYS_BLOCKED.test(i.title) || ALWAYS_BLOCKED.test(i.url) || GAMBLING.test(`${i.title} ${i.url} ${i.source.name ?? ''} ${i.source.url ?? ''}`) || blocked.some((b) => t.includes(b))
 }
+
+/**
+ * Page titles that are not headlines: a bot check, an error or a consent wall that a news index
+ * read instead of the article (e.g. "Checking your browser" from a site behind a challenge page).
+ */
+export const NOT_AN_ARTICLE = /^(checking your browser|just a moment|attention required|access denied|are you a robot|verify(ing)? (you are|that you are) (a )?human|security check|please wait|one more step|403 forbidden|404 not found|page not found|error \d{3}|forbidden|not found|before you continue)[\s.!…]*([|·:–—-].{0,60})?$/i
 
 /** Filter, de-duplicate and cut a list. Run on every answer, and again when a list is served (the editors' words may have changed). */
 export function cleanItems<T extends Pick<HeadlineItem, 'title' | 'url' | 'source'>>(items: T[], blocked: string[], max = LIST_MAX): T[] {
