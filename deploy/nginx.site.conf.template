@@ -151,7 +151,7 @@ server {
   # ---------- Search engines and link previews ----------
   # robots.txt, the sitemaps and the RSS feed are written by the API from what is published.
   # <key>.txt is the IndexNow key file (INDEXNOW_KEY); any other .txt name answers 404.
-  location ~ ^/(robots\.txt|sitemap\.xml|news-sitemap\.xml|feed\.xml|[A-Za-z0-9-]{8,128}\.txt)$ {
+  location ~ ^/(robots\.txt|sitemap\.xml|news-sitemap\.xml|feed\.xml|[A-Za-z0-9-]+\.txt)$ {
     resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
     set $api_upstream ${API_UPSTREAM};
     rewrite ^/(.*)$ /api/v1/seo/$1 break;
