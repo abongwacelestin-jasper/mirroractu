@@ -31,7 +31,7 @@ import { RightRail, useWide } from '@/components/layout/Shell'
  * reader cares about. A time spine runs down the left; the reader's place from last time is marked
  * across it ("You're up to date"). Between headlines from other outlets sit our own stories, polls,
  * live scores, what is trending and where readers are talking. Everything it learns stays in the
- * browser (src/lib/affinity.ts).
+ * browser, and with the reader's account while signed in (src/lib/affinity.ts, src/lib/sync.ts).
  */
 
 type Mode = 'for-you' | 'latest' | CategoryId

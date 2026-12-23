@@ -62,8 +62,8 @@ const ROWS: Row[] = [
     : []),
   {
     what: 'Reader account and comments',
-    data: 'Your email address, the display name you choose, the comments you post and when, your confirmation that you are 18 or over and that you accepted the terms and community guidelines (which version, and when), reports you make, and moderation decisions about your comments. A one-way hash of your IP address is stored with each comment.',
-    why: 'To let you sign in and comment, to moderate comments, and to prevent spam and abuse. The IP hash lets moderators link abusive comments without storing the address itself.',
+    data: 'Your email address, the display name you choose, the comments you post and when, your confirmation that you are 18 or over and that you accepted the terms and community guidelines (which version, and when), reports you make, and moderation decisions about your comments. While you are signed in: the stories and headlines you saved, the desks you follow, what For you has learned you read, and your For you streak. A one-way hash of your IP address is stored with each comment.',
+    why: 'To let you sign in and comment, to keep what you saved and follow with you on every device you sign in on, to moderate comments, and to prevent spam and abuse. The IP hash lets moderators link abusive comments without storing the address itself.',
     basis: 'The agreement you accept when you create an account (the terms), and our legitimate interest in keeping the comments safe. Some moderation records are kept to meet legal duties about illegal content.',
     kept: 'Until you delete your account. The IP hash is erased after 90 days. Sign-in links expire after 15 minutes and sign-in sessions after 90 days. When you delete a comment its text is removed within 30 days.',
   },
@@ -149,8 +149,8 @@ export function LegalPage() {
             </div>
             <h3 className="!mt-8 text-[18px] font-semibold">In your browser</h3>
             <p>
-              Your preferences (saved stories, followed desks, edition, text size, your privacy choice and the like) are kept in your own browser, not on our servers; they are listed under{' '}
-              <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>. If you sign in to comment, a cookie keeps you signed in.
+              Your preferences (saved stories, followed desks, edition, text size, your privacy choice and the like) are kept in your own browser; they are listed under{' '}
+              <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>. While you are signed in to a reader account, your saved stories and headlines, followed desks, what For you has learned and your streak are also kept with your account, so they follow you to another device; signed out, none of it is sent to us. If you sign in, a cookie keeps you signed in.
               The site also keeps a copy of the last edition it loaded, so it can still be read offline.
             </p>
             <h3 className="!mt-8 text-[18px] font-semibold">Who else handles it</h3>
@@ -248,15 +248,16 @@ const LABELS: Record<string, string> = {
   'ma-country': 'Country edition you chose',
   'ma-country-geo': 'Country found by lookup',
   'ma-place': 'Your town: the one you chose, or the listed town nearest your device when you pressed "Use my location" (never your exact position)',
-  'ma-follow': 'Desks you follow',
-  'ma-affinity': 'What For you has learned you read most (desks and outlets)',
-  'ma-streak': 'Days in a row you opened For you',
+  'ma-follow': 'Desks you follow (also kept with your account when you are signed in)',
+  'ma-affinity': 'What For you has learned you read most (desks and outlets; also kept with your account when you are signed in)',
+  'ma-streak': 'Days in a row you opened For you (also kept with your account when you are signed in)',
   'ma-feed-seen': 'Where you left off in For you',
-  'ma-saved': 'Saved stories',
+  'ma-saved': 'Saved stories (also kept with your account when you are signed in)',
   'ma-liked': 'Liked stories',
   'ma-read': 'Stories you have opened',
   'ma-hidden': 'Stories hidden from your feed',
-  'ma-saved-headlines': 'Saved headlines from other outlets',
+  'ma-saved-headlines': 'Saved headlines from other outlets (also kept with your account when you are signed in)',
+  'ma-sync': 'When you saved, followed or removed each item, so your devices agree (only when you are signed in)',
   'ma-hidden-outlets': 'Outlets hidden from your headlines',
   'ma-reactions': 'Headlines you liked or disliked',
   'ma-device': 'Random id for likes without an account (only a hash is sent)',
@@ -311,7 +312,7 @@ function YourData() {
         <div className="lg:col-span-4 xl:col-span-12">
           <h2 className="text-[28px] xl:text-[24px] xl:tracking-[-0.02em]">Your data</h2>
           <p className="mt-2 text-muted xl:max-w-[62ch]">
-            Your choices on this site live in this browser, listed here. You can take a copy or erase them. Your newsletter subscription and reader account are kept on our servers: see the privacy notice above.
+            Your choices on this site live in this browser, listed here. You can take a copy or erase them. When you are signed in, your saved items, followed desks, For you tuning and streak are also kept with your account. Your newsletter subscription and reader account are kept on our servers: see the privacy notice above.
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button type="button" onClick={download} disabled={!keys.length} className="rounded-full border-2 border-ink px-4 py-2 text-[14.5px] font-semibold transition-colors hover:bg-paper disabled:opacity-40">Download a copy</button>
@@ -334,7 +335,7 @@ function YourData() {
               <button type="button" onClick={() => setConfirming(true)} disabled={!keys.length} className="rounded-full border-2 border-ink px-4 py-2 text-[14.5px] font-semibold transition-colors hover:bg-paper disabled:opacity-40">Erase everything</button>
             )}
           </div>
-          {confirming && <p className="mt-3 text-[13.5px] text-muted">This removes your saved stories, likes, followed desks, edition and privacy choice from this browser. You will be asked for your privacy choice again.</p>}
+          {confirming && <p className="mt-3 text-[13.5px] text-muted">This removes your saved stories, likes, followed desks, edition and privacy choice from this browser. You will be asked for your privacy choice again. If you are signed in, what is kept with your account comes back on your next visit; to remove that too, delete your account.</p>}
         </div>
         <div className="min-w-0 lg:col-span-8 xl:col-span-12">
           {keys.length ? (

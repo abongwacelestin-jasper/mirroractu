@@ -23,7 +23,7 @@ export function SavedPage() {
   const fresh = stories.length || headlines.length ? [] : (edition?.items ?? []).slice(0, 8)
   return (
     <>
-      <PageHeader title="Saved" intro="Stories and headlines you keep are stored in this browser only." />
+      <PageHeader title="Saved" intro="Stories and headlines you keep are stored in this browser, and with your account when you are signed in." />
       <Container className="pb-12 pt-5 xl:pt-4">
       {stories.length ? (
         <ul>

@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -78,7 +79,7 @@ const ETHICS: [string, string][] = [
   ['You choose first', 'Nothing optional runs before you decide. Deny is one tap and the same size as Accept, and no box is ticked for you.'],
   ['Your choice does not last for ever', 'We ask again after six months, and you can change it any time under Cookie settings.'],
   ['We honour Global Privacy Control', 'If your browser sends the signal, advertising by Google stays off unless you switch it on.'],
-  ['Your data stays with you', 'Saved stories, likes, reading history and your edition live in your browser. You can download or erase them.'],
+  ['Your data stays with you', 'Saved stories, likes, reading history and your edition live in your browser. You can download or erase them. When you are signed in, saved stories, followed desks and your For you habits are also kept with your account.'],
   ['Google only with permission', 'Google adverts and Google Translate load only if you allow them. Otherwise you see our own adverts and the English original.'],
   ['Machine translation is labelled', 'A translated page says so, credits Google, and offers the English original in one tap.'],
   ['No invented numbers', 'Trends are ranked by our coverage and, only for readers who allowed measurement, what is being opened. We show no like or view counts we cannot stand behind.'],
@@ -109,7 +110,7 @@ const FAQ: [string, string][] = [
   ['How do I report a mistake?', 'Use “Report a correction” on any story or on this page. Errors are corrected in the open with a dated note, and earlier versions are kept.'],
   ['Will stories stay online?', 'MirrorActu keeps its own reporting as a lasting archive with stable links. Licensed material is kept only as long as the provider’s terms allow.'],
   ['Why do some figures carry a stale warning?', 'Each data module has a freshness window. When a provider misses it, the figure stays visible with its age so nobody mistakes it for current.'],
-  ['Where are my saved stories kept?', 'In your browser only. Saved stories, followed sections and text size are not sent to a server.'],
+  ['Where are my saved stories kept?', 'In your browser. If you sign in to a reader account, saved stories and followed sections are also kept with your account, so you find them on another device. Signed out, they are not sent to a server.'],
   ['Where do the figures and headlines come from?', 'Every figure names its provider and says how old it is. Headlines from other outlets are marked “Not MirrorActu reporting” and link to the original. Where a provider is not connected, the page says so instead of showing a number.'],
 ]
 
@@ -179,18 +180,17 @@ export function StandardsPage() {
         }
       />
 
-      {/* Section nav: a scrolling strip on phones, a sticky column from 1024px. */}
-      <nav aria-label="On this page" className="no-scrollbar sticky top-[calc(90px+var(--safe-top))] z-[5] flex gap-2 overflow-x-auto border-b border-rule bg-white px-[18px] py-2.5 sm:px-6 lg:hidden">
-        {NAV.map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            aria-current={active === id ? 'true' : undefined}
-            className="flex min-h-10 items-center whitespace-nowrap rounded-full border border-rule px-3.5 text-sm aria-[current]:border-ink aria-[current]:bg-ink aria-[current]:text-white"
-          >
-            {label}
-          </a>
-        ))}
+      {/* Section nav: one dropdown below 1024px, a sticky column from there. */}
+      <nav aria-label="On this page" className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white px-[18px] py-2 sm:px-6 lg:hidden">
+        <ChoiceMenu
+          label="On this page"
+          value={active}
+          options={NAV.map(([id, label]) => ({ value: id, label }))}
+          onChange={(id) => {
+            history.replaceState(null, '', `#${id}`)
+            document.getElementById(id)?.scrollIntoView({ block: 'start' })
+          }}
+        />
       </nav>
 
       <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-12 pb-14 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)]">

@@ -45,7 +45,7 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
       </div>
       <h2 className="mt-4 pr-6 font-serif text-[32px] font-normal leading-[1.02] min-[400px]:text-[36px] sm:text-[42px]">Your data, your choice.</h2>
       <p className="mt-3 text-[15px] text-muted sm:text-[15.5px]">
-        MirrorActu works without tracking you. Saved stories, your edition and your likes stay in this browser. With your permission we would also
+        MirrorActu works without tracking you. Saved stories, your edition and your likes stay in this browser; if you sign in, what you saved and follow is also kept with your account. With your permission we would also
         use the services below. Say no and the site still works in full.
       </p>
 

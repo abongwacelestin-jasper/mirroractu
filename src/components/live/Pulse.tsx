@@ -55,10 +55,10 @@ function usePulseCells(): { kind: Kind; node: React.ReactNode }[] {
     const next = w.days[0]
     cells.push({ kind: 'weather', node: (
       <Cell key="weather" to="/live" label={`Weather, ${w.location.city}`} note={w.sample ? 'Sample data' : w.stale ? `Stale, ${ago(w.fetchedAt)}` : `MET Norway, ${ago(w.fetchedAt)}`}>
-        <span className="flex items-center gap-x-2.5 max-lg:flex-wrap">
+        <span className="flex items-center gap-2.5">
           <Icon aria-hidden="true" className="size-5 flex-none text-[color:var(--pulse-sub)]" strokeWidth={1.8} />
           <b className="font-semibold tabular-nums">{degrees(w.now.temp)}</b>
-          <span className="text-[13.5px] text-[color:var(--pulse-sub)] max-lg:basis-full lg:truncate">{label}{next ? `, tomorrow ${degrees(next.max)}` : ''}</span>
+          <span className="min-w-0 text-[13.5px] leading-tight text-[color:var(--pulse-sub)] lg:truncate">{label}{next ? `, tomorrow ${degrees(next.max)}` : ''}</span>
         </span>
       </Cell>
     ) })
@@ -75,7 +75,7 @@ function usePulseCells(): { kind: Kind; node: React.ReactNode }[] {
   if (top) {
     cells.push({ kind: 'trend', node: (
       <Cell key="trend" to="/trends" label="Rising on Google" note="Google Trends">
-        <b className="block truncate font-semibold first-letter:uppercase">{top.title}</b>
+        <b className="block font-semibold leading-snug first-letter:uppercase max-lg:line-clamp-2 lg:truncate">{top.title}</b>
       </Cell>
     ) })
   }
@@ -88,7 +88,7 @@ export function Pulse() {
   return (
     <section aria-label="Live now" className="border-t border-rule-dark bg-ink-2/60">
       <div className="mx-auto max-w-[1440px] lg:px-10 xl:px-7">
-        <ul className="no-scrollbar grid grid-cols-2 px-[18px] [--pulse-sub:var(--color-mirror-light)] max-lg:[&>li:last-child:nth-child(odd)]:col-span-2 max-lg:[&>li:nth-child(even)]:border-r-0 max-lg:[&>li:nth-child(even)>a]:pr-0 max-lg:[&>li:nth-child(n+3)]:border-t max-lg:[&>li:nth-child(odd)>a]:pl-0 sm:px-6 lg:flex lg:snap-x lg:overflow-x-auto lg:px-0 xl:grid xl:grid-cols-2 xl:overflow-visible xl:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:nth-child(even)]:border-r-0 xl:[&>li:nth-child(even)>a]:pr-0 xl:[&>li:nth-child(n+3)]:border-t xl:[&>li:nth-child(odd)>a]:pl-0">{cells.map((c) => c.node)}</ul>
+        <ul className="no-scrollbar grid grid-cols-2 overflow-hidden [--pulse-sub:var(--color-mirror-light)] max-sm:[&>li:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:flex lg:snap-x lg:overflow-x-auto xl:grid xl:grid-cols-2 xl:overflow-visible xl:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:nth-child(even)]:border-r-0 xl:[&>li:nth-child(even)>a]:pr-0 xl:[&>li:nth-child(n+3)]:border-t xl:[&>li:nth-child(odd)>a]:pl-0">{cells.map((c) => c.node)}</ul>
       </div>
     </section>
   )
@@ -148,7 +148,7 @@ function sportCell(c: Competition) {
 function MatchLine({ m, compId }: { m: Match; compId?: string }) {
   const short = (t: string) => t.split(' ').slice(-1)[0]
   return (
-    <span className="flex flex-wrap items-center gap-x-2 whitespace-nowrap">
+    <span className="flex flex-wrap items-center gap-x-2 whitespace-nowrap lg:flex-nowrap">
       <span>{short(m.home)}</span>
       <b className="font-semibold tabular-nums">{m.hs}–{m.as}</b>
       <span>{short(m.away)}</span>
@@ -174,14 +174,16 @@ function Cell({ to, label, note, live = false, children }: { to: string; label: 
     )
   }
   return (
-    <li className="min-w-0 snap-start border-r border-rule-dark last:border-r-0 first:[&>a]:pl-0 lg:flex-1">
-      <Link to={to} className="group block h-full min-w-0 px-4 py-3 transition-colors duration-150 hover:bg-white/[0.04] sm:px-5 sm:py-3.5 lg:min-w-[200px] xl:min-w-0">
+    // Below 1024px the cells are a grid (two across on phones, three on tablets) with hairlines
+    // between them: each cell draws its top and left line and the list clips the outer ones.
+    <li className="-ml-px -mt-px min-w-0 border-l border-t border-rule-dark lg:m-0 lg:flex-1 lg:snap-start lg:border-l-0 lg:border-r lg:border-t-0 lg:last:border-r-0 lg:first:[&>a]:pl-0">
+      <Link to={to} className="group block h-full px-[18px] py-3 transition-colors duration-150 hover:bg-white/[0.04] sm:px-6 lg:min-w-[200px] lg:px-5 lg:py-3.5 xl:min-w-0">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-mirror">
           {live && <LiveDot />}
           <span className="truncate">{label}</span>
         </span>
         <span className="mt-1 block text-[16px] text-white">{children}</span>
-        {note && <span className="mt-0.5 block truncate text-[11.5px] text-mirror/80">{note}</span>}
+        {note && <span className="mt-0.5 block text-[11.5px] text-mirror/80 lg:truncate">{note}</span>}
       </Link>
     </li>
   )

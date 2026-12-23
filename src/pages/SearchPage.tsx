@@ -424,7 +424,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
           </p>
           <div role="radiogroup" aria-label="Order" className="flex rounded-full border border-rule p-0.5 text-[13px] font-semibold">
             {(['relevance', 'newest'] as Sort[]).map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={ask.sort === s} onClick={() => set({ sort: s })} className="rounded-full px-3 py-1 text-muted transition-colors hover:text-ink aria-checked:bg-ink aria-checked:text-white">
+              <button key={s} type="button" role="radio" aria-checked={ask.sort === s} onClick={() => set({ sort: s })} className="rounded-full px-3 py-1 text-muted pointer-coarse:min-h-9 pointer-coarse:px-3.5 transition-colors hover:text-ink aria-checked:bg-ink aria-checked:text-white">
                 {s === 'relevance' ? 'Best match' : 'Newest'}
               </button>
             ))}

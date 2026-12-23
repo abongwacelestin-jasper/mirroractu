@@ -1,8 +1,9 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useState } from 'react'
 import { RightRail, useWide } from '@/components/layout/Shell'
 import { CountUp } from '@/components/ui/CountUp'
 import { ArrowRight, BedDouble, CalendarDays, Check, Info, Landmark, Plane } from 'lucide-react'
-import { Link, NavLink, useLocation, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { AdTag } from '@/components/ads/AdSlot'
@@ -41,9 +42,20 @@ function Photo({ image, ratio = 'aspect-[3/2]', credit = false, eager = false, c
 }
 
 function CategoryTabs() {
+  const { category } = useParams()
+  const navigate = useNavigate()
   return (
     <nav aria-label="Offer categories" className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))] xl:z-10 xl:shadow-[0_-20px_0_0_#fff]">
-      <Container className="no-scrollbar flex gap-2 overflow-x-auto py-2.5">
+      {/* Phones: one dropdown, so nothing runs off the side. */}
+      <Container className="py-2 sm:hidden">
+        <ChoiceMenu
+          label="Show"
+          value={OFFER_CATEGORIES.some((c) => c.id === category) ? category! : 'all'}
+          options={[{ value: 'all', label: 'All offers' }, ...OFFER_CATEGORIES.map((c) => ({ value: c.id as string, label: c.name }))]}
+          onChange={(v) => navigate(offersPath(v === 'all' ? undefined : (v as OfferCategoryId)))}
+        />
+      </Container>
+      <Container className="hidden flex-wrap gap-2 py-2.5 sm:flex">
         {[{ id: undefined, name: 'All offers' }, ...OFFER_CATEGORIES].map((c) => {
           const Icon = c.id ? ICONS[c.id] : null
           return (
@@ -69,18 +81,18 @@ function CategoryTabs() {
 function OfferCard({ advertiser, offer }: { advertiser: Advertiser; offer: Offer }) {
   const money = useMoney()
   return (
-    <Link to={offerPath(advertiser, offer)} data-reveal className="group flex h-full flex-col border border-rule bg-white transition-shadow duration-200 hover:shadow-[0_18px_36px_-20px_rgba(14,20,36,.45)] xl:flex-row">
-      {/* In the shell's middle column an offer is a row: its picture on the left, the words beside it. */}
-      <div className="relative xl:min-h-[164px] xl:w-[232px] xl:flex-none">
-        <Photo image={offer.image} ratio="aspect-[3/2] xl:aspect-auto xl:h-full" className="xl:absolute xl:inset-0" />
-        <span className="absolute left-0 top-3 bg-ink px-2.5 py-1 text-[15px] font-extrabold tabular-nums text-white" translate="no">{money.price(offer.price)}</span>
+    <Link to={offerPath(advertiser, offer)} data-reveal className="group flex h-full flex-col border border-rule bg-white transition-shadow duration-200 hover:shadow-[0_18px_36px_-20px_rgba(14,20,36,.45)] max-sm:flex-row xl:flex-row">
+      {/* On phones and in the shell's middle column an offer is a row: its picture on the left, the words beside it. */}
+      <div className="relative max-sm:w-[34%] max-sm:flex-none xl:min-h-[164px] xl:w-[232px] xl:flex-none">
+        <Photo image={offer.image} ratio="aspect-[3/2] max-sm:aspect-auto max-sm:h-full xl:aspect-auto xl:h-full" className="max-sm:absolute max-sm:inset-0 xl:absolute xl:inset-0" />
+        <span className="absolute left-0 top-3 bg-ink px-2.5 py-1 text-[15px] font-extrabold tabular-nums text-white max-sm:top-2 max-sm:px-2 max-sm:text-[12.5px]" translate="no">{money.price(offer.price)}</span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col p-4 xl:px-5">
-        <p className="flex items-center gap-2 text-[12px] text-muted"><AdTag className="text-[9px]">Ad</AdTag>{advertiser.name}</p>
-        <h3 className="mt-1.5 text-[20px] leading-tight"><Hl>{offer.title}</Hl></h3>
-        <p className="mt-1 text-[14.5px] text-muted">{offer.detail}</p>
-        <p className="mt-2 text-[12.5px] text-muted">{offer.priceNote}{money.from(offer.price) && <span translate="no"> · {money.from(offer.price)}</span>}</p>
-        <span className="mt-auto flex items-center gap-1.5 pt-3.5 text-[14px] font-semibold">
+      <div className="flex min-w-0 flex-1 flex-col p-4 max-sm:p-3 xl:px-5">
+        <p className="flex items-center gap-2 text-[12px] text-muted"><AdTag className="text-[9px]">Ad</AdTag><span className="min-w-0 truncate">{advertiser.name}</span></p>
+        <h3 className="mt-1.5 text-[20px] leading-tight max-sm:mt-1 max-sm:text-[16.5px]"><Hl>{offer.title}</Hl></h3>
+        <p className="mt-1 text-[14.5px] text-muted max-sm:line-clamp-2 max-sm:text-[13.5px]">{offer.detail}</p>
+        <p className="mt-2 text-[12.5px] text-muted max-sm:mt-1.5 max-sm:text-[12px]">{offer.priceNote}{money.from(offer.price) && <span translate="no"> · {money.from(offer.price)}</span>}</p>
+        <span className="mt-auto flex items-center gap-1.5 pt-3.5 text-[14px] font-semibold max-sm:pt-2 max-sm:text-[13.5px]">
           {advertiser.cta} <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" />
         </span>
       </div>
@@ -118,16 +130,10 @@ function AdvertiserBlock({ advertiser }: { advertiser: Advertiser }) {
   const span = n >= 4 ? 'lg:col-span-4' : n === 3 ? 'lg:col-span-1' : 'lg:col-span-2'
   const wide = useWide() || n >= 4
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-1 xl:gap-4">
+    <div className="grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 xl:grid-cols-1 xl:gap-4">
       <AdvertiserTile advertiser={advertiser} wide={wide} className={twMerge('sm:col-span-2', span, 'xl:col-span-1')} />
-      {/* Phones: the offers sit in a row the reader swipes through, under the advertiser's panel. */}
-      <div className="no-scrollbar -mx-[18px] flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-[18px] px-[18px] pb-1 sm:contents">
-        {advertiser.offers.map((offer) => (
-          <div key={offer.id} className="flex w-[78%] max-w-[320px] flex-none snap-start [&>*]:w-full sm:contents">
-            <OfferCard advertiser={advertiser} offer={offer} />
-          </div>
-        ))}
-      </div>
+      {/* Phones: the offers stack under the advertiser's panel as compact rows; nothing to swipe sideways. */}
+      {advertiser.offers.map((offer) => <OfferCard key={offer.id} advertiser={advertiser} offer={offer} />)}
     </div>
   )
 }
@@ -241,7 +247,29 @@ function Compare({ advertiser }: { advertiser: Advertiser }) {
   return (
     <section aria-label={`Compare ${advertiser.name} offers`} data-reveal className="mt-14">
       <h2 className="border-t-2 border-ink pt-4 text-[26px] font-extrabold tracking-[-0.03em]">Compare at a glance</h2>
-      <div className="mt-4 overflow-x-auto">
+      {/* Phones: the same facts, one offer after another, so nothing scrolls sideways. */}
+      <ul className="mt-3 md:hidden">
+        {advertiser.offers.map((o) => (
+          <li key={o.id} className="border-t border-ink py-3.5 first:border-t-0 first:pt-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <Link to={offerPath(advertiser, o)} className="group min-w-0 text-[16.5px] font-semibold leading-tight"><Hl>{o.title}</Hl></Link>
+              <b className="flex-none text-[16.5px] font-extrabold tabular-nums" translate="no">{money.price(o.price)}</b>
+            </div>
+            <p className="mt-0.5 text-[12.5px] text-muted">{o.priceNote}{money.from(o.price) && <span translate="no"> · {money.from(o.price)}</span>}</p>
+            <dl className="mt-2 grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-[14px]">
+              {labels.map((label) => (
+                <React.Fragment key={label}>
+                  <dt className="text-[13px] text-muted">{label}</dt>
+                  <dd className="min-w-0 break-words">{o.facts.find((f) => f[0] === label)?.[1] ?? '—'}</dd>
+                </React.Fragment>
+              ))}
+              <dt className="text-[13px] text-muted">Conditions</dt>
+              <dd className="min-w-0 break-words text-[13.5px] text-muted">{o.terms}</dd>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 hidden overflow-x-auto md:block">
         <table className="w-full min-w-[720px] border-collapse text-[14.5px] xl:min-w-0 xl:table-fixed xl:text-[13.5px]">
           <thead>
             <tr className="align-bottom">

@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useState } from 'react'
 import { RightRail } from '@/components/layout/Shell'
 import { WebTrends } from '@/components/feed/WebTrends'
@@ -61,7 +62,14 @@ export function TrendsPage() {
       {/* The ladder: your country, your region, the world */}
       {ownTrends && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))] xl:z-10 xl:shadow-[0_-20px_0_0_#fff]">
         <Container className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5">
-          <div role="tablist" aria-label="Where" className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto">
+          <ChoiceMenu
+            className="w-auto flex-1 basis-[150px] px-3 sm:hidden"
+            label="Where"
+            value={level.level}
+            options={levels.map((l) => ({ value: l.level, label: l.level === 'global' ? 'Global' : l.name }))}
+            onChange={(v) => setPicked(v as typeof level.level)}
+          />
+          <div role="tablist" aria-label="Where" className="hidden min-w-0 flex-wrap gap-2 sm:flex">
             {levels.map((l) => (
               <button
                 key={l.level}
@@ -76,8 +84,10 @@ export function TrendsPage() {
               </button>
             ))}
           </div>
-          <button type="button" onClick={openEdition} className="min-h-10 whitespace-nowrap text-[13.5px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
-            {country.code === 'INT' ? 'Choose your country' : `Not in ${country.name}? Change`}
+          <button type="button" onClick={openEdition} aria-label={country.code === 'INT' ? 'Choose your country' : `Not in ${country.name}? Change`} className="min-h-10 flex-none whitespace-nowrap text-[13.5px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
+            {/* Phones: the short form, so the dropdown beside it keeps room for the place's name. */}
+            <span className="sm:hidden">{country.code === 'INT' ? 'Choose' : 'Change'}</span>
+            <span className="hidden sm:inline">{country.code === 'INT' ? 'Choose your country' : `Not in ${country.name}? Change`}</span>
           </button>
         </Container>
       </div>}

@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useState } from 'react'
 import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
 import { ChevronDown, Search } from 'lucide-react'
@@ -139,7 +140,7 @@ function Coverage({ g, open, setOpen, dark = false }: { g: Group<Hit>; open: boo
       type="button"
       aria-expanded={open}
       onClick={() => setOpen(!open)}
-      className={twMerge('group/cov mt-3 inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-[13px] font-semibold ring-1 ring-inset transition-colors', dark ? 'text-white ring-white/20 hover:ring-white/50' : 'text-ink ring-rule-strong hover:ring-ink')}
+      className={twMerge('group/cov mt-3 inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-[13px] font-semibold ring-1 ring-inset transition-colors pointer-coarse:min-h-10', dark ? 'text-white ring-white/20 hover:ring-white/50' : 'text-ink ring-rule-strong hover:ring-ink')}
     >
       <Stack items={all} dark={dark} />
       <span>{n > 1 ? `Reported by ${n} outlets` : `${all.length} reports from ${g.outlets[0] ?? 'one outlet'}`}</span>
@@ -236,15 +237,15 @@ export function GroupCard({ g, desk, onOpen }: { g: Group<Hit>; desk?: string | 
   )
 }
 
-/** "In pictures": the results that came with a picture, as a strip to scroll sideways. */
+/** "In pictures": the results that came with a picture, as a grid (four on phones, eight from 640px). */
 export function PictureStrip({ items, onOpen }: { items: Headline[]; onOpen: () => void }) {
   if (items.length < 4) return null
   return (
     <section aria-labelledby="in-pictures" className="mt-10">
       <h2 id="in-pictures" className="text-[19px] font-bold tracking-[-0.02em]">In pictures</h2>
-      <ul className="no-scrollbar -mx-[18px] mt-3 flex snap-x snap-mandatory scroll-px-[18px] gap-3 overflow-x-auto px-[18px] pb-1 sm:mx-0 sm:px-0 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)] xl:grid xl:grid-cols-4 xl:gap-4 xl:overflow-visible xl:pb-0 xl:[mask-image:none]">
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 xl:gap-4">
         {items.map((h) => (
-          <li key={h.id} className="w-[46%] flex-none snap-start sm:w-[200px] xl:w-auto xl:nth-[n+9]:hidden">
+          <li key={h.id} className="min-w-0 nth-[n+9]:hidden max-sm:nth-[n+5]:hidden">
             <Link to={newsPath(h.id)} onClick={onOpen} lang={h.lang ?? undefined} className="group block outline-none focus-visible:ring-2 focus-visible:ring-signal">
               <Pic h={h} ratio="aspect-[4/5]" credit={false} />
               <span className="mt-2 line-clamp-2 text-[13.5px] font-semibold leading-[1.28] xl:line-clamp-4">{h.title}</span>
@@ -269,8 +270,16 @@ export function FacetBar({ outlets, desks, outlet, desk, setOutlet, setDesk, ico
 }) {
   if (outlets.length < 2 && desks.length < 2 && !outlet && !desk) return null
   const chip = 'flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full py-[6px] pl-2.5 pr-3 text-[13.5px] font-medium text-muted ring-1 ring-inset ring-rule transition-[color,background-color,box-shadow] duration-150 hover:text-ink hover:ring-rule-strong aria-pressed:bg-ink aria-pressed:text-white aria-pressed:ring-ink'
+  const byDesk = desks.length > 1 || !!desk
+  const byOutlet = outlets.length > 1 || !!outlet
   return (
-    <div role="group" aria-label="Narrow the results" className="no-scrollbar -mx-[18px] mt-3 flex gap-1.5 overflow-x-auto px-[18px] pb-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)] sm:mx-0 sm:px-0 sm:pr-10 xl:flex-wrap xl:gap-y-2 xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
+    <>
+    {/* Phones: two dropdowns in place of a row of chips that ran off the side. */}
+    <div role="group" aria-label="Narrow the results" className={twMerge('mt-3 grid gap-2 sm:hidden', byDesk && byOutlet && 'grid-cols-2')}>
+      {byDesk && <ChoiceMenu className="h-10 px-3 text-[14px]" label="Desk" value={desk} options={[{ value: '', label: 'All' }, ...desks.map((d) => ({ value: d.id, label: d.name, note: d.n }))]} onChange={setDesk} />}
+      {byOutlet && <ChoiceMenu className="h-10 px-3 text-[14px]" label="Outlet" value={outlet} options={[{ value: '', label: 'All' }, ...outlets.map((o) => ({ value: o.name, label: o.name, note: o.n }))]} onChange={setOutlet} />}
+    </div>
+    <div role="group" aria-label="Narrow the results" className="mt-3 hidden flex-wrap gap-1.5 gap-y-2 pb-0.5 sm:flex">
       {desks.map((d) => (
         <button key={d.id} type="button" aria-pressed={desk === d.id} onClick={() => setDesk(desk === d.id ? '' : d.id)} className={twMerge(chip, 'pl-3')}>
           {d.name}
@@ -289,6 +298,7 @@ export function FacetBar({ outlets, desks, outlet, desk, setOutlet, setDesk, ico
         )
       })}
     </div>
+    </>
   )
 }
 
@@ -348,12 +358,12 @@ export function TopNow({ items, title }: { items: Headline[]; title: string }) {
             {lead.image && <span className="mt-2.5 block text-[10.5px] font-medium text-mirror" translate="no">Image: {lead.source.name ?? 'the outlet'}</span>}
           </span>
         </Link>
-        <ul className="no-scrollbar -mx-[18px] flex snap-x scroll-px-[18px] gap-4 overflow-x-auto px-[18px] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-x-5 sm:gap-y-5 sm:overflow-visible sm:px-0">
+        <ul className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:gap-x-5">
           {four.map((h) => (
-            <li key={h.id} className="w-[64%] flex-none snap-start sm:w-auto">
+            <li key={h.id} className="min-w-0">
               <Link to={newsPath(h.id)} data-result lang={h.lang ?? undefined} className="group block outline-none focus-visible:ring-2 focus-visible:ring-signal">
                 <Pic h={h} ratio="aspect-[3/2]" dark />
-                <span className="mt-2.5 line-clamp-3 text-[15.5px] font-semibold leading-[1.25] tracking-[-0.01em] text-white decoration-signal decoration-2 underline-offset-4 group-hover:underline">{h.title}</span>
+                <span className="mt-2.5 line-clamp-3 text-[14.5px] font-semibold leading-[1.25] tracking-[-0.01em] text-white sm:text-[15.5px] decoration-signal decoration-2 underline-offset-4 group-hover:underline">{h.title}</span>
                 <span className="mt-1.5 flex items-center gap-1.5 text-[12px] text-mirror">
                   <OutletIcon h={h} size={14} dark />
                   <span className="truncate" translate="no">{h.source.name ?? 'Another outlet'}</span>

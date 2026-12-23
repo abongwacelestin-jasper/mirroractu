@@ -106,7 +106,7 @@ function OnThisDevice() {
           <dd className="mt-0.5"><button type="button" onClick={openEdition} className="-my-2 min-h-10 text-left text-[17px] font-bold leading-tight tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 hover:underline">{country.name}</button></dd>
         </div>
       </dl>
-      <p className="mt-3 text-[13.5px] text-muted">Kept on this device only, and never sent to us. <TextLink to="/legal#your-data">See or erase it</TextLink></p>
+      <p className="mt-3 text-[13.5px] text-muted">Kept on this device, and never sent to us while you are signed out. Signed in, your saved items are also kept with your account. <TextLink to="/legal#your-data">See or erase it</TextLink></p>
     </section>
   )
 }
@@ -170,6 +170,7 @@ function Account() {
               {[
                 ['Comment and reply', 'Under our stories and under other outlets’ headlines, with a display name you choose.'],
                 ['See and appeal decisions', 'Every comment you post, its status, and a moderator’s reason if it was not published.'],
+                ['Keep your place on every device', 'Saved stories and headlines, followed desks, your For you tuning and your streak are kept with your account while you are signed in.'],
                 ['Take your data with you', 'Download everything we hold about your account, or delete it, at any time.'],
               ].map(([t, d]) => (
                 <li key={t} data-reveal className="border-b border-rule py-2.5 last:border-b-0">
@@ -216,7 +217,7 @@ function Account() {
           <RightRail className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8" defaults>
             <section className="border-t-2 border-ink pt-4">
               <h2 className="text-[19px]">Your data</h2>
-              <p className="mt-2 text-[15px] text-muted">Download everything we hold about your reader account: your profile, your comments, and your reports and blocks.</p>
+              <p className="mt-2 text-[15px] text-muted">Download everything we hold about your reader account: your profile, your comments, your reports and blocks, and the saved items, follows, For you tuning and streak kept with your account.</p>
               <a href="/api/v1/account/export" download="mirroractu-account.json" className={buttonClass({ variant: 'line', size: 'sm', className: 'mt-3 gap-2' })}><Download className="size-4" />Download my data</a>
             </section>
             <section className="mt-8 border-t border-rule pt-4">
@@ -288,7 +289,7 @@ function DeleteAccount({ onDone }: { onDone: () => void }) {
   return (
     <section className="mt-8 border-t border-rule pt-4">
       <h2 className="text-[19px]">Delete your account</h2>
-      <p className="mt-2 text-[15px] text-muted">Deletes your account and your comments for good. Comments that others replied to stay as “[deleted]”, without your name, so the replies still make sense. Your morning email subscription, if any, is separate.</p>
+      <p className="mt-2 text-[15px] text-muted">Deletes your account, your comments and what is kept with your account (saved items, follows, For you tuning and streak) for good. The copies on this device stay until you erase them. Comments that others replied to stay as “[deleted]”, without your name, so the replies still make sense. Your morning email subscription, if any, is separate.</p>
       {!asking ? (
         <Button variant="line" size="sm" className="mt-3" onClick={() => setAsking(true)}>Delete my account</Button>
       ) : (

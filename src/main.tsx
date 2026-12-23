@@ -15,6 +15,7 @@ import { TrendTopic, hydrateTopics } from '@/data/trends'
 import { api, setApiOnline } from '@/lib/api'
 import { readConsent } from '@/lib/consent'
 import { DEMO } from '@/lib/demo'
+import { startSync } from '@/lib/sync'
 import { localeFromPath, redirectToPreferredLanguage } from '@/lib/translate'
 import { Unreachable } from '@/components/layout/EditionNotice'
 
@@ -74,6 +75,9 @@ try {
     hydrateTopics(last.edition.trendTopics)
   } else unreachable = !ADMIN_ONLY
 }
+
+// A signed-in reader's saves, follows, tuning and streak are kept with their account too. Signed out, nothing is sent.
+if (!ADMIN_ONLY) startSync()
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
