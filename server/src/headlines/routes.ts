@@ -32,7 +32,7 @@ import { bump, cached } from '../cache'
 import { q } from '../db'
 import { currentReader } from '../readers/session'
 import { countryFromHeaders } from '../trends'
-import { REPORT_REASONS, headlineDetails, mostLiked, myReaction, reactionCounts, reactionOrigin, reportItem, setReaction, voterId } from './details'
+import { REPORT_REASONS, headlineDetails, mostLiked, myReaction, reactionCounts, reactionCountsMany, reactionOrigin, reportItem, setReaction, voterId } from './details'
 import { detailsUsage } from './publisher'
 import { ANSWER_MAX, deskTops, headlineItem, headlines, headlinesStatus, searchHeadlines } from './engine'
 
@@ -95,8 +95,9 @@ export async function headlinesRoutes(app: FastifyInstance) {
     if (!p.success) return reply.code(400).send({ error: 'Bad request.' })
     const ids = [...new Set(p.data.ids.split(',').filter((x) => /^[a-f0-9]{16}$/.test(x)))].sort().slice(0, 20)
     reply.header('Cache-Control', 'public, max-age=15')
-    const counts: Record<string, { up: number; down: number }> = {}
-    for (const id of ids) counts[id] = await cached('reactions', `counts:${id}`, 15, () => reactionCounts(id))
+    // One query for the whole set, cached by the sorted ids. A new vote bumps the 'reactions'
+    // group, so every cached set is dropped at once and the voter sees their vote counted.
+    const counts = await cached('reactions', `counts:${ids.join(',')}`, 15, () => reactionCountsMany(ids))
     return { counts }
   })
 

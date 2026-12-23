@@ -57,21 +57,35 @@ export async function publicRoutes(app: FastifyInstance) {
     })
   })
 
-  app.get('/stories', async (req) => {
+  // Both cached under 'content', which every story write in the dashboard bumps, so a published
+  // or edited story shows at once; browsers and the CDN may keep an answer for 15 seconds.
+  app.get('/stories', async (req, reply) => {
     const p = z.object({ desk: z.string().max(20).optional(), q: z.string().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query)
-    const rows = await q(
-      `SELECT id, slug, data, version, updated_at FROM stories
-       WHERE published AND ($1::text IS NULL OR $1 = ANY(cats)) AND ($2::text IS NULL OR data::text ILIKE '%' || $2 || '%')
-       ORDER BY story_date DESC, id LIMIT $3`,
-      [p.desk ?? null, p.q?.trim() || null, p.limit]
-    )
-    return { stories: rows.map(storyOut) }
+    const desk = p.desk ?? null
+    const text = p.q?.trim() || null
+    reply.header('Cache-Control', 'public, max-age=15')
+    return cached('content', `stories:${p.limit}:${desk ?? ''}:${text ?? ''}`, 30, async () => {
+      // `data::text ILIKE` is served by the stories_data_trgm index (migration 023) when pg_trgm is there.
+      const rows = await q(
+        `SELECT id, slug, data, version, updated_at FROM stories
+         WHERE published AND ($1::text IS NULL OR $1 = ANY(cats)) AND ($2::text IS NULL OR data::text ILIKE '%' || $2 || '%')
+         ORDER BY story_date DESC, id LIMIT $3`,
+        [desk, text, p.limit]
+      )
+      return { stories: rows.map(storyOut) }
+    })
   })
 
   app.get('/stories/:key', async (req, reply) => {
     const { key } = z.object({ key: z.string().max(200) }).parse(req.params)
-    const row = await one('SELECT id, slug, data, version, updated_at FROM stories WHERE published AND (slug = $1 OR id = $1)', [key])
-    return row ? storyOut(row) : reply.code(404).send({ error: 'No story at this address.' })
+    // Null (no such story) is cached too, briefly, so a flood of bad addresses stays cheap.
+    const story = await cached('content', `story:${key}`, 30, async () => {
+      const row = await one('SELECT id, slug, data, version, updated_at FROM stories WHERE published AND (slug = $1 OR id = $1)', [key])
+      return row ? storyOut(row) : null
+    })
+    if (!story) return reply.code(404).send({ error: 'No story at this address.' })
+    reply.header('Cache-Control', 'public, max-age=15')
+    return story
   })
 
   /**

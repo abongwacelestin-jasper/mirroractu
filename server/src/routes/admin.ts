@@ -10,7 +10,7 @@ import { one, q } from '../db'
 import { slugify } from '../slug'
 import { notifyStories } from '../indexnow'
 import { addWire } from '../wire'
-import { bump } from '../cache'
+import { bump, cached } from '../cache'
 import { activeCountries, globalTrends, trendLevels } from '../trends'
 import { config } from '../config'
 import { deskUrl, mailConfigured, sendLater, sendMail, siteUrl } from '../mail/send'
@@ -126,7 +126,11 @@ export async function adminRoutes(app: FastifyInstance) {
     // Comment moderation (routes/moderation.ts): behind the same gateway and staff sign-in.
     admin.register(moderationRoutes)
 
-    admin.get('/overview', async () => {
+    // The dashboard's figures are heavy aggregations over up to 90 days of events. Each answer is
+    // kept for a minute per set of filters, so reloading or several staff watching costs nothing.
+    const ANALYTICS_TTL = 60
+
+    admin.get('/overview', async () => cached('analytics', 'overview', ANALYTICS_TTL, async () => {
       const [counts] = await q(`SELECT
         (SELECT count(*) FROM stories WHERE published) AS stories,
         (SELECT count(*) FROM stories WHERE NOT published) AS drafts,
@@ -146,7 +150,7 @@ export async function adminRoutes(app: FastifyInstance) {
       const by = (col: 'country' | 'lang') => q(`SELECT coalesce(${col}, 'unknown') AS key, count(DISTINCT visitor) AS readers FROM events WHERE at > now() - interval '7 days' GROUP BY 1 ORDER BY readers DESC LIMIT 8`)
       const num = (r: any) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, /^\d+$/.test(String(v)) ? Number(v) : v]))
       return { counts: num(counts), days: days.map(num), topStories: top.map(num), countries: (await by('country')).map(num), languages: (await by('lang')).map(num), trends: (await globalTrends()).slice(0, 10), activeCountries: await activeCountries(), mail: mailConfigured() }
-    })
+    }))
 
     /**
      * Engagement over the last 1, 7 or 30 days: pages, clicks, where readers came from, what
@@ -155,6 +159,7 @@ export async function adminRoutes(app: FastifyInstance) {
      */
     admin.get('/engagement', async (req) => {
       const { days } = z.object({ days: z.coerce.number().int().refine((d) => [1, 7, 30].includes(d)).default(7) }).parse(req.query)
+      return cached('analytics', `engagement:${days}`, ANALYTICS_TTL, async () => {
       const num = (r: any) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v]))
       const since = `at > now() - make_interval(days => $1)`
       const totals = (from: string, to: string) =>
@@ -191,6 +196,7 @@ export async function adminRoutes(app: FastifyInstance) {
       const by3 = (col: string) => q(`SELECT ${col} AS key, count(*) AS n, count(DISTINCT coalesce(visit, visitor)) AS readers FROM events WHERE ${col} IS NOT NULL AND type <> 'time' AND ${since} GROUP BY 1 ORDER BY n DESC LIMIT 8`, [days])
       const [devices, systems, browsers] = await Promise.all([by3('device'), by3('os'), by3('browser')])
       return { days, devices: { device: devices.map(num), os: systems.map(num), browser: browsers.map(num) }, time: { ...num(timeAll), pages: timePages.map(num), countries: timeCountries.map(num) }, totals: num(now), previous: num(before), series: hours.map(num), pages: pages.map(num), referrers: referrers.map(num), clicks: clicks.map(num), searches: searches.map(num), countries: countries.map(num), busiestHour: busiest ? num(busiest) : null, unknownCountry: Number(unknown?.n ?? 0) }
+      })
     })
 
     /**
@@ -228,6 +234,7 @@ export async function adminRoutes(app: FastifyInstance) {
         if (!hour && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return reply.code(400).send({ error: 'Bad request.' })
         where += ` AND at >= ${add(value)}::timestamp AND at < ${add(value)}::timestamp + interval '${hour ? '1 hour' : '1 day'}'`
       }
+      return cached('analytics', `detail:${days}:${by}:${offset}:${value}`, ANALYTICS_TTL, async () => {
       const num = (r: any) => Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [k, typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v]))
       const top = (col: string, extra = '') => q(`SELECT ${col} AS key, count(*) AS n FROM events WHERE ${where} AND ${col} IS NOT NULL ${extra} GROUP BY 1 ORDER BY n DESC LIMIT 8`, args)
       const [summary, hours, types, pages, countries, refs, langs, devices, labels, events] = await Promise.all([
@@ -245,6 +252,7 @@ export async function adminRoutes(app: FastifyInstance) {
         q(`SELECT at, type, path, label, ref, value, country, lang, device, os, browser, visit FROM events WHERE ${where} ORDER BY at DESC, id DESC LIMIT 60 OFFSET $${args.length + 1}`, [...args, offset]),
       ])
       return { days, by, value, summary: num(summary), hours: hours.map(num), types: types.map(num), pages: pages.map(num), countries: countries.map(num), referrers: refs.map(num), languages: langs.map(num), devices: devices.map(num), labels: labels.map(num), events, offset, more: offset + events.length < Number((summary as any)?.requests ?? 0) }
+      })
     })
 
     /**
@@ -254,6 +262,7 @@ export async function adminRoutes(app: FastifyInstance) {
      */
     admin.get('/visits', async (req) => {
       const p = z.object({ days: z.coerce.number().int().refine((d) => [1, 7, 30].includes(d)).default(1), offset: z.coerce.number().int().min(0).max(100000).default(0), country: z.string().max(3).optional(), device: z.string().max(10).optional() }).parse(req.query)
+      return cached('analytics', `visits:${p.days}:${p.offset}:${p.country?.toUpperCase() ?? ''}:${p.device ?? ''}`, ANALYTICS_TTL, async () => {
       const args: unknown[] = [p.days]
       let where = 'visit IS NOT NULL AND at > now() - make_interval(days => $1)'
       if (p.country) where += ` AND country = $${args.push(p.country.toUpperCase())}`
@@ -268,6 +277,7 @@ export async function adminRoutes(app: FastifyInstance) {
       const total = await one(`SELECT count(DISTINCT visit) AS n, round(avg(pages))::numeric(6,1) AS avg_pages FROM (SELECT visit, count(*) FILTER (WHERE type IN ('page', 'view')) AS pages FROM events WHERE ${where} GROUP BY visit) v`, args.slice(0, -1))
       const numeric = (r: any) => ({ ...r, pages: Number(r.pages), clicks: Number(r.clicks), searches: Number(r.searches), seconds: Number(r.seconds) })
       return { days: p.days, total: Number(total?.n ?? 0), averagePages: total?.avg_pages != null ? Number(total.avg_pages) : null, visits: rows.map(numeric), more: p.offset + rows.length < Number(total?.n ?? 0) }
+      })
     })
 
     /** One visit, step by step, in the order it happened. */
@@ -285,7 +295,7 @@ export async function adminRoutes(app: FastifyInstance) {
      * For the 3D view: where the server is, where each country is counted from, and the most
      * recent requests to replay when the site is quiet.
      */
-    admin.get('/universe', async () => {
+    admin.get('/universe', async () => cached('analytics', 'universe', ANALYTICS_TTL, async () => {
       const REGIONS: [RegExp, number, number, string][] = [
         [/^us-west1/, 45.6, -121.2, 'Oregon, US'], [/^us-west/, 34.05, -118.24, 'California, US'], [/^us-east/, 39.03, -77.48, 'Virginia, US'],
         [/^europe-west4/, 52.37, 4.9, 'Netherlands'], [/^europe/, 50.11, 8.68, 'Europe'], [/^asia-southeast/, 1.35, 103.82, 'Singapore'],
@@ -301,7 +311,7 @@ export async function adminRoutes(app: FastifyInstance) {
       const today = await one("SELECT count(*) AS requests, count(DISTINCT visitor) AS readers, count(DISTINCT country) AS countries FROM events WHERE type <> 'time' AND at > now() - interval '24 hours'")
       const med = await one("SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY value))::int AS median FROM events WHERE type = 'time' AND value > 0 AND at > now() - interval '24 hours'")
       return { server, recent: recent.reverse(), today: { requests: Number(today?.requests ?? 0), readers: Number(today?.readers ?? 0), countries: Number(today?.countries ?? 0), medianSeconds: med?.median ?? null } }
-    })
+    }))
 
     /* ---------- Trending on the web: the engine's state and its switches ---------- */
     admin.get('/web-trends', async () => engineStatus())
