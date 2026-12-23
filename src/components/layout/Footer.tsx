@@ -106,13 +106,13 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
           </motion.div>
         </div>
 
-        <div className="flex flex-col gap-x-6 gap-y-3 border-t border-rule-dark py-4 text-[13px] sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-col gap-x-6 gap-y-1 border-t border-rule-dark py-4 text-[14px] sm:flex-row sm:gap-y-3 sm:text-[13px] sm:flex-wrap sm:items-center">
           <span>© 2026 TheGoodMorningDewPub</span>
-          <button type="button" onClick={openEdition} className="group flex items-center gap-1.5 text-left text-mirror-light hover:text-white">
+          <button type="button" onClick={openEdition} className="group flex min-h-10 items-center gap-1.5 text-left sm:min-h-0 text-mirror-light hover:text-white">
             <span className="rounded-full border border-rule-dark px-2 py-0.5 text-[12px] font-semibold text-white transition-colors group-hover:border-signal">{country.name}</span>
             Change edition or language
           </button>
-          <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 sm:ml-auto">
+          <nav aria-label="Legal" className="flex flex-wrap gap-x-5 sm:ml-auto sm:gap-y-2">
             <FootLink to="/legal">Privacy</FootLink>
             <FootLink to="/legal">Terms</FootLink>
             <FootLink to="/legal">Accessibility</FootLink>
@@ -122,7 +122,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
             type="button"
             onClick={onTop}
             aria-label="Back to top"
-            className="group flex items-center gap-2 self-start rounded-full border border-rule-dark py-1.5 pl-3.5 pr-2 text-[13px] font-semibold text-white transition-colors duration-150 hover:border-signal sm:self-auto"
+            className="group flex items-center gap-2 self-start mt-2 min-h-10 rounded-full border border-rule-dark py-1.5 pl-3.5 pr-2 text-[13px] font-semibold text-white sm:mt-0 sm:min-h-0 transition-colors duration-150 hover:border-signal sm:self-auto"
           >
             Top
             <span className="grid size-6 place-items-center rounded-full bg-white/[0.08] transition-all duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-signal group-hover:text-ink">
@@ -136,7 +136,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
 }
 
 const linkClass =
-  'relative inline-block text-left transition-colors duration-150 hover:text-white after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-signal after:transition-transform after:duration-300 after:ease-out hover:after:scale-x-100 focus-visible:after:scale-x-100'
+  'relative inline-block text-left transition-colors duration-150 hover:text-white max-sm:py-[9px] max-sm:after:bottom-[7px] after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-signal after:transition-transform after:duration-300 after:ease-out hover:after:scale-x-100 focus-visible:after:scale-x-100'
 
 function FootLink({ to, children }: { to: string; children: React.ReactNode }) {
   return <Link to={to} className={linkClass}>{children}</Link>
@@ -160,7 +160,7 @@ function Column({ title, defaultOpen = false, wide = false, children }: { title:
         {title}
         <span aria-hidden="true" className={`text-xl font-normal text-mirror transition-transform duration-200 sm:hidden ${open ? 'rotate-45' : ''}`}>+</span>
       </button>
-      <ul className={`${open ? 'grid' : 'hidden'} gap-x-6 gap-y-2.5 pb-4 text-[15px] sm:grid sm:gap-y-2 sm:pb-0 sm:text-[14px] ${wide ? 'grid-cols-2 lg:grid-cols-3' : ''}`}>{children}</ul>
+      <ul className={`${open ? 'grid' : 'hidden'} gap-x-6 pb-3 text-[15px] sm:grid sm:gap-y-2 sm:pb-0 sm:text-[14px] ${wide ? 'grid-cols-2 lg:grid-cols-3' : ''}`}>{children}</ul>
     </div>
   )
 }
@@ -178,7 +178,7 @@ function SignupForm({ formRef }: { formRef: React.RefObject<HTMLFormElement> }) 
         setMessage(await subscribe(email, 'footer'))
       }}
     >
-      <h4 className="mb-2 text-[15px] font-semibold text-white">Get the morning email <span className="font-normal text-mirror">· one a day, free · </span><Link to="/newsletter" className="font-normal text-mirror-light underline decoration-signal underline-offset-[3px] hover:text-white">See a preview</Link></h4>
+      <h4 className="mb-2 text-[15px] font-semibold text-white">Get the morning email <span className="font-normal text-mirror max-sm:block"><span className="max-sm:hidden">· </span>one a day, free · </span><Link to="/newsletter" className="font-normal text-mirror-light underline decoration-signal underline-offset-[3px] hover:text-white">See a preview</Link></h4>
       <EmailField value={email} onChange={setEmail} />
       {message && <p role="status" className="mt-2 text-[13px] text-mirror-light">{message}</p>}
     </form>

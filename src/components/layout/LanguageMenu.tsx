@@ -79,7 +79,7 @@ export function LanguageMenu({ className }: { className?: string }) {
         aria-expanded={open}
         aria-label={`Language: ${LANGUAGES.find((l) => l.code === lang)?.name ?? 'English'}. Change language`}
         onClick={() => setOpen(!open)}
-        className="flex h-9 items-center gap-1 rounded-full bg-mirror/12 px-2 text-[12px] sm:gap-1.5 sm:px-3 sm:text-[12.5px] font-bold uppercase tracking-wide text-mirror-light transition-colors duration-150 hover:text-white aria-expanded:bg-white aria-expanded:text-ink sm:px-3"
+        className="flex h-10 items-center gap-1 rounded-full lg:h-9 bg-mirror/12 px-2 text-[12px] sm:gap-1.5 sm:px-3 sm:text-[12.5px] font-bold uppercase tracking-wide text-mirror-light transition-colors duration-150 hover:text-white aria-expanded:bg-white aria-expanded:text-ink sm:px-3"
       >
         <Globe className="size-[15px]" />
         {lang.split('-')[0]}
