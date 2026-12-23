@@ -196,13 +196,13 @@ export function TopResult({ g, desk, onOpen }: { g: Group<Hit>; desk?: string | 
   const snippet = withoutTitle(h.snippet, h.title)
   return (
     <article className="grid gap-x-8 gap-y-4 md:grid-cols-12">
-      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={onOpen} className="group block md:col-span-7 xl:col-span-12">
-        <Pic h={h} ratio="aspect-[16/10] xl:aspect-[2/1]" eager mark="lg" />
+      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={onOpen} className="group block md:col-span-7">
+        <Pic h={h} ratio="aspect-[16/10]" eager mark="lg" />
       </Link>
-      <div className="min-w-0 md:col-span-5 xl:col-span-12">
+      <div className="min-w-0 md:col-span-5">
         <Meta h={h} desk={desk} />
         <Link data-result to={newsPath(h.id)} onClick={onOpen} lang={h.lang ?? undefined} className="group mt-2.5 block outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-4">
-          <Marked text={h.titleHl} className="block text-[clamp(23px,1.9vw,28px)] font-bold leading-[1.1] xl:text-[26px] tracking-[-0.025em] decoration-signal decoration-2 underline-offset-[6px] group-hover:underline" />
+          <Marked text={h.titleHl} className="block text-[clamp(23px,1.9vw,28px)] font-bold leading-[1.1] tracking-[-0.025em] decoration-signal decoration-2 underline-offset-[6px] group-hover:underline" />
         </Link>
         {snippet && <Marked text={snippet} className="mt-2.5 line-clamp-3 font-serif text-[16.5px] leading-[1.45] text-muted" />}
         <Coverage g={g} open={open} setOpen={setOpen} />
@@ -218,9 +218,9 @@ export function GroupCard({ g, desk, onOpen }: { g: Group<Hit>; desk?: string | 
   const h = g.lead
   const snippet = withoutTitle(h.snippet, h.title)
   return (
-    <article className="grid grid-cols-[minmax(0,1fr)_112px] gap-x-4 border-b border-rule pb-5 sm:block sm:border-b-0 sm:pb-0 xl:grid xl:grid-cols-[minmax(0,1fr)_176px] xl:gap-x-6 xl:border-b xl:pb-5">
-      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={onOpen} className="group order-2 block self-start sm:mb-3.5 xl:mb-0">
-        <Pic h={h} ratio="aspect-[4/3] sm:aspect-[16/9] xl:aspect-[3/2]" credit="wide" />
+    <article className="grid grid-cols-[minmax(0,1fr)_112px] gap-x-4 border-b border-rule pb-5 sm:block sm:border-b-0 sm:pb-0">
+      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={onOpen} className="group order-2 block self-start sm:mb-3.5">
+        <Pic h={h} ratio="aspect-[4/3] sm:aspect-[16/9]" credit="wide" />
       </Link>
       <div className="order-1 min-w-0">
         <Meta h={h} desk={desk} />
@@ -243,12 +243,12 @@ export function PictureStrip({ items, onOpen }: { items: Headline[]; onOpen: () 
   return (
     <section aria-labelledby="in-pictures" className="mt-10">
       <h2 id="in-pictures" className="text-[19px] font-bold tracking-[-0.02em]">In pictures</h2>
-      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 xl:gap-4">
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
         {items.map((h) => (
           <li key={h.id} className="min-w-0 nth-[n+9]:hidden max-sm:nth-[n+5]:hidden">
             <Link to={newsPath(h.id)} onClick={onOpen} lang={h.lang ?? undefined} className="group block outline-none focus-visible:ring-2 focus-visible:ring-signal">
               <Pic h={h} ratio="aspect-[4/5]" credit={false} />
-              <span className="mt-2 line-clamp-2 text-[13.5px] font-semibold leading-[1.28] xl:line-clamp-4">{h.title}</span>
+              <span className="mt-2 line-clamp-2 text-[13.5px] font-semibold leading-[1.28]">{h.title}</span>
               <span className="mt-0.5 block truncate text-[12px] text-muted" translate="no">Image: {h.source.name ?? 'the outlet'}</span>
             </Link>
           </li>
@@ -308,8 +308,8 @@ export function ResultsSkeleton() {
   return (
     <div aria-hidden="true" className="mt-6">
       <div className="grid gap-x-8 gap-y-4 md:grid-cols-12">
-        <div className={twMerge(bar, 'aspect-[16/10] md:col-span-7 xl:col-span-12 xl:aspect-[2/1]')} />
-        <div className="space-y-3 md:col-span-5 xl:col-span-12">
+        <div className={twMerge(bar, 'aspect-[16/10] md:col-span-7')} />
+        <div className="space-y-3 md:col-span-5">
           <div className={twMerge(bar, 'h-3.5 w-40')} />
           <div className={twMerge(bar, 'h-8 w-full')} />
           <div className={twMerge(bar, 'h-8 w-4/5')} />
@@ -317,10 +317,10 @@ export function ResultsSkeleton() {
           <div className={twMerge(bar, 'h-4 w-3/4')} />
         </div>
       </div>
-      <div className="mt-10 grid gap-x-7 gap-y-8 sm:grid-cols-2 xl:grid-cols-1">
+      <div className="mt-10 grid gap-x-7 gap-y-8 sm:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="space-y-2.5">
-            <div className={twMerge(bar, 'aspect-[16/9] max-sm:hidden xl:hidden')} />
+            <div className={twMerge(bar, 'aspect-[16/9] max-sm:hidden')} />
             <div className={twMerge(bar, 'h-3.5 w-32')} />
             <div className={twMerge(bar, 'h-5 w-full')} />
             <div className={twMerge(bar, 'h-5 w-2/3')} />
@@ -344,9 +344,9 @@ export function TopNow({ items, title }: { items: Headline[]; title: string }) {
       <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
         <span aria-hidden="true" className="size-2 rounded-full bg-signal" /> {title}
       </h2>
-      <div className="mt-3.5 grid gap-x-5 gap-y-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:grid-cols-1">
+      <div className="mt-3.5 grid gap-x-5 gap-y-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Link to={newsPath(lead.id)} data-result lang={lead.lang ?? undefined} className="group relative block overflow-hidden rounded-[var(--radius-media)] outline-none focus-visible:ring-2 focus-visible:ring-signal">
-          <Pic h={lead} ratio="aspect-[4/3] sm:aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[420px] xl:aspect-[16/9] xl:h-auto xl:min-h-0" dark eager credit={false} mark="lg" />
+          <Pic h={lead} ratio="aspect-[4/3] sm:aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[420px]" dark eager credit={false} mark="lg" />
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgb(14_20_36/0.95)_8%,rgb(14_20_36/0.55)_45%,transparent_75%)]" />
           <span className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
             <span className="flex items-center gap-2 text-[12.5px] text-mirror-light">
@@ -354,7 +354,7 @@ export function TopNow({ items, title }: { items: Headline[]; title: string }) {
               <span className="truncate font-semibold text-white" translate="no">{lead.source.name ?? 'Another outlet'}</span>
               <When iso={lead.publishedAt} />
             </span>
-            <span className="mt-2 block max-w-[24ch] text-[clamp(22px,2.7vw,38px)] font-bold leading-[1.04] xl:text-[28px] xl:leading-[1.08] tracking-[-0.03em] text-white decoration-signal decoration-2 underline-offset-[6px] group-hover:underline">{lead.title}</span>
+            <span className="mt-2 block max-w-[24ch] text-[clamp(22px,2.7vw,38px)] font-bold leading-[1.04] tracking-[-0.03em] text-white decoration-signal decoration-2 underline-offset-[6px] group-hover:underline">{lead.title}</span>
             {lead.image && <span className="mt-2.5 block text-[10.5px] font-medium text-mirror" translate="no">Image: {lead.source.name ?? 'the outlet'}</span>}
           </span>
         </Link>
@@ -381,8 +381,8 @@ export function TopNow({ items, title }: { items: Headline[]; title: string }) {
 function TopNowSkeleton() {
   const bar = 'rounded-[var(--radius-media)] bg-ink-3 motion-safe:animate-pulse'
   return (
-    <div aria-hidden="true" className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] xl:grid-cols-1">
-      <div className={twMerge(bar, 'aspect-[16/10] lg:aspect-auto lg:min-h-[420px] xl:aspect-[16/9] xl:min-h-0')} />
+    <div aria-hidden="true" className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className={twMerge(bar, 'aspect-[16/10] lg:aspect-auto lg:min-h-[420px]')} />
       <div className="hidden grid-cols-2 gap-5 sm:grid">{[0, 1, 2, 3].map((i) => <div key={i} className={twMerge(bar, 'aspect-[3/2]')} />)}</div>
     </div>
   )
@@ -392,7 +392,7 @@ function TopNowSkeleton() {
 export function DeskTile({ name, h, to }: { name: string; h: Headline | undefined; to: string }) {
   return (
     <Link to={to} data-result className="group relative block overflow-hidden rounded-[var(--radius-media)] bg-ink outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2">
-      {h ? <Pic h={h} ratio="aspect-[4/5] sm:aspect-[5/6] xl:aspect-[16/9]" dark credit={false} mark="sm" className="opacity-90" /> : <div className="plate-dark aspect-[4/5] sm:aspect-[5/6] xl:aspect-[16/9]" />}
+      {h ? <Pic h={h} ratio="aspect-[4/5] sm:aspect-[5/6]" dark credit={false} mark="sm" className="opacity-90" /> : <div className="plate-dark aspect-[4/5] sm:aspect-[5/6]" />}
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgb(14_20_36/0.7),transparent_38%,rgb(14_20_36/0.92)_72%)]" />
       <span className="absolute inset-x-0 top-0 flex items-baseline justify-between gap-2 p-3">
         <span className="text-[19px] font-bold tracking-[-0.02em] text-white">{name}</span>
@@ -411,10 +411,10 @@ export function DeskTile({ name, h, to }: { name: string; h: Headline | undefine
 /** A plain card for a list of headlines: picture, headline, outlet and age. */
 export function PicCard({ h }: { h: Headline }) {
   return (
-    <Link to={newsPath(h.id)} data-result lang={h.lang ?? undefined} className="group grid grid-cols-[minmax(0,1fr)_104px] gap-x-3.5 outline-none focus-visible:ring-2 focus-visible:ring-signal sm:block xl:grid xl:grid-cols-[minmax(0,1fr)_136px] xl:gap-x-5">
-      <Pic h={h} ratio="aspect-[4/3] sm:aspect-[3/2]" credit={false} mark="sm" className="order-2 self-start sm:mb-2.5 xl:mb-0" />
+    <Link to={newsPath(h.id)} data-result lang={h.lang ?? undefined} className="group grid grid-cols-[minmax(0,1fr)_104px] gap-x-3.5 outline-none focus-visible:ring-2 focus-visible:ring-signal sm:block">
+      <Pic h={h} ratio="aspect-[4/3] sm:aspect-[3/2]" credit={false} mark="sm" className="order-2 self-start sm:mb-2.5" />
       <span className="order-1 min-w-0">
-        <span className="line-clamp-3 text-[15.5px] font-semibold leading-[1.27] tracking-[-0.01em] decoration-signal decoration-2 underline-offset-4 group-hover:underline xl:text-[17px]">{h.title}</span>
+        <span className="line-clamp-3 text-[15.5px] font-semibold leading-[1.27] tracking-[-0.01em] decoration-signal decoration-2 underline-offset-4 group-hover:underline">{h.title}</span>
         <span className="mt-1.5 flex items-center gap-1.5 text-[12px] text-muted">
           <OutletIcon h={h} size={14} />
           <span className="truncate" translate="no">{h.source.name ?? 'Another outlet'}</span>

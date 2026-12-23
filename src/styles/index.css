@@ -398,114 +398,20 @@ body {
   }
 }
 
-/* ---------- The wide-screen shell (src/components/layout/Shell.tsx) ----------
-   From 1280px pages sit in the middle column between the two rails. The page's own containers
-   give up their width and gutters there, so its content lines up with the column edges. A
-   top-level block with a ground of its own (an ink hero, a paper band) becomes a panel with
-   rounded corners and keeps an inner gutter, so nothing bleeds half-way into a rail. */
-.rail-scroll {
-  scrollbar-width: none;
-  overscroll-behavior: contain;
-}
-.rail-scroll:hover,
-.rail-scroll:focus-within {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(138 147 166 / 0.45) transparent;
+/* ---------- The fixed top block ----------
+   From 1280px the date bar, the masthead and the live bar stay at the top together
+   (components/layout/Layout.tsx publishes the block's height as --head-h). Sticky bars and
+   columns in a page were placed for the masthead alone (58px once scrolled); --head-x is what
+   the block stands above that, and they add it to their offset. 0 below 1280px. Links to a
+   place in a page (#id) stop below the block for the same reason. */
+:root {
+  --head-x: 0px;
 }
 @media (min-width: 1280px) {
-  .shell-main .ma-container {
-    max-width: none;
-    padding-inline: 0;
+  :root {
+    --head-x: calc(var(--head-h, 58px) - 58px);
   }
-  /* The page's top-level blocks: children of the page, or of the one <article> or <div> it is wrapped in. */
-  .shell-main :is(.page-in, .page-in > article, .page-in > div:not([class])) > :is([class*='bg-ink'], [class*='bg-paper']) {
-    border-radius: 16px;
-    overflow: clip;
+  html {
+    scroll-padding-top: var(--head-x);
   }
-  .shell-main :is(.page-in, .page-in > article, .page-in > div:not([class])) > :is([class*='bg-ink'], [class*='bg-paper']) + *,
-  .shell-main :is(.page-in, .page-in > article, .page-in > div:not([class])) > * + :is([class*='bg-ink'], [class*='bg-paper']) {
-    margin-top: 20px;
-  }
-  .shell-main :is(.page-in, .page-in > article, .page-in > div:not([class])) > :is([class*='bg-ink'], [class*='bg-paper']) .ma-container {
-    padding-inline: 28px;
-  }
-  /* The page's first block starts level with the rails' first rows. */
-  .shell-main :is(.page-in, .page-in > article, .page-in > div:not([class])) > .ma-container:first-child {
-    padding-top: 0;
-  }
-  .shell-main .ma-container .ma-container {
-    padding-inline: 0 !important;
-  }
-}
-
-/* The shell's right rail: one panel system for everything in it, the route's live panels and a
-   page's own side column alike. Each block is a white panel, 12px corners, a hairline edge, 16px
-   inside, the same heading; ink panels (scores, the reading run) keep their ground. Wrappers a
-   page puts around its blocks (.shell-page-rail, .rail-flat) step aside so their blocks line up. */
-.shell-page-rail,
-.shell-right .rail-flat {
-  display: contents;
-}
-:is(.shell-right, .shell-page-rail, .shell-right .rail-flat) > :not(.shell-page-rail, .rail-flat) {
-  margin: 0 !important;
-  border-width: 0 !important;
-  border-radius: 12px !important;
-  padding: 16px !important;
-  background-color: #fff;
-  box-shadow: inset 0 0 0 1px var(--color-rule) !important;
-  position: static !important;
-}
-:is(.shell-right, .shell-page-rail, .shell-right .rail-flat) > [class*='bg-ink'] {
-  background-color: var(--color-ink);
-  box-shadow: none !important;
-}
-:is(.shell-right, .shell-page-rail, .shell-right .rail-flat) > :not(.shell-page-rail, .rail-flat) > span[aria-hidden='true']:first-child:empty {
-  display: none;
-}
-:is(.shell-right, .shell-page-rail, .shell-right .rail-flat) > :not(.shell-page-rail, .rail-flat) h2 {
-  font-family: var(--font-display);
-  font-size: 15px !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.01em !important;
-  line-height: 1.3 !important;
-}
-
-/* Wide screens: the top block is fixed (Layout publishes its height as --head-h), so every bar
-   in a page that sticks under the header sticks under the whole block. A bar that should sit
-   lower sets --stick-gap. */
-@media (min-width: 1280px) {
-  .shell-main .sticky[class*='top-['] {
-    top: calc(var(--safe-top) + var(--head-h, 58px) + var(--stick-gap, 0px)) !important;
-  }
-}
-
-/* Left rail: the Categories list opens in place. The row height animates (0fr to 1fr); while
-   closed the list is hidden from the keyboard and from screen readers as well as from view. */
-.rail-cats {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-  transition: grid-template-rows 220ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 220ms;
-}
-.rail-cats[data-open='true'] {
-  grid-template-rows: 1fr;
-  visibility: visible;
-  transition-delay: 0s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rail-cats {
-    transition: none;
-  }
-}
-
-/* Left rail: the sheet fills the height under the fixed top block. Rows grow with the window
-   (28px on a short laptop, up to 44px), and the reader's own links sit at the foot. */
-.rail-nav {
-  --rail-h: calc(100dvh - var(--safe-top, 0px) - var(--head-h, 58px) - 24px);
-  --rows: 11;
-  --rr: clamp(28px, calc((var(--rail-h) - 48px) / var(--rows)), 44px);
-  min-height: var(--rail-h);
-}
-.rail-nav[data-open='true'] {
-  --rows: 15.2;
 }

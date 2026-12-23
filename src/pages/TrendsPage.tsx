@@ -1,6 +1,5 @@
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useState } from 'react'
-import { RightRail } from '@/components/layout/Shell'
 import { WebTrends } from '@/components/feed/WebTrends'
 import { Headlines } from '@/components/feed/Headlines'
 import { CountUp } from '@/components/ui/CountUp'
@@ -45,7 +44,7 @@ export function TrendsPage() {
         title="Trends"
         intro={ownTrends ? `What matters where you are, then wider. ${EDITION_DATE}.` : `What people search for, read and report, ${country.code === 'INT' ? 'around the world' : `from ${country.name} outwards`}. ${EDITION_DATE}.`}
         aside={
-          <div className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14px] text-mirror-light xl:max-w-[62ch]">
+          <div className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14px] text-mirror-light">
             <LiveBadge dark note={false} />
             {ownTrends ? (
               <p className="mt-2">Three lists: your country, your region, the world. Each is ranked by stories about that place, the wire, and what measured readers there open.</p>
@@ -60,7 +59,7 @@ export function TrendsPage() {
       />
 
       {/* The ladder: your country, your region, the world */}
-      {ownTrends && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))] xl:z-10 xl:shadow-[0_-20px_0_0_#fff]">
+      {ownTrends && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))] xl:top-[calc(58px+var(--head-x))]">
         <Container className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5">
           <ChoiceMenu
             className="w-auto flex-1 basis-[150px] px-3 sm:hidden"
@@ -92,8 +91,8 @@ export function TrendsPage() {
         </Container>
       </div>}
 
-      {ownTrends && <Container className="grid gap-x-10 gap-y-8 pb-10 pt-6 lg:grid-cols-12 xl:pb-2">
-        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
+      {ownTrends && <Container className="grid gap-x-10 gap-y-8 pb-10 pt-6 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8">
           <div className="mb-5">
             <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">{levelTitle(level)}</h2>
             <p className="mt-1 text-[14.5px] text-muted">
@@ -116,7 +115,8 @@ export function TrendsPage() {
             {rest.map((t) => <TrendRow key={`${level.level}-${t.id}`} trend={t} place={level.level === 'global' ? undefined : level.name} />)}
           </ol>
         </div>
-        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" defaults wrap={(c) => <div className="grid gap-8 md:grid-cols-2 md:items-start lg:sticky lg:top-[92px] lg:block lg:space-y-8">{c}</div>}>
+        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <div className="grid gap-8 md:grid-cols-2 md:items-start lg:sticky lg:top-[92px] xl:top-[calc(92px+var(--head-x))] lg:block lg:space-y-8">
             {activeNow.length > 0 && <div className="border-t-2 border-ink pt-3">
               <h2 className="mb-2 text-base tracking-normal">Active on the wire now</h2>
               <ul>
@@ -130,7 +130,8 @@ export function TrendsPage() {
               <p className="mt-3"><TextLink to="/live" className="text-[14.5px]">Open the wire</TextLink></p>
             </div>}
             <AdSlot format="mpu" slot={1} placement="the Trends page, right-hand column" />
-        </RightRail>
+          </div>
+        </aside>
       </Container>}
 
       <WebTrends level={level.level} />
@@ -176,14 +177,14 @@ function TopTrend({ trend, place }: { trend: Trend; place?: string }) {
   const lead = trend.stories[0]
   return (
     <section id={`trend-${trend.id}`} aria-label={`Number 1: ${trend.label}`} className="scroll-mt-28 bg-ink text-white">
-      <div className="grid sm:grid-cols-2 xl:grid-cols-1">
-        <Link to={storyPath(lead.id)} className="group block"><StoryImage story={lead} caption={false} ratio="aspect-[3/2] sm:aspect-auto sm:h-full xl:aspect-[2/1] xl:h-auto" className="h-full [&>div]:h-full" eager /></Link>
+      <div className="grid sm:grid-cols-2">
+        <Link to={storyPath(lead.id)} className="group block"><StoryImage story={lead} caption={false} ratio="aspect-[3/2] sm:aspect-auto sm:h-full" className="h-full [&>div]:h-full" eager /></Link>
         <div className="p-5 sm:p-7">
           <p className="flex items-center gap-3">
             <span className="text-[64px] font-extrabold leading-[0.8] tracking-[-0.05em] text-signal">1</span>
             <Moved n={trend.moved} />
           </p>
-          <h2 className="mt-3 text-[34px] font-extrabold leading-none tracking-[-0.035em] sm:text-[42px] xl:text-[36px]">{trend.label}</h2>
+          <h2 className="mt-3 text-[34px] font-extrabold leading-none tracking-[-0.035em] sm:text-[42px]">{trend.label}</h2>
           <div className="mt-2"><TrendMeta trend={trend} dark place={place} /></div>
           <ul className="mt-4">
             {trend.stories.slice(0, 3).map((s) => (
@@ -245,7 +246,7 @@ export function VideoTrends() {
           <p className="hidden text-[13.5px] text-mirror sm:block">{videos.length} {videos.length === 1 ? 'video' : 'videos'} · public domain and Creative Commons footage</p>
         </div>
         <div className="grid gap-x-8 gap-y-8 lg:grid-cols-12">
-          <div className="min-w-0 lg:col-span-8 xl:col-span-12">
+          <div className="min-w-0 lg:col-span-8">
             {/* The key remounts the player for each video, so the pre-roll and poster reset. */}
             <VideoPlayer key={video.id} video={video} autoStart={started} dark />
             <h3 className="mt-4 text-[26px] leading-tight sm:text-[30px]">{video.title}</h3>
@@ -255,7 +256,7 @@ export function VideoTrends() {
               </p>
             )}
           </div>
-          <ol className="min-w-0 lg:col-span-4 xl:col-span-12">
+          <ol className="min-w-0 lg:col-span-4">
             {videos.map((v, i) => (
               <li key={v.id} className="border-t border-rule-dark first:border-t-0 lg:first:border-t">
                 <button
@@ -265,7 +266,7 @@ export function VideoTrends() {
                     setCurrent(i)
                     setStarted(true)
                   }}
-                  className="group grid w-full grid-cols-[120px_minmax(0,1fr)] items-center gap-3.5 py-3 text-left transition-colors duration-150 hover:bg-white/5 aria-[current]:bg-white/10 sm:grid-cols-[140px_minmax(0,1fr)] xl:gap-4"
+                  className="group grid w-full grid-cols-[120px_minmax(0,1fr)] items-center gap-3.5 py-3 text-left transition-colors duration-150 hover:bg-white/5 aria-[current]:bg-white/10 sm:grid-cols-[140px_minmax(0,1fr)]"
                 >
                   <span className="relative block aspect-video overflow-hidden bg-ink-2">
                     <img src={v.poster} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />

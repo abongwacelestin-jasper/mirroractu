@@ -40,7 +40,7 @@ export function WebTrends({ level }: { level: 'country' | 'region' | 'global' })
               <LiveDot />
               {newest ? `Updated ${ago(newest)}` : 'Live'}
             </p>
-            <h2 id="web-trends" className="mt-2 max-w-[22ch] text-[clamp(30px,3.6vw,52px)] font-extrabold leading-[0.98] xl:text-[36px] xl:leading-[1.02] tracking-[-0.04em] text-ink">
+            <h2 id="web-trends" className="mt-2 max-w-[22ch] text-[clamp(30px,3.6vw,52px)] font-extrabold leading-[0.98] tracking-[-0.04em] text-ink">
               {`What the web is talking about ${where}`}
             </h2>
           </div>
@@ -50,7 +50,7 @@ export function WebTrends({ level }: { level: 'country' | 'region' | 'global' })
           </p>
         </header>
 
-        <div className={`mt-8 grid gap-x-10 gap-y-10 ${searches && (reading || others.length) ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-cols-1 xl:gap-y-8' : ''}`}>
+        <div className={`mt-8 grid gap-x-10 gap-y-10 ${searches && (reading || others.length) ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`}>
           {searches && <Searches list={searches} wide={!reading && !others.length} />}
           {(reading || others.length > 0) && (
             <div className="min-w-0 space-y-10 lg:self-stretch">
@@ -115,11 +115,11 @@ function Searches({ list, wide = false }: { list: WebList; wide?: boolean }) {
   return (
     <div className="min-w-0">
       <ListHead list={list} />
-      <div className={wide ? 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:items-start lg:gap-x-10 xl:block' : ''}>
+      <div className={wide ? 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:items-start lg:gap-x-10' : ''}>
         <Lead item={lead} />
-        {beside.length > 0 && <Ranked items={beside} from={2} className="mt-2 lg:mt-3 xl:mt-2" />}
+        {beside.length > 0 && <Ranked items={beside} from={2} className="mt-2 lg:mt-3" />}
       </div>
-      {below.length > 0 && <Ranked items={below} from={beside.length + 2} className={`mt-2 sm:grid-cols-2 sm:gap-x-8 xl:grid-cols-1 ${beside.length ? 'lg:mt-0' : ''}`} />}
+      {below.length > 0 && <Ranked items={below} from={beside.length + 2} className={`mt-2 sm:grid-cols-2 sm:gap-x-8 ${beside.length ? 'lg:mt-0' : ''}`} />}
       <Credit list={list} />
     </div>
   )
@@ -130,7 +130,7 @@ function Lead({ item }: { item: WebList['items'][number] }) {
     <article className="relative mt-5 overflow-hidden rounded-[6px] bg-white p-6 ring-1 ring-rule sm:p-8">
       <span aria-hidden="true" className="pointer-events-none absolute right-5 top-1 select-none font-display text-[150px] font-extrabold leading-[0.8] tracking-[-0.06em] text-signal/12 sm:right-7 sm:text-[190px]">1</span>
       <p className="relative text-[13.5px] font-semibold text-signal-deep">{`Rising fastest${item.weight ? `, ${compact(item.weight)}+ searches` : ''}`}</p>
-      <h4 className="relative mt-2 text-[clamp(30px,4vw,48px)] font-extrabold leading-[1] xl:max-w-[16ch] xl:text-[38px] tracking-[-0.035em] text-ink" translate="no">{titleCase(item.title)}</h4>
+      <h4 className="relative mt-2 text-[clamp(30px,4vw,48px)] font-extrabold leading-[1] tracking-[-0.035em] text-ink" translate="no">{titleCase(item.title)}</h4>
       {item.places?.length ? <div className="relative mt-4"><Places places={item.places} max={4} /></div> : null}
       {item.headline && (
         <a href={item.headline.url} target="_blank" rel="noopener noreferrer nofollow" data-track="webtrend:google:why" className="group relative mt-5 block border-l-[3px] border-signal pl-4">
@@ -179,7 +179,7 @@ function Reading({ list }: { list: WebList }) {
   const items = list.items.slice(0, 10)
   const top = Math.max(1, ...items.map((x) => x.weight ?? 0))
   return (
-    <div className="min-w-0 rounded-[6px] bg-ink p-6 text-white sm:p-7 lg:sticky lg:top-[82px] [--stick-gap:24px] xl:static">
+    <div className="min-w-0 rounded-[6px] bg-ink p-6 text-white sm:p-7 lg:sticky lg:top-[82px] xl:top-[calc(82px+var(--head-x))]">
       <ListHead list={list} dark />
       <ol className="mt-4">
         {items.map((item, i) => (

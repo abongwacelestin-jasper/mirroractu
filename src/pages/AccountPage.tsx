@@ -6,7 +6,6 @@
  *                       in), and takes it out of the address bar at once.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { RightRail } from '@/components/layout/Shell'
 import { Check, Download, LogOut } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -59,7 +58,7 @@ function Verify() {
   return (
     <>
       <PageHeader title={failed ? 'Sign in' : 'Signing in'} />
-      <Container className="py-8 lg:py-10 xl:pt-5">
+      <Container className="py-8 lg:py-10">
         <div className="max-w-[62ch]" aria-live="polite">
           {!failed ? (
             <>
@@ -138,12 +137,12 @@ function Account() {
         <PageHeader title="Your account" />
         <Container className="py-8 lg:py-10" aria-busy="true">
           <div aria-hidden="true" className="grid gap-8 lg:grid-cols-12 lg:gap-x-8">
-            <div className="space-y-3 lg:col-span-7 xl:col-span-12">
+            <div className="space-y-3 lg:col-span-7">
               <div className="shimmer h-6 w-1/2 bg-paper-2" />
               <div className="shimmer h-4 w-full bg-paper-2" />
               <div className="shimmer h-10 w-64 rounded-full bg-paper-2" />
             </div>
-            <div className="shimmer h-36 bg-paper-2 lg:col-span-5 xl:hidden" />
+            <div className="shimmer h-36 bg-paper-2 lg:col-span-5" />
           </div>
         </Container>
       </>
@@ -153,8 +152,8 @@ function Account() {
     return (
       <>
         <PageHeader title="Your account" intro="Sign in to comment under our stories and other outlets' headlines. We email you a link: there is no password." />
-        <Container className="grid gap-x-8 gap-y-8 py-8 lg:grid-cols-12 lg:py-10 xl:pt-5">
-          <div className="min-w-0 lg:col-span-7 xl:col-span-12">
+        <Container className="grid gap-x-8 gap-y-8 py-8 lg:grid-cols-12 lg:py-10">
+          <div className="min-w-0 lg:col-span-7">
             <p className="text-[18px] text-muted">You are not signed in on this device.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button onClick={() => setSignIn(true)}>Sign in or create an account</Button>
@@ -163,9 +162,8 @@ function Account() {
             {appealId && <p className="mt-5 border-l-[3px] border-signal bg-paper px-4 py-3 text-[15px]">To appeal a moderation decision, sign in with the address the email was sent to.</p>}
             <OnThisDevice />
           </div>
-          <RightRail className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8" defaults>
-            <section aria-labelledby="account-what">
-            <h2 id="account-what" className="border-t-2 border-ink pt-3 text-[17px] tracking-[-0.01em] xl:border-t-0 xl:pt-0">With an account you can</h2>
+          <aside aria-labelledby="account-what" className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
+            <h2 id="account-what" className="border-t-2 border-ink pt-3 text-[17px] tracking-[-0.01em]">With an account you can</h2>
             <ul className="mt-1 text-[15px]">
               {[
                 ['Comment and reply', 'Under our stories and under other outlets’ headlines, with a display name you choose.'],
@@ -179,8 +177,7 @@ function Account() {
                 </li>
               ))}
             </ul>
-            </section>
-          </RightRail>
+          </aside>
         </Container>
         <SignInDialog open={signIn} onClose={() => setSignIn(false)} next={`/account${appealId ? `?appeal=${appealId}` : ''}`} reason="Sign in to your reader account." />
       </>
@@ -190,9 +187,9 @@ function Account() {
   return (
     <>
       <PageHeader title="Your account" intro={reader.displayName ? <>Signed in as<span translate="no">{` ${reader.displayName}`}</span>.</> : 'Choose a display name to start commenting.'} />
-      <Container className="py-8 lg:py-10 xl:pt-5">
+      <Container className="py-8 lg:py-10">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-x-8">
-          <div className="min-w-0 lg:col-span-7 xl:col-span-12">
+          <div className="min-w-0 lg:col-span-7">
             <section className="border-t-2 border-ink pt-4">
               <h2 className="text-[22px]">Profile</h2>
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-[15px]">
@@ -214,7 +211,7 @@ function Account() {
             </section>
           </div>
 
-          <RightRail className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8" defaults>
+          <aside className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
             <section className="border-t-2 border-ink pt-4">
               <h2 className="text-[19px]">Your data</h2>
               <p className="mt-2 text-[15px] text-muted">Download everything we hold about your reader account: your profile, your comments, your reports and blocks, and the saved items, follows, For you tuning and streak kept with your account.</p>
@@ -226,8 +223,8 @@ function Account() {
               <Button variant="line" size="sm" className="mt-3 gap-2" onClick={() => signOut().then(() => navigate('/'))}><LogOut className="size-4" />Sign out</Button>
             </section>
             <DeleteAccount onDone={() => navigate('/')} />
-            <p className="mt-8 text-[13.5px] text-muted xl:!bg-transparent xl:!px-1 xl:!py-0 xl:!shadow-none">How we handle your account and comments is set out in the <TextLink to="/legal">privacy notice</TextLink> and the <TextLink to="/community">community guidelines</TextLink>.</p>
-          </RightRail>
+            <p className="mt-8 text-[13.5px] text-muted">How we handle your account and comments is set out in the <TextLink to="/legal">privacy notice</TextLink> and the <TextLink to="/community">community guidelines</TextLink>.</p>
+          </aside>
         </div>
       </Container>
     </>

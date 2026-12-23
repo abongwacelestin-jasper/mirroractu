@@ -18,7 +18,6 @@ import { LiveAlert, LiveBar } from '@/components/live/LiveFeed'
 import { BrandSplash, PageSkeleton, SkeletonKind } from '@/components/loading/Loading'
 import { Masthead } from '@/components/layout/Masthead'
 import { TabBar } from '@/components/layout/TabBar'
-import { Shell } from '@/components/layout/Shell'
 import { ConsentModal } from '@/components/overlays/ConsentModal'
 import { AppStatusBars, InstallPrompt } from '@/components/overlays/AppPrompts'
 // Not on demand: the translation bar and language offer from the same file show on most visits.
@@ -205,10 +204,11 @@ export function Layout() {
           <a href="#content" className="absolute -left-[999px] top-0 z-[99] bg-signal px-3.5 py-2.5 text-ink focus:left-2 focus:top-2">
             Skip to content
           </a>
-          {/* On wide screens the whole top block stays put: the date bar, the masthead, the live bar and
-              any notice. Its height is published as --head-h, which the rails and every sticky bar in
-              a page sit under (styles/index.css). Below xl the masthead alone sticks, as before. */}
-          <div ref={headRef} className="contents xl:block xl:bg-white xl:sticky xl:top-[var(--safe-top)] xl:z-30 xl:shadow-[0_10px_30px_-14px_rgba(14,20,36,.4)]">
+          {/* From 1280px the whole top block stays put: the date bar, the masthead, the live bar and
+              any notice. Its height is published as --head-h, and every sticky bar or column in a
+              page sits under it by adding --head-x (styles/index.css, lib/head.ts). Below 1280px
+              the masthead alone sticks, as before. */}
+          <div ref={headRef} className="contents xl:sticky xl:top-[var(--safe-top)] xl:z-30 xl:block xl:bg-white xl:shadow-[0_10px_30px_-14px_rgba(14,20,36,.4)]">
             <Masthead onSearch={() => actions.openSearch()} onSubscribe={actions.openNewsletter} />
             <AppStatusBars />
             <LiveBar />
@@ -221,7 +221,6 @@ export function Layout() {
             onQueryChange={(query) => setSearch((s) => ({ ...s, query }))}
             onClose={() => setSearch((s) => ({ ...s, open: false }))}
           />
-          <Shell loading={showSkeleton}>
           <main id="content" tabIndex={-1} className="min-h-[60vh] outline-none" aria-busy={showSkeleton}>
             {/* Pages are code-split: Suspense shows the same skeleton while a page's code downloads. */}
             {showSkeleton ? (
@@ -236,7 +235,6 @@ export function Layout() {
               </Suspense>
             )}
           </main>
-          </Shell>
           <Footer formRef={footerForm} onSearch={actions.openSearch} onTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
 
           <NewsletterModal

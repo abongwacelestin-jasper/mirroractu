@@ -416,7 +416,7 @@ export function NewsActionBar({ item, reactions, speech, onShare, onCite, onRepo
           {speech.state !== 'idle' && <BarButton label="Stop" hideLabel onClick={speech.stop} icon={<Square className="size-[15px]" fill="currentColor" aria-hidden="true" />} className="px-2.5" />}
         </span>
       )}
-      <BarButton label="Cite" onClick={onCite} icon={<Quote className="size-[18px]" aria-hidden="true" />} className="max-lg:hidden xl:max-[1439px]:hidden" />
+      <BarButton label="Cite" onClick={onCite} icon={<Quote className="size-[18px]" aria-hidden="true" />} className="max-lg:hidden" />
       {middle !== undefined ? <div className="hidden min-w-0 flex-1 px-3 lg:block">{middle}</div> : null}
       <ActionMenu label="More actions" items={items} className="sm:ml-auto" />
     </div>
