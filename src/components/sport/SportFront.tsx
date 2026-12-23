@@ -131,7 +131,7 @@ function MatchHero({ pick, sample }: { pick: Pick; sample: boolean }) {
         {/* Two sizes, not one scaled by CSS: the lettered badge sizes its letters from `size`. */}
         <TeamBadge team={team} logo={logo ?? crestOf(c, team)} size={76} plate className="max-sm:!hidden" />
         <TeamBadge team={team} logo={logo ?? crestOf(c, team)} size={56} plate className="sm:!hidden" />
-        <p className="max-w-full text-[clamp(18px,1.9vw,26px)] font-bold leading-[1.05] tracking-[-0.03em]">{team}</p>
+        <p className="max-w-full hyphens-auto break-words text-[clamp(18px,1.9vw,26px)] font-bold leading-[1.05] tracking-[-0.03em] max-[359px]:text-[16px]">{team}</p>
         {row && (
           <p className="text-[12.5px] tabular-nums text-mirror-light">
             {row.group ? `${row.group.replace(/ Conference$/, '')}, ` : ''}{ordinal(row.pos)}, {rate ? `${row.w}–${row.l}` : `${row.pts} pts`}
@@ -159,12 +159,12 @@ function MatchHero({ pick, sample }: { pick: Pick; sample: boolean }) {
         </span>
       </header>
 
-      <div className={twMerge('mt-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 sm:gap-6', justChanged(c.id, m) && 'score-flash')}>
+      <div className={twMerge('mt-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 min-[360px]:gap-3 sm:gap-6', justChanged(c.id, m) && 'score-flash')}>
         {side(m.home, m.homeLogo, 'start')}
         <div className="flex flex-col items-center pt-3 text-center sm:pt-4">
           {scored ? (
             <>
-              <span className="flex items-baseline gap-2 text-[clamp(44px,5vw,68px)] font-extrabold leading-none tracking-[-0.04em]" aria-live="polite">
+              <span className={twMerge('flex items-baseline gap-2 text-[clamp(44px,5vw,68px)] font-extrabold leading-none tracking-[-0.04em] max-[359px]:text-[36px]', `${m.hs}${m.as}`.length > 4 && 'max-sm:gap-1.5 max-sm:text-[34px] max-[359px]:text-[27px]')} aria-live="polite">
                 <Score compId={c.id} m={m} side="home" />
                 <span className="text-[0.5em] font-normal text-mirror">–</span>
                 <Score compId={c.id} m={m} side="away" />
@@ -283,20 +283,21 @@ export function MatchStrip() {
       <Container className="flex items-stretch gap-0 py-0 max-lg:flex-col">
         <h2 id="match-strip" className="flex flex-none items-center gap-2 pb-1 pt-3 text-[13px] font-semibold tracking-normal text-white lg:w-[112px] lg:flex-col lg:items-start lg:justify-center lg:border-r lg:border-rule-dark lg:py-3 lg:pr-4">
           <span className="flex items-center gap-2">{live.length > 0 && <LiveDot />}{live.length ? 'Live now' : 'Today and next'}</span>
-          <span className="text-[12px] font-normal text-mirror">{live.length ? `${live.length} in play` : `${rows.length} matches`}</span>
+          <span className={twMerge('text-[12px] font-normal text-mirror', !live.length && 'max-lg:hidden')}>{live.length ? `${live.length} in play` : `${rows.length} matches`}</span>
         </h2>
-        <ul className="no-scrollbar -mx-[18px] flex min-w-0 flex-1 snap-x scroll-px-[18px] overflow-x-auto px-[18px] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]">
+        {/* Phones and tablets: the first matches as a grid of whole cards; the scoreboard below has them all. */}
+        <ul className="no-scrollbar grid min-w-0 flex-1 grid-cols-2 border-rule-dark max-lg:mb-4 max-lg:mt-1 max-lg:border-l max-lg:border-t max-sm:[&>li:nth-child(n+5)]:hidden sm:grid-cols-3 max-md:[&>li:nth-child(n+7)]:hidden md:grid-cols-4 max-lg:[&>li:nth-child(n+9)]:hidden lg:flex lg:snap-x lg:overflow-x-auto lg:[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]">
           {rows.map(({ c, m }) => {
             const scored = hasScore(m) && m.status !== 'scheduled'
             const homeWon = m.status === 'ft' && scored && m.hs! > m.as!
             const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
             return (
-              <li key={`${c.id}:${m.id}`} className="flex-none snap-start border-r border-rule-dark">
+              <li key={`${c.id}:${m.id}`} className="min-w-0 snap-start border-r border-rule-dark max-lg:border-b lg:flex-none">
                 <button
                   type="button"
                   onClick={() => openMatch(c, m.id)}
                   aria-label={matchLabel(m)}
-                  className={twMerge('block w-[208px] px-4 py-3 text-left transition-colors duration-150 hover:bg-white/[0.05]', justChanged(c.id, m) && 'score-flash')}
+                  className={twMerge('block w-full px-3 py-3 text-left sm:px-4 lg:w-[208px] transition-colors duration-150 hover:bg-white/[0.05]', justChanged(c.id, m) && 'score-flash')}
                 >
                   <span className="flex items-center justify-between gap-2 text-[11.5px]">
                     <span className="truncate text-mirror">{multi ? c.name : m.round && m.round < 100 ? `Matchday ${m.round}` : c.name}</span>

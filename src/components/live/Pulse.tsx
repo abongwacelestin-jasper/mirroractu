@@ -55,10 +55,10 @@ function usePulseCells(): { kind: Kind; node: React.ReactNode }[] {
     const next = w.days[0]
     cells.push({ kind: 'weather', node: (
       <Cell key="weather" to="/live" label={`Weather, ${w.location.city}`} note={w.sample ? 'Sample data' : w.stale ? `Stale, ${ago(w.fetchedAt)}` : `MET Norway, ${ago(w.fetchedAt)}`}>
-        <span className="flex items-center gap-2.5">
+        <span className="flex items-center gap-x-2.5 max-lg:flex-wrap">
           <Icon aria-hidden="true" className="size-5 flex-none text-[color:var(--pulse-sub)]" strokeWidth={1.8} />
           <b className="font-semibold tabular-nums">{degrees(w.now.temp)}</b>
-          <span className="truncate text-[13.5px] text-[color:var(--pulse-sub)]">{label}{next ? `, tomorrow ${degrees(next.max)}` : ''}</span>
+          <span className="text-[13.5px] text-[color:var(--pulse-sub)] max-lg:basis-full lg:truncate">{label}{next ? `, tomorrow ${degrees(next.max)}` : ''}</span>
         </span>
       </Cell>
     ) })
@@ -88,7 +88,7 @@ export function Pulse() {
   return (
     <section aria-label="Live now" className="border-t border-rule-dark bg-ink-2/60">
       <div className="mx-auto max-w-[1440px] lg:px-10 xl:px-7">
-        <ul className="no-scrollbar flex snap-x overflow-x-auto px-[18px] [--pulse-sub:var(--color-mirror-light)] sm:px-6 lg:px-0 xl:grid xl:grid-cols-2 xl:overflow-visible xl:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:nth-child(even)]:border-r-0 xl:[&>li:nth-child(even)>a]:pr-0 xl:[&>li:nth-child(n+3)]:border-t xl:[&>li:nth-child(odd)>a]:pl-0">{cells.map((c) => c.node)}</ul>
+        <ul className="no-scrollbar grid grid-cols-2 px-[18px] [--pulse-sub:var(--color-mirror-light)] max-lg:[&>li:last-child:nth-child(odd)]:col-span-2 max-lg:[&>li:nth-child(even)]:border-r-0 max-lg:[&>li:nth-child(even)>a]:pr-0 max-lg:[&>li:nth-child(n+3)]:border-t max-lg:[&>li:nth-child(odd)>a]:pl-0 sm:px-6 lg:flex lg:snap-x lg:overflow-x-auto lg:px-0 xl:grid xl:grid-cols-2 xl:overflow-visible xl:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:nth-child(even)]:border-r-0 xl:[&>li:nth-child(even)>a]:pr-0 xl:[&>li:nth-child(n+3)]:border-t xl:[&>li:nth-child(odd)>a]:pl-0">{cells.map((c) => c.node)}</ul>
       </div>
     </section>
   )
@@ -127,7 +127,7 @@ function sportCell(c: Competition) {
     const [first, second] = c.table.rows
     return (
       <Cell key={c.id} to="/sport" label={c.name} note={note}>
-        <span className="whitespace-nowrap">
+        <span className="lg:whitespace-nowrap">
           <b className="font-semibold">{first.team}</b> <span className="text-[color:var(--pulse-sub)]">lead on</span> <b className="font-semibold tabular-nums">{first.pts}</b> <span className="text-[color:var(--pulse-sub)]">pts</span>
           {second && first.pts > second.pts && <span className="text-[13px] text-[color:var(--pulse-sub)]">{`, ${first.pts - second.pts} clear`}</span>}
         </span>
@@ -148,7 +148,7 @@ function sportCell(c: Competition) {
 function MatchLine({ m, compId }: { m: Match; compId?: string }) {
   const short = (t: string) => t.split(' ').slice(-1)[0]
   return (
-    <span className="flex items-center gap-2 whitespace-nowrap">
+    <span className="flex flex-wrap items-center gap-x-2 whitespace-nowrap">
       <span>{short(m.home)}</span>
       <b className="font-semibold tabular-nums">{m.hs}–{m.as}</b>
       <span>{short(m.away)}</span>
@@ -174,8 +174,8 @@ function Cell({ to, label, note, live = false, children }: { to: string; label: 
     )
   }
   return (
-    <li className="flex-none snap-start border-r border-rule-dark last:border-r-0 first:[&>a]:pl-0 lg:min-w-0 lg:flex-1">
-      <Link to={to} className="group block h-full min-w-[200px] max-w-[340px] px-5 py-3.5 transition-colors duration-150 hover:bg-white/[0.04] lg:max-w-none xl:min-w-0">
+    <li className="min-w-0 snap-start border-r border-rule-dark last:border-r-0 first:[&>a]:pl-0 lg:flex-1">
+      <Link to={to} className="group block h-full min-w-0 px-4 py-3 transition-colors duration-150 hover:bg-white/[0.04] sm:px-5 sm:py-3.5 lg:min-w-[200px] xl:min-w-0">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-mirror">
           {live && <LiveDot />}
           <span className="truncate">{label}</span>

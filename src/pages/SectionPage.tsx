@@ -18,6 +18,7 @@ import { PulseList } from '@/components/live/Pulse'
 import { DeskFeed } from '@/components/feed/Headlines'
 import { OursMark, StoryCard } from '@/components/story/StoryParts'
 import { TvTonight } from '@/components/tv/TvTonight'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CountUp } from '@/components/ui/CountUp'
 import { Container, Hl, MonoDate, Pill, TextLink } from '@/components/ui'
 import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, getStory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
@@ -141,8 +142,23 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       {id === 'sport' && <SportHub between={hasWeb ? <SportNews list={web!} /> : undefined} />}
 
       {/* Topic filters and order only when there are stories to filter. */}
-      {deskFresh && all.length > 0 && <div className="sticky top-[96px] z-[5] -mx-[18px] flex items-center justify-between gap-3 border-b border-rule bg-white px-[18px] py-2.5 sm:-mx-6 sm:px-6 lg:top-[58px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
-        <div role="tablist" aria-label={`Topics in ${cat.name}`} className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto lg:flex-wrap">
+      {deskFresh && all.length > 0 && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] -mx-[18px] flex items-center justify-between gap-2 border-b border-rule bg-white px-[18px] py-2 sm:-mx-6 sm:px-6 lg:top-[58px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
+        {/* Phones and tablets: the topics and the order are two menus side by side. */}
+        <ChoiceMenu
+          className="min-w-0 flex-1 sm:max-w-[320px] lg:hidden [&>span:first-child]:max-[389px]:hidden"
+          label="Topic"
+          value={topic}
+          options={topics.map((t) => (t === 'All' ? { value: t, label: 'All topics', note: all.length } : { value: t, label: t, note: all.filter((s) => s.sub === t).length }))}
+          onChange={setTopic}
+        />
+        <ChoiceMenu
+          className="w-auto flex-none lg:hidden [&>span:first-child]:hidden"
+          label="Order"
+          value={order}
+          options={[{ value: 'new', label: 'Newest' }, { value: 'old', label: 'Oldest' }]}
+          onChange={(v) => setOrder(v as 'new' | 'old')}
+        />
+        <div role="tablist" aria-label={`Topics in ${cat.name}`} className="hidden min-w-0 flex-wrap gap-2 lg:flex">
           {topics.map((t) => (
             <Pill key={t} role="tab" selected={topic === t} onClick={() => setTopic(t)}>
               {t}
@@ -150,8 +166,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </Pill>
           ))}
         </div>
-        <label className="flex flex-none items-center gap-2.5 text-sm text-muted">
-          <span className="hidden sm:inline">Order</span>
+        <label className="hidden flex-none items-center gap-2.5 text-sm text-muted lg:flex">
+          <span>Order</span>
           <select
             value={order}
             onChange={(e) => setOrder(e.target.value as 'new' | 'old')}
