@@ -263,6 +263,6 @@ export function Layout() {
 function skeletonFor(path: string): SkeletonKind {
   if (path === '/') return 'home'
   if (path.startsWith('/story/')) return 'story'
-  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search'].includes(path) || path.startsWith('/offers')) return 'page'
+  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights'].includes(path) || path.startsWith('/offers')) return 'page'
   return 'section'
 }
