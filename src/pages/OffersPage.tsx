@@ -41,7 +41,7 @@ function Photo({ image, ratio = 'aspect-[3/2]', credit = false, eager = false, c
 
 function CategoryTabs() {
   return (
-    <nav aria-label="Offer categories" className="sticky top-[calc(96px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
+    <nav aria-label="Offer categories" className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
       <Container className="no-scrollbar flex gap-2 overflow-x-auto py-2.5">
         {[{ id: undefined, name: 'All offers' }, ...OFFER_CATEGORIES].map((c) => {
           const Icon = c.id ? ICONS[c.id] : null
@@ -51,7 +51,7 @@ function CategoryTabs() {
               to={offersPath(c.id)}
               end={!c.id}
               className={({ isActive }) =>
-                `flex flex-none items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-[14.5px] font-semibold transition-colors duration-150 ${isActive ? 'border-ink bg-ink text-white' : 'border-rule hover:border-ink'}`
+                `flex min-h-10 flex-none items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-[14.5px] font-semibold transition-colors duration-150 ${isActive ? 'border-ink bg-ink text-white' : 'border-rule hover:border-ink'}`
               }
             >
               {Icon && <Icon className="size-4" />}
@@ -113,7 +113,14 @@ function AdvertiserBlock({ advertiser }: { advertiser: Advertiser }) {
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
       <AdvertiserTile advertiser={advertiser} wide={n >= 4} className={twMerge('sm:col-span-2', span)} />
-      {advertiser.offers.map((offer) => <OfferCard key={offer.id} advertiser={advertiser} offer={offer} />)}
+      {/* Phones: the offers sit in a row the reader swipes through, under the advertiser's panel. */}
+      <div className="no-scrollbar -mx-[18px] flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-[18px] px-[18px] pb-1 sm:contents">
+        {advertiser.offers.map((offer) => (
+          <div key={offer.id} className="flex w-[78%] max-w-[320px] flex-none snap-start [&>*]:w-full sm:contents">
+            <OfferCard advertiser={advertiser} offer={offer} />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -183,12 +190,12 @@ export function OffersPage() {
               const list = ADVERTISERS.filter((a) => a.category === c.id)
               return (
                 <section key={c.id} aria-label={c.name}>
-                  <div data-reveal="left" className="mb-5 flex items-end justify-between gap-4 border-t-2 border-ink pt-4">
+                  <div data-reveal="left" className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-t-2 border-ink pt-4">
                     <div>
                       <h2 className="flex items-center gap-2.5 text-[30px] font-extrabold tracking-[-0.035em]"><Icon className="size-6" /> {c.name}</h2>
                       <p className="mt-1 text-muted">{c.blurb}</p>
                     </div>
-                    <TextLink to={offersPath(c.id)} className="whitespace-nowrap text-[14.5px]">All {c.name.toLowerCase()}</TextLink>
+                    <TextLink to={offersPath(c.id)} className="-mb-2 whitespace-nowrap py-2 text-[14.5px]">All {c.name.toLowerCase()}</TextLink>
                   </div>
                   <div className="space-y-8">{list.map((a) => <AdvertiserBlock key={a.id} advertiser={a} />)}</div>
                 </section>

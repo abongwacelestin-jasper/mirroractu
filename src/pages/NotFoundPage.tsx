@@ -42,7 +42,7 @@ export function NotFoundPage({ story = false }: { story?: boolean }) {
             <ul className="mt-3 flex flex-wrap gap-2">
               {CATEGORIES.map((c) => (
                 <li key={c.id}>
-                  <Link to={sectionPath(c.id)} className="inline-block rounded-full border border-rule px-3.5 py-1.5 text-[14px] font-semibold transition-colors duration-150 hover:border-ink hover:bg-ink hover:text-white">{c.name}</Link>
+                  <Link to={sectionPath(c.id)} className="inline-flex min-h-10 items-center rounded-full border border-rule px-3.5 py-1.5 text-[14px] font-semibold transition-colors duration-150 hover:border-ink hover:bg-ink hover:text-white">{c.name}</Link>
                 </li>
               ))}
             </ul>

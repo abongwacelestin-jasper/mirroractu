@@ -115,7 +115,7 @@ export function LegalPage() {
       <Container className="grid gap-x-10 gap-y-8 pb-12 pt-5 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
           <Section id="publisher" title="Who publishes MirrorActu">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15.5px]">
+            <dl className="grid gap-x-6 text-[15.5px] sm:grid-cols-[auto_1fr] sm:gap-y-2 max-sm:[&>dd]:mb-3 max-sm:[&>dt]:text-[13.5px]">
               <dt className="text-muted">Publisher</dt><dd><Fill>Company legal name</Fill></dd>
               <dt className="text-muted">Registered address</dt><dd><Fill>Registered address</Fill></dd>
               <dt className="text-muted">Registration</dt><dd><Fill>Company registration number and register</Fill></dd>

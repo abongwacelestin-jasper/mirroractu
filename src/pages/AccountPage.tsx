@@ -94,7 +94,7 @@ function OnThisDevice() {
       <dl className="mt-3 grid grid-cols-3 gap-4">
         <div>
           <dt className="text-[12.5px] text-muted">Saved</dt>
-          <dd className="mt-0.5"><Link to="/saved" className="text-[22px] font-bold tabular-nums tracking-[-0.02em] decoration-signal decoration-2 underline-offset-4 hover:underline">{saved}</Link></dd>
+          <dd className="mt-0.5"><Link to="/saved" className="-my-2 inline-flex min-h-10 min-w-10 items-center text-[22px] font-bold tabular-nums tracking-[-0.02em] decoration-signal decoration-2 underline-offset-4 hover:underline">{saved}</Link></dd>
         </div>
         <div>
           <dt className="text-[12.5px] text-muted">Outlets hidden</dt>
@@ -102,7 +102,7 @@ function OnThisDevice() {
         </div>
         <div>
           <dt className="text-[12.5px] text-muted">Edition</dt>
-          <dd className="mt-0.5"><button type="button" onClick={openEdition} className="text-left text-[17px] font-bold leading-tight tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 hover:underline">{country.name}</button></dd>
+          <dd className="mt-0.5"><button type="button" onClick={openEdition} className="-my-2 min-h-10 text-left text-[17px] font-bold leading-tight tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 hover:underline">{country.name}</button></dd>
         </div>
       </dl>
       <p className="mt-3 text-[13.5px] text-muted">Kept on this device only, and never sent to us. <TextLink to="/legal#your-data">See or erase it</TextLink></p>

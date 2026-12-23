@@ -179,13 +179,13 @@ export function StandardsPage() {
       />
 
       {/* Section nav: a scrolling strip on phones, a sticky column from 1024px. */}
-      <nav aria-label="On this page" className="no-scrollbar sticky top-[100px] z-[5] flex gap-2 overflow-x-auto border-b border-rule bg-white px-[18px] py-3 sm:px-6 lg:hidden">
+      <nav aria-label="On this page" className="no-scrollbar sticky top-[calc(90px+var(--safe-top))] z-[5] flex gap-2 overflow-x-auto border-b border-rule bg-white px-[18px] py-2.5 sm:px-6 lg:hidden">
         {NAV.map(([id, label]) => (
           <a
             key={id}
             href={`#${id}`}
             aria-current={active === id ? 'true' : undefined}
-            className="whitespace-nowrap rounded-full border border-rule px-3.5 py-1.5 text-sm aria-[current]:border-ink aria-[current]:bg-ink aria-[current]:text-white"
+            className="flex min-h-10 items-center whitespace-nowrap rounded-full border border-rule px-3.5 text-sm aria-[current]:border-ink aria-[current]:bg-ink aria-[current]:text-white"
           >
             {label}
           </a>
@@ -346,7 +346,19 @@ export function StandardsPage() {
 
           <Block n={7} id="advertising" title="Advertising" lede="Adverts and sponsored items are labelled and kept apart from reporting. Sponsors cannot buy favourable coverage.">
             <ul className="text-[15.5px]">{AD_RULES.map((x) => <Tick key={x}>{x}</Tick>)}</ul>
-            <div className="mt-6 overflow-x-auto">
+            {/* Phones: one row per format, stacked, so the label column is never cut off. */}
+            <ul className="mt-6 border-b border-rule text-[15px] sm:hidden">
+              {[...Object.values(AD_FORMATS).map((a) => ({ name: a.name, size: a.size, where: a.where, tag: a.tag as string | undefined })), { name: 'Anchor', size: '320 × 50', where: 'Bottom edge of the screen on phones and tablets. Can be closed.', tag: undefined }].map((a) => (
+                <li key={a.name} className="border-t border-rule py-3">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
+                    <span><b className="font-semibold">{a.name}</b> <span className="ml-1 text-[13.5px] text-muted tabular-nums">{a.size}</span></span>
+                    {a.tag ? <AdTag>{a.tag}</AdTag> : <AdTag />}
+                  </p>
+                  <p className="mt-1 text-[14.5px] text-muted">{a.where}</p>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[560px] border-collapse text-[14.5px]">
                 <thead>
                   <tr className="text-left text-[13px] text-muted">
@@ -384,7 +396,15 @@ export function StandardsPage() {
                 </li>
               ))}
             </ul>
-            <div className="mt-4 overflow-x-auto">
+            <ul className="mt-4 border-b border-rule text-[15px] sm:hidden">
+              {MODULES.map(([module, provider, state, note]) => (
+                <li key={module} className="border-t border-rule py-3">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3"><b className="font-semibold">{module}</b><span className="text-[14px] text-muted">{provider}</span></p>
+                  <p className="mt-1 text-[14.5px]"><Freshness state={state}>{note}</Freshness></p>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[520px] border-collapse text-[14.5px]">
                 <thead>
                   <tr className="text-left text-[13px] text-muted">
@@ -552,7 +572,7 @@ function Faq({ items }: { items: [string, string][] }) {
   return (
     <div>
       <div className="mb-2 flex justify-end">
-        <button type="button" onClick={() => setOpen(all ? new Set() : new Set(items.map((_, i) => i)))} className="text-sm font-semibold text-muted hover:text-ink">
+        <button type="button" onClick={() => setOpen(all ? new Set() : new Set(items.map((_, i) => i)))} className="-my-2 min-h-10 px-1 text-sm font-semibold text-muted hover:text-ink">
           {all ? 'Close all' : 'Open all'}
         </button>
       </div>
