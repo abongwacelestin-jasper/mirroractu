@@ -4,7 +4,16 @@ import { siteSocket } from './socket'
 import { api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 
-export type WebTrend = { title: string; url: string; note: string; headline?: { title: string; url: string; publisher: string } }
+export type WebTrend = {
+  title: string
+  url: string
+  note: string
+  /** Searches (Google), views (Wikipedia) or a reporting score (GDELT): the source's own measure. */
+  weight?: number
+  /** Where it is trending, when the source says (Google: the countries; Wikipedia: the wiki's country). */
+  places?: string[]
+  headline?: { title: string; url: string; publisher: string }
+}
 export type WebList = { source: 'google' | 'gdelt' | 'wikimedia'; label: string; about: string; credit: { name: string; url: string }; fetchedAt: string | null; items: WebTrend[] }
 export type WebLevel = { level: 'country' | 'region' | 'global'; name: string; lists: WebList[] }
 
