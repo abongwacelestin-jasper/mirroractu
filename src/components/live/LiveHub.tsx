@@ -10,7 +10,7 @@ import { Competition, Match, Sport, Standing, byWinRate, hasScore, inPlay, useSp
 import { ago } from '@/live/webTrends'
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { useEdition } from '@/lib/edition'
-import { LiveDot, MatchState, Score, kickoffLabel } from '@/components/sport/live'
+import { LiveDot, MatchState, Score, kickoffLabel, stateShort } from '@/components/sport/live'
 import { TeamBadge, nbaFullName } from '@/components/sport/TeamBadge'
 import { numberFormat } from '@/lib/intl'
 
@@ -459,25 +459,27 @@ function MatchLine({ m, compId, axis }: { m: Match; compId: string; axis: number
   const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
   const side = (lost: boolean) => (live ? 'font-bold text-signal-deep' : lost ? 'font-normal text-muted' : 'font-bold')
   return (
-    <li className="grid min-h-[34px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 border-t border-rule py-1 text-[14.5px] @max-[18rem]:gap-x-1.5 @max-[18rem]:text-[13px]">
+    <li className="grid min-h-[34px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 border-t border-rule py-1 text-[14.5px] @max-[22rem]:gap-x-1.5 @max-[22rem]:text-[14px] @max-[18rem]:text-[13px]">
       <span className="sr-only">{matchWords(m)}</span>
-      <span aria-hidden="true" className={twMerge('flex min-w-0 items-center justify-end gap-2 text-right @max-[18rem]:gap-1.5', homeWon && 'font-semibold')}>
-        {live && <MatchState m={m} className="mr-auto" />}
+      <span aria-hidden="true" className={twMerge('flex min-w-0 items-center justify-end gap-2 text-right @max-[22rem]:gap-1.5', homeWon && 'font-semibold')}>
+        {live && <MatchState m={m} className="mr-auto hidden @min-[30rem]:inline-flex" />}
         <Club team={m.home} from={live ? 'live' : 'match'} />
         <TeamBadge team={m.home} logo={m.homeLogo} size={18} className="@max-[17rem]:hidden" />
       </span>
-      <span aria-hidden="true" style={{ width: `${axis}em` }} className="grid grid-cols-[1fr_auto_1fr] items-baseline tabular-nums">
+      <span aria-hidden="true" style={{ width: `${axis}em` }} className="grid grid-cols-[1fr_auto_1fr] items-baseline leading-4 tabular-nums">
+        {/* In a narrow block the minute sits under the score, so the names keep their room. */}
+        {live && <span className="order-last col-span-3 -mt-0.5 text-center text-[10px] font-semibold leading-[11px] text-signal-deep @min-[30rem]:hidden">{stateShort(m)}</span>}
         {scored ? (
           <>
-            <Score compId={compId} m={m} side="home" className={twMerge('justify-self-end', side(awayWon))} />
+            <Score compId={compId} m={m} side="home" className={twMerge('justify-self-end leading-4', side(awayWon))} />
             <span className="text-muted">–</span>
-            <Score compId={compId} m={m} side="away" className={twMerge('justify-self-start', side(homeWon))} />
+            <Score compId={compId} m={m} side="away" className={twMerge('justify-self-start leading-4', side(homeWon))} />
           </>
         ) : (
           <span className="col-span-3 text-center text-[0.93em] font-medium">{live ? 'v' : clock(m.kickoff)}</span>
         )}
       </span>
-      <span aria-hidden="true" className={twMerge('flex min-w-0 items-center gap-2 @max-[18rem]:gap-1.5', awayWon && 'font-semibold')}>
+      <span aria-hidden="true" className={twMerge('flex min-w-0 items-center gap-2 @max-[22rem]:gap-1.5', awayWon && 'font-semibold')}>
         <TeamBadge team={m.away} logo={m.awayLogo} size={18} className="@max-[17rem]:hidden" />
         <Club team={m.away} from={live ? 'live' : 'match'} />
       </span>
@@ -489,7 +491,7 @@ function MatchLine({ m, compId, axis }: { m: Match; compId: string; axis: number
 function axisOf(rows: Match[]) {
   const digits = Math.max(1, ...rows.filter(hasScore).flatMap((m) => [String(m.hs).length, String(m.as).length]))
   const time = Math.max(0, ...rows.filter((m) => !hasScore(m)).map((m) => clock(m.kickoff).length))
-  return Math.max(digits * 1.4 + 1.2, time * 0.56 + 0.4)
+  return Math.max(digits * 1.3 + 1.1, time * 0.56 + 0.4)
 }
 
 function GroupLabel({ g, first }: { g: MatchGroup; first: boolean }) {
@@ -540,7 +542,7 @@ function BoardTable({ c, lines }: { c: Competition; lines: TableLine[] }) {
   const NUM = 'w-8 p-0 text-right @max-[23rem]:w-[1.85rem]'
   const END = 'w-10 @max-[23rem]:w-[2.3rem]'
   const WIDE = '@max-[19rem]:hidden'
-  const WIDER = '@max-[23rem]:hidden'
+  const WIDER = '@max-[21.5rem]:hidden'
   return (
     <table className="w-full table-fixed border-collapse text-[14.5px] tabular-nums">
       <caption className="sr-only">{`${c.name} table`}</caption>
@@ -700,8 +702,8 @@ function RatesBlock({ rates, asOf, live, surface, className }: Pick<Rates, 'rate
 
 const TEMPLATE = {
   even: 'md:grid-cols-2',
-  table: 'md:grid-cols-2 lg:grid-cols-[minmax(0,11fr)_minmax(0,14fr)]',
-  matches: 'md:grid-cols-2 lg:grid-cols-[minmax(0,14fr)_minmax(0,11fr)]',
+  table: 'md:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]',
+  matches: 'md:grid-cols-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]',
 }
 
 /**
