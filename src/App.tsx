@@ -37,6 +37,7 @@ const BriefPage = page(() => import('@/pages/BriefPage'), 'BriefPage')
 const AgendaPage = page(() => import('@/pages/AgendaPage'), 'AgendaPage')
 const LivePage = page(() => import('@/pages/LivePage'), 'LivePage')
 const SavedPage = page(() => import('@/pages/SavedPage'), 'SavedPage')
+const ForYouPage = page(() => import('@/pages/ForYouPage'), 'ForYouPage')
 const StandardsPage = page(() => import('@/pages/StandardsPage'), 'StandardsPage')
 const OffersPage = page(() => import('@/pages/OffersPage'), 'OffersPage')
 const OfferPage = page(() => import('@/pages/OffersPage'), 'OfferPage')
@@ -61,7 +62,7 @@ function pageFor(path: string) {
   if (!first) return HomePage
   const fixed: Record<string, { preload: () => Promise<unknown> }> = {
     story: StoryPage, news: NewsPage, search: SearchPage, live: LivePage, trends: TrendsPage, brief: BriefPage,
-    'coming-up': AgendaPage, saved: SavedPage, 'how-we-work': StandardsPage, legal: LegalPage, account: AccountPage, community: CommunityPage,
+    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, account: AccountPage, community: CommunityPage,
   }
   if (fixed[first]) return fixed[first]
   if (first === 'newsletter' && second) return NewsletterPage
@@ -129,6 +130,7 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="coming-up" element={<AgendaPage />} />
           <Route path="live" element={<LivePage />} />
           <Route path="saved" element={<SavedPage />} />
+          <Route path="for-you" element={<ForYouPage />} />
           <Route path="how-we-work" element={<StandardsPage />} />
           <Route path="trends" element={<TrendsPage />} />
           <Route path="search" element={<SearchPage />} />

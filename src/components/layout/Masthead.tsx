@@ -127,6 +127,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           </span>
           <nav aria-label="Reader tools" className="flex flex-none gap-5 xl:gap-6">
             <NavLink to="/saved" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Saved stories{saved.length ? ` (${saved.length})` : ''}</NavLink>
+            <NavLink to="/for-you" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>For you</NavLink>
             <NavLink to="/trends" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Trends</NavLink>
             <NavLink to="/brief" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>The Brief</NavLink>
             <NavLink to="/coming-up" className={({ isActive }) => `hidden hover:text-white xl:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Coming up</NavLink>

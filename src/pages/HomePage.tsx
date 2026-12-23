@@ -1,5 +1,6 @@
 import React from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
+import { ForYouStrip } from '@/components/feed/ForYouStrip'
 import { HeadlineImage, HeadlineMenu, Headlines, HeadlinesStage, NotOurs, OutLink, SourceLine, TimelineRow } from '@/components/feed/Headlines'
 import { Link } from 'react-router-dom'
 
@@ -130,6 +131,11 @@ export function HomePage() {
         <Pulse />
       </section>
 
+      {edition && edition.items.length >= 3 && (
+        <Container className="max-lg:px-0 lg:pt-6">
+          <ForYouStrip items={edition.items} />
+        </Container>
+      )}
       <Container>
         <AdSlot format="leaderboard" slot={0} placement="the front page, under the lead story" className="mt-5 lg:mt-8" />
       </Container>

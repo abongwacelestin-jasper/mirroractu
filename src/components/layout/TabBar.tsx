@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bookmark, Home, Newspaper, Radio, TrendingUp } from 'lucide-react'
+import { Bookmark, Home, Radio, Rows3, TrendingUp } from 'lucide-react'
 import { m as motion } from 'framer-motion'
 import { NavLink } from 'react-router-dom'
 
@@ -7,8 +7,8 @@ import { useSavedStories } from '@/lib/store'
 
 const TABS = [
   { to: '/', label: 'Home', Icon: Home, end: true },
+  { to: '/for-you', label: 'For you', Icon: Rows3 },
   { to: '/trends', label: 'Trends', Icon: TrendingUp },
-  { to: '/brief', label: 'Brief', Icon: Newspaper },
   { to: '/live', label: 'Live', Icon: Radio },
   { to: '/saved', label: 'Saved', Icon: Bookmark },
 ]

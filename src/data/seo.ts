@@ -75,6 +75,11 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'Search MirrorActu stories, videos, photos, topics and dates.',
     keywords: ['search news', 'find a story', 'news archive'],
   },
+  '/for-you': {
+    title: 'For you: the news as it happens, with polls and live scores',
+    description: 'One endless timeline of what is happening now: headlines from every desk, our own reporting, reader polls, live scores and what is trending. It learns what you follow, in your browser only.',
+    keywords: ['latest news', 'news feed', 'live news timeline', 'Africa news today', 'news polls'],
+  },
   '/saved': { title: 'Saved stories', description: 'Stories you have saved on this device.', keywords: [], noindex: true },
 }
 

@@ -16,7 +16,11 @@ import { numberFormat } from '@/lib/intl'
  * Like and dislike, with counts. One per reader (their account, or this browser): pressing the
  * same again takes it back, the other one switches. Shown at once, then confirmed by the API.
  */
-export function Reactions({ id, initial, dark = false, className }: { id: string; initial?: { up: number; down: number }; dark?: boolean; className?: string }) {
+/**
+ * Like and dislike. `quiet`: the counts came with the list (the For you timeline), so do not ask for
+ * them per card; the reader's own choice is already in their browser.
+ */
+export function Reactions({ id, initial, dark = false, quiet = false, onReact, className }: { id: string; initial?: { up: number; down: number }; dark?: boolean; quiet?: boolean; onReact?: (v: -1 | 0 | 1) => void; className?: string }) {
   const [mine, setMine] = useHeadlineReaction(id)
   const [counts, setCounts] = useState(initial ?? null)
   const [busy, setBusy] = useState(false)
@@ -25,7 +29,7 @@ export function Reactions({ id, initial, dark = false, className }: { id: string
     if (initial) setCounts(initial)
   }, [initial?.up, initial?.down])
   useEffect(() => {
-    if (!apiOnline) return
+    if (!apiOnline || quiet) return
     let alive = true
     fetchReaction(id)
       .then((r) => {
@@ -49,6 +53,7 @@ export function Reactions({ id, initial, dark = false, className }: { id: string
     const down = c.down - (mine === -1 ? 1 : 0) + (next === -1 ? 1 : 0)
     setMine(next)
     setCounts({ up, down })
+    onReact?.(next)
     setBusy(true)
     try {
       const r = await sendReaction(id, next)
