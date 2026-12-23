@@ -106,7 +106,7 @@ function Hero({ airport, board, airports, icao, onChoose, unreachable }: { airpo
 
   return (
     <section aria-labelledby="flights-title" className="relative overflow-hidden bg-ink text-white">
-      <Container className="relative grid items-center gap-x-12 gap-y-6 pb-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)] lg:pb-12 lg:pt-10">
+      <Container className="relative grid items-center gap-x-12 gap-y-6 pb-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)] lg:pb-12 lg:pt-10 xl:grid-cols-1 xl:pb-9 xl:pt-8">
         <div className="min-w-0">
           {board && <p className="flex items-center gap-2.5 text-[13.5px] text-mirror-light">
             <LiveDot live={!!board && !board.stale} />
@@ -116,7 +116,7 @@ function Hero({ airport, board, airports, icao, onChoose, unreachable }: { airpo
           </p>}
 
           {/* The airport's code, drawn large: the one thing on the page that says where you are. */}
-          {airport && <p aria-hidden="true" className="rise mt-3 select-none text-[clamp(96px,17vw,220px)] font-extrabold leading-[0.78] tracking-[-0.06em] text-white" translate="no">
+          {airport && <p aria-hidden="true" className="rise mt-3 select-none text-[clamp(96px,17vw,220px)] xl:text-[120px] font-extrabold leading-[0.78] tracking-[-0.06em] text-white" translate="no">
             {code(airport)}
           </p>}
           <h1 id="flights-title" className="rise mt-4 text-[clamp(28px,3.4vw,44px)] font-bold leading-[1] tracking-[-0.035em]" style={{ '--rise-delay': '80ms' } as React.CSSProperties}>
@@ -301,10 +301,10 @@ function describe(a: Aircraft, km: number) {
 
 function Board({ board }: { board: AirportBoard }) {
   return (
-    <section aria-label="Departures and arrivals" className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
+    <section aria-label="Departures and arrivals" className="grid gap-x-10 gap-y-10 lg:grid-cols-2 xl:grid-cols-1">
       {board.departures.length > 0 && <Movements kind="dep" list={board.departures} board={board} />}
       {board.arrivals.length > 0 && <Movements kind="arr" list={board.arrivals} board={board} />}
-      <p className="text-[12.5px] text-muted lg:col-span-2">
+      <p className="text-[12.5px] text-muted lg:col-span-2 xl:col-span-1">
         Times are when tracking data saw each aircraft take off or land, in {board.airport.city} time, not timetable times. Data from{' '}
         <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{board.credit.name}</a>, updated {ago(board.fetchedAt)}.
       </p>
@@ -375,7 +375,7 @@ function Week({ board }: { board: AirportBoard }) {
     <section aria-labelledby="week-title" className="mt-14">
       <h2 id="week-title" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">This week at {city}</h2>
       <p className="mt-1 max-w-[60ch] font-serif text-[17px] text-muted">Where flights from {city} went, and which airlines flew them, counted from the last seven days of tracking data.</p>
-      <div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-1">
         {board.routes.length > 0 && (
           <Bars
             title="Destinations"
@@ -445,7 +445,7 @@ function Airlines({ board, airport }: { board: AirportBoard | null; airport: Air
     <section id="airlines" aria-labelledby="airlines-title" className="mt-14 scroll-mt-40">
       <h2 id="airlines-title" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Airlines at {city}</h2>
       <p className="mt-1 max-w-[64ch] text-[14.5px] text-muted">For information, not advertising: these airlines have not paid to appear. Schedules change, so check times and fares with the airline.</p>
-      <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2">
         {list.map((a) => {
           const n = seen.get(a.icao)
           const to = routesOf(a)

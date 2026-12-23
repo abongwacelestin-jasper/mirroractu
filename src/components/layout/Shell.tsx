@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
-import { Bookmark, CalendarDays, Flame, Home, MessagesSquare, Newspaper, Radio, Rows3, TrendingUp, UserRound } from 'lucide-react'
+import { Bookmark, CalendarDays, Flame, Home, MessagesSquare, Plane, Newspaper, Radio, Rows3, TrendingUp, UserRound } from 'lucide-react'
 
 import { Container } from '@/components/ui'
 import { RailDefaults } from '@/components/layout/RailDefaults'
@@ -125,15 +125,16 @@ function SiteNav() {
     { to: '/live', label: 'Live', Icon: Radio },
     { to: '/trends', label: 'Trends', Icon: TrendingUp },
     { to: '/coming-up', label: 'Coming up', Icon: CalendarDays },
+    { to: '/flights', label: 'Flights', Icon: Plane },
     { to: '/brief', label: 'The Brief', Icon: Newspaper },
     { to: '/saved', label: 'Saved', Icon: Bookmark },
     { to: '/community', label: 'Community', Icon: MessagesSquare },
   ]
-  const short = '[@media(max-height:780px)]:h-[30px]'
+  const short = '[@media(max-height:780px)]:h-7'
 
   return (
     <nav aria-label="Site" className="space-y-3 [@media(max-height:780px)]:space-y-2">
-      <ul className={twMerge(panel, 'overflow-hidden py-1.5')}>
+      <ul className={twMerge(panel, 'overflow-hidden py-1.5 [@media(max-height:780px)]:py-1')}>
         {MAIN.map(({ to, label, Icon, end }) => (
           <li key={to}>
             <NavLink
@@ -193,7 +194,7 @@ function SiteNav() {
                   className={({ isActive }) =>
                     twMerge(
                       'flex h-8 items-center justify-between gap-1 rounded-[8px] px-2.5 text-[13.5px] font-semibold transition-colors duration-150',
-                      '[@media(max-height:780px)]:h-7',
+                      '[@media(max-height:780px)]:h-[26px]',
                       focus,
                       isActive ? 'bg-ink text-white' : 'bg-paper text-ink-3 hover:bg-paper-2 hover:text-ink'
                     )
@@ -211,7 +212,7 @@ function SiteNav() {
         </ul>
       </section>
 
-      <div className={twMerge(panel, 'overflow-hidden py-1.5')}>
+      <div className={twMerge(panel, 'overflow-hidden py-1.5 [@media(max-height:780px)]:py-1')}>
         <NavLink
           to="/account"
           className={({ isActive }) => twMerge('group relative flex h-[34px] items-center gap-3 px-3 text-[14px] font-semibold transition-colors duration-150 focus-visible:ring-inset', short, focus, isActive ? 'bg-paper text-ink' : 'text-ink-3 hover:bg-paper/60 hover:text-ink')}

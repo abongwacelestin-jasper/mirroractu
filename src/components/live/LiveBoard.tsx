@@ -118,7 +118,7 @@ export function WeatherPanel({ w }: { w: Weather }) {
           <Icon aria-hidden="true" className="size-9 flex-none" strokeWidth={1.6} />
           <div className="min-w-0">
             <div className="text-[34px] font-extrabold leading-none tracking-[-0.04em] tabular-nums">{degrees(now.temp)}</div>
-            <p className="mt-1 truncate text-[12.5px] text-muted">
+            <p className="mt-1 text-[12.5px] leading-snug text-muted">
               {label}
               {now.wind !== null && `, ${Math.round(now.wind)} m/s`}
             </p>
