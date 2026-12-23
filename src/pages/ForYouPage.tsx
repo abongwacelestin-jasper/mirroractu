@@ -243,7 +243,7 @@ const MODES: { id: Mode; label: string }[] = [
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
     <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
-      <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)]">
+      <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)] xl:flex-wrap xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
         {MODES.map((m) => (
           <button
             key={m.id}

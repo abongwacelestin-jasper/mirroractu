@@ -104,8 +104,8 @@ export function StoryPage() {
       <Container className="pb-12 pt-6 lg:pb-14 lg:pt-9 xl:pt-0">
         <header className="max-w-[1100px]">
           <TextLink to={sectionPath(section)} className="text-sm">{sectionName}</TextLink>
-          <h1 className="rise mb-3 mt-2.5 text-[clamp(30px,4.2vw,56px)] leading-[1.02] tracking-[-0.035em] lg:mb-4 lg:mt-3.5">{story.h}</h1>
-          <p style={{ '--rise-delay': '100ms' } as React.CSSProperties} className="rise max-w-[36em] font-serif text-[19px] leading-[1.28] text-muted sm:text-[24px]">{story.st}</p>
+          <h1 className="rise mb-3 mt-2.5 text-[clamp(30px,4.2vw,56px)] leading-[1.02] tracking-[-0.035em] lg:mb-4 lg:mt-3.5 xl:text-[38px] xl:leading-[1.05]">{story.h}</h1>
+          <p style={{ '--rise-delay': '100ms' } as React.CSSProperties} className="rise max-w-[36em] font-serif text-[19px] leading-[1.28] text-muted sm:text-[24px] xl:max-w-none xl:text-[21px] xl:leading-[1.32]">{story.st}</p>
         </header>
 
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-y border-b-rule border-t-ink py-2.5 text-[13.5px] lg:mt-6 lg:gap-x-7 lg:py-3 lg:text-[14.5px]">
@@ -142,7 +142,7 @@ export function StoryPage() {
             <StoryImage story={story} eager className="-mx-[18px] mb-6 sm:mx-0 lg:mb-7 [&_figcaption]:px-[18px] sm:[&_figcaption]:px-0" />
             <p className={twMerge('max-w-[34em] leading-[1.5]', large ? 'text-[23px] sm:text-[26px]' : 'text-[19px] sm:text-[22px]')}>{story.what}</p>
 
-            {VIZ[story.id] && VIZ[story.id].k !== 'fig' && <Viz story={story} className="mt-7 max-w-[620px]" />}
+            {VIZ[story.id] && VIZ[story.id].k !== 'fig' && <Viz story={story} className="mt-7 max-w-[620px] xl:max-w-none" />}
 
             <div data-reveal className="mt-8 border-t-2 border-ink pt-5">
               <Ledger confirmed={story.ok} open={story.un} textSize={size} />
@@ -188,12 +188,12 @@ export function StoryPage() {
                   <TextLink to={sectionPath(section)} className="text-[14.5px]">All {sectionName}</TextLink>
                 </div>
                 {/* Up next beside its picture; with no picture, beside the rest of the list, so neither half is empty. */}
-                <div className="grid gap-x-7 gap-y-5 sm:grid-cols-2">
-                  <Link to={storyPath(upNext[0].id)} className={twMerge('group block min-w-0', (restPictured || upNext.length === 1) && 'sm:col-span-2', (restPictured || upNext.length === 1) && hasPhoto(upNext[0]) && 'sm:grid sm:grid-cols-2 sm:gap-x-7')}>
+                <div className={twMerge('grid gap-x-7 gap-y-5 sm:grid-cols-2', !(restPictured || upNext.length === 1) && 'xl:grid-cols-1')}>
+                  <Link to={storyPath(upNext[0].id)} className={twMerge('group block min-w-0', (restPictured || upNext.length === 1) && 'sm:col-span-2', (restPictured || upNext.length === 1) && hasPhoto(upNext[0]) && 'sm:grid sm:grid-cols-2 sm:gap-x-7 xl:grid-cols-[minmax(0,42%)_minmax(0,1fr)] xl:gap-x-5')}>
                     {hasPhoto(upNext[0]) && <StoryImage story={upNext[0]} caption={false} ratio="aspect-[3/2]" className="mb-3 sm:mb-0" />}
                     <div className="min-w-0">
                     <p className="text-[13px] font-semibold text-signal">Up next</p>
-                    <h3 className="mt-1.5 text-[24px] leading-[1.12]"><Hl>{upNext[0].h}</Hl></h3>
+                    <h3 className="mt-1.5 text-[24px] leading-[1.12] xl:text-[22px] xl:leading-[1.16]"><Hl>{upNext[0].h}</Hl></h3>
                     <p className="mt-2 line-clamp-3 text-[15.5px] text-muted">{upNext[0].st}</p>
                     <p className="mt-2.5 flex items-center gap-3 text-[13px] text-muted">
                       <span className="flex items-center gap-1.5"><i aria-hidden="true" className="inline-block size-2.5 bg-ink" />{upNext[0].ok.length} confirmed</span>
@@ -202,7 +202,7 @@ export function StoryPage() {
                     </div>
                   </Link>
                   {upNext.length > 1 && !restPictured && (
-                    <div className="min-w-0 sm:border-l sm:border-rule sm:pl-7">
+                    <div className="min-w-0 sm:border-l sm:border-rule sm:pl-7 xl:border-l-0 xl:pl-0">
                       <StoryRows stories={upNext.slice(1)} />
                     </div>
                   )}
@@ -215,7 +215,7 @@ export function StoryPage() {
               </section>
             )}
 
-            <nav aria-label={`More in ${sectionName}`} className="mt-8 grid border-t border-rule sm:grid-cols-2 sm:gap-8">
+            <nav aria-label={`More in ${sectionName}`} className="mt-8 grid border-t border-rule sm:grid-cols-2 sm:gap-8 xl:grid-cols-1 xl:gap-0">
               {newer ? (
                 <Link to={storyPath(newer.id)} className="group block py-4">
                   <small className="mb-1.5 block text-[13.5px] text-muted">Newer in {sectionName}</small>
@@ -223,7 +223,7 @@ export function StoryPage() {
                 </Link>
               ) : <span />}
               {older ? (
-                <Link to={storyPath(older.id)} className="group block border-t border-rule py-4 sm:border-t-0 sm:text-right">
+                <Link to={storyPath(older.id)} className="group block border-t border-rule py-4 sm:border-t-0 sm:text-right xl:border-t xl:text-left">
                   <small className="mb-1.5 block text-[13.5px] text-muted">Older in {sectionName}</small>
                   <strong className="text-[19px] font-semibold leading-tight tracking-[-0.01em]"><Hl>{older.h}</Hl></strong>
                 </Link>

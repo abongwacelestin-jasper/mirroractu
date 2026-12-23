@@ -87,8 +87,8 @@ export function Pulse() {
   if (!cells.length) return null
   return (
     <section aria-label="Live now" className="border-t border-rule-dark bg-ink-2/60">
-      <div className="mx-auto max-w-[1440px] lg:px-10">
-        <ul className="no-scrollbar flex snap-x overflow-x-auto px-[18px] [--pulse-sub:var(--color-mirror-light)] sm:px-6 lg:px-0">{cells.map((c) => c.node)}</ul>
+      <div className="mx-auto max-w-[1440px] lg:px-10 xl:px-7">
+        <ul className="no-scrollbar flex snap-x overflow-x-auto px-[18px] [--pulse-sub:var(--color-mirror-light)] sm:px-6 lg:px-0 xl:grid xl:grid-cols-2 xl:overflow-visible xl:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:nth-child(even)]:border-r-0 xl:[&>li:nth-child(even)>a]:pr-0 xl:[&>li:nth-child(n+3)]:border-t xl:[&>li:nth-child(odd)>a]:pl-0">{cells.map((c) => c.node)}</ul>
       </div>
     </section>
   )
@@ -175,7 +175,7 @@ function Cell({ to, label, note, live = false, children }: { to: string; label: 
   }
   return (
     <li className="flex-none snap-start border-r border-rule-dark last:border-r-0 first:[&>a]:pl-0 lg:min-w-0 lg:flex-1">
-      <Link to={to} className="group block h-full min-w-[200px] max-w-[340px] px-5 py-3.5 transition-colors duration-150 hover:bg-white/[0.04] lg:max-w-none">
+      <Link to={to} className="group block h-full min-w-[200px] max-w-[340px] px-5 py-3.5 transition-colors duration-150 hover:bg-white/[0.04] lg:max-w-none xl:min-w-0">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-mirror">
           {live && <LiveDot />}
           <span className="truncate">{label}</span>

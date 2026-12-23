@@ -396,11 +396,19 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
   tiles.push({ key: 'rates', title: 'Exchange rates', body: <RatesTile /> })
 
   const spans = SPANS[tiles.length] ?? tiles.map(() => 6)
+  // From 1280px, two tiles a row. A tile of scores needs the whole row (two team names either side of the score),
+  // and so does a tile left alone on its row.
+  const full = tiles.map((t) => t.key.endsWith(':scores'))
+  for (let i = 0, col = 0; i < tiles.length; i++) {
+    if (full[i]) col = 0
+    else if (col === 0 && (i === tiles.length - 1 || full[i + 1])) full[i] = true
+    else col = 1 - col
+  }
   return (
     // From 1280px the page sits between the shell's two rails: two tiles a row there.
     <div className="grid gap-8 lg:grid-cols-12 lg:gap-y-10 xl:grid-cols-2 xl:gap-6">
       {tiles.map((t, i) => (
-        <Tile key={t.key} surface={surface} title={t.title} className={twMerge(SPAN_CLASS[spans[i]] ?? 'lg:col-span-6', i === tiles.length - 1 && tiles.length % 2 ? 'xl:col-span-2' : 'xl:col-span-1')}>
+        <Tile key={t.key} surface={surface} title={t.title} className={twMerge(SPAN_CLASS[spans[i]] ?? 'lg:col-span-6', full[i] ? 'xl:col-span-2' : 'xl:col-span-1')}>
           {t.body}
         </Tile>
       ))}

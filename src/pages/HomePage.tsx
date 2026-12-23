@@ -74,27 +74,27 @@ export function HomePage() {
         {webLead ? (
           <HeadlinesStage list={edition!} count={STAGE_HEADLINES} />
         ) : !lead ? (
-          <Container className="grid gap-y-7 pb-10 pt-8 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
-            <div className="lg:col-span-7">
-              <h1 className="text-[clamp(30px,3.4vw,48px)] leading-none tracking-[-0.035em]">No stories yet</h1>
+          <Container className="grid gap-y-7 pb-10 pt-8 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10 xl:grid-cols-1 xl:pb-7 xl:pt-6">
+            <div className="lg:col-span-7 xl:col-span-1">
+              <h1 className="text-[clamp(30px,3.4vw,48px)] leading-none tracking-[-0.035em] xl:text-[38px]">No stories yet</h1>
               <p className="mt-4 max-w-[34em] font-serif text-[20px] leading-[1.25] text-mirror-light sm:text-[23px]">
                 The newsroom has not published anything in this edition yet. Stories appear here as soon as editors publish them.
               </p>
             </div>
-            <LiveWire dark max={3} className="border-t border-rule-dark pt-5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" />
+            <LiveWire dark max={3} className="border-t border-rule-dark pt-5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0 xl:col-span-1 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-5" />
           </Container>
         ) : (
-        <Container className="grid gap-y-7 pb-8 pt-6 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
-          <div className="min-w-0 lg:col-span-5 xl:col-span-7">
+        <Container className="grid gap-y-7 pb-8 pt-6 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10 xl:gap-y-6 xl:pb-7 xl:pt-6">
+          <div className="min-w-0 lg:col-span-5 xl:col-span-12">
             {!fresh && <p className="mb-2 kicker text-signal">Earlier from MirrorActu, {longDate(lead.d)}</p>}
             <Kicker story={lead} dark className="text-sm" />
-            <h1 className="mb-4 mt-3 text-[clamp(32px,3.9vw,60px)] xl:text-[clamp(38px,3.2vw,50px)] leading-none tracking-[-0.035em] lg:my-[18px] lg:mb-[22px]">
+            <h1 className="mb-4 mt-3 text-[clamp(32px,3.9vw,60px)] leading-none tracking-[-0.035em] lg:my-[18px] lg:mb-[22px] xl:my-3 xl:mb-4 xl:text-[38px] xl:leading-[1.04]">
               <Link to={storyPath(lead.id)} className="decoration-signal decoration-[3px] underline-offset-8 hover:underline">
                 {lead.h}
               </Link>
             </h1>
-            <p className="max-w-[34em] font-serif text-[20px] leading-[1.25] text-mirror-light sm:text-[25px]">{lead.st}</p>
-            <Link to={storyPath(lead.id)} className="group mt-5 block lg:mt-8">
+            <p className="max-w-[34em] font-serif text-[20px] leading-[1.25] text-mirror-light sm:text-[25px] xl:max-w-none xl:text-[21px] xl:leading-[1.3]">{lead.st}</p>
+            <Link to={storyPath(lead.id)} className="group mt-5 block lg:mt-8 xl:mt-5">
               <StoryImage story={lead} eager linkCredit={false} className="[&_figcaption]:text-mirror" />
             </Link>
           </div>
@@ -104,17 +104,17 @@ export function HomePage() {
             <span className="flex items-center gap-1.5 text-mirror"><i aria-hidden="true" className="hatch inline-block size-2.5" />{lead.un.length} still open</span>
             <span className="ml-auto font-semibold text-signal underline decoration-2 underline-offset-4">See both sides</span>
           </Link>
-          <div className="hidden min-w-0 lg:col-span-4 lg:block lg:border-l lg:border-rule-dark lg:pl-8 xl:col-span-5">
+          <div className="hidden min-w-0 lg:col-span-4 lg:block lg:border-l lg:border-rule-dark lg:pl-8 xl:col-span-12 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-5">
             <Ledger confirmed={lead.ok.slice(0, 3)} open={lead.un} dark stacked />
           </div>
-          <aside aria-label="Also leading" className="min-w-0 lg:col-span-3 lg:border-l lg:border-rule-dark lg:pl-8 xl:col-span-12 xl:grid xl:grid-cols-3 xl:gap-x-6 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-5">
-            <p className="mb-1.5 text-sm text-mirror xl:col-span-3 xl:mb-3">{fresh ? 'Also leading today' : 'Also from MirrorActu'}</p>
+          <aside aria-label="Also leading" className="min-w-0 lg:col-span-3 lg:border-l lg:border-rule-dark lg:pl-8 xl:col-span-12 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-5">
+            <p className="mb-1.5 text-sm text-mirror xl:mb-1">{fresh ? 'Also leading today' : 'Also from MirrorActu'}</p>
             {rail.map((s, i) => (
-              <Link key={s.id} to={storyPath(s.id)} className={`group grid grid-cols-[116px_minmax(0,1fr)] items-start gap-x-3.5 py-4 lg:block lg:py-5 xl:py-0 ${i === 0 ? 'pt-2.5' : 'border-t border-rule-dark xl:border-t-0'}`}>
-                <StoryImage story={s} caption={false} ratio="aspect-[4/3] lg:aspect-[2/1]" className="lg:mb-3.5" />
+              <Link key={s.id} to={storyPath(s.id)} className={`group grid grid-cols-[116px_minmax(0,1fr)] items-start gap-x-3.5 py-4 lg:block lg:py-5 xl:grid xl:grid-cols-[minmax(0,30%)_minmax(0,1fr)] xl:gap-x-5 xl:py-4 ${i === 0 ? 'pt-2.5 xl:pt-3' : 'border-t border-rule-dark'} ${i === rail.length - 1 ? 'xl:pb-0' : ''}`}>
+                <StoryImage story={s} caption={false} ratio="aspect-[4/3] lg:aspect-[2/1] xl:aspect-[16/9]" className="lg:mb-3.5 xl:mb-0" />
                 <div>
                   <Kicker story={s} dark />
-                  <h3 className="mt-1.5 text-[18px] leading-[1.16] lg:mt-2 lg:text-[21px] xl:text-[18px]"><Hl>{s.h}</Hl></h3>
+                  <h3 className="mt-1.5 text-[18px] leading-[1.16] lg:mt-2 lg:text-[21px] xl:text-[20px]"><Hl>{s.h}</Hl></h3>
                 </div>
               </Link>
             ))}
@@ -188,12 +188,12 @@ export function HomePage() {
               const items = web?.items ?? []
               if (!ours && !items.length && !list.length) return null
               const head = (
-                <div className="min-w-0 lg:col-span-3">
+                <div className="min-w-0 lg:col-span-3 xl:col-span-12">
                   <span aria-hidden="true" className="mb-2 block h-[3px] w-6 bg-ink motion-safe:transition-[width,background-color] motion-safe:duration-300 group-hover/desk:w-12 group-hover/desk:bg-signal" />
                   <Link to={sectionPath(c.id)} className="group inline-block">
-                    <h3 className="text-[clamp(26px,2.3vw,34px)] font-bold leading-[0.95] tracking-[-0.04em] transition-colors duration-150 group-hover:text-signal-deep">{c.name}</h3>
+                    <h3 className="text-[clamp(26px,2.3vw,34px)] font-bold leading-[0.95] tracking-[-0.04em] xl:text-[28px] transition-colors duration-150 group-hover:text-signal-deep">{c.name}</h3>
                   </Link>
-                  <p className="mt-1.5 max-w-[30ch] text-[14px] leading-snug text-muted">{c.blurb}</p>
+                  <p className="mt-1.5 max-w-[30ch] text-[14px] leading-snug text-muted xl:max-w-none">{c.blurb}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
                     {web?.fetchedAt && <span className="flex items-center gap-1.5"><LiveDot live={!web.stale} /> Updated {ago(web.fetchedAt)}</span>}
                     <TextLink to={sectionPath(c.id)} className="text-[13.5px] text-ink">All {c.name}</TextLink>
@@ -204,7 +204,7 @@ export function HomePage() {
               return (
                 <li data-reveal key={c.id} className="group/desk grid gap-x-8 gap-y-4 border-t border-rule py-5 lg:grid-cols-12 lg:py-6">
                   {head}
-                  <div className="grid min-w-0 gap-x-8 gap-y-3 md:grid-cols-2 lg:col-span-9 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+                  <div className="grid min-w-0 gap-x-8 gap-y-3 md:grid-cols-2 lg:col-span-9 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:col-span-12 xl:grid-cols-1 xl:gap-y-4">
                     {ours ? (
                       <OurStoryCard story={ours} image={list.find((s) => s.cats[0] === c.id) ?? ours} />
                     ) : (
@@ -212,7 +212,7 @@ export function HomePage() {
                     )}
                     <div className="flex min-w-0 flex-col">
                       {listed.length > 0 && (
-                        <ol className="border-t border-rule md:-mt-3.5 md:border-t-0">
+                        <ol className="border-t border-rule md:-mt-3.5 md:border-t-0 xl:mt-0 xl:border-t">
                           {listed.map((h) => <TimelineRow key={h.id} h={h} />)}
                         </ol>
                       )}
@@ -240,10 +240,10 @@ export function HomePage() {
 
       <section className="bg-paper py-9 lg:py-12">
         <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
-          <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6 xl:col-span-12 xl:max-w-[24em] xl:text-[34px]">
+          <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6 xl:col-span-12 xl:max-w-none xl:text-[30px]">
             Every story shows what is confirmed, what is still open, and where it came from.
           </h2>
-          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:col-span-12 xl:grid-cols-3">
+          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:col-span-12">
             {[
               ['Sources you can open', 'Up to three per story, each labelled with the part it plays.'],
               ['Editors decide sensitive stories', 'Elections, conflict, health and money claims need a named editor.'],
@@ -254,7 +254,7 @@ export function HomePage() {
                 <dd className="mt-1 text-muted">{d}</dd>
               </div>
             ))}
-            <p className="sm:col-span-3 lg:col-span-1 xl:col-span-3"><TextLink to="/how-we-work">How we work</TextLink></p>
+            <p className="sm:col-span-3 lg:col-span-1"><TextLink to="/how-we-work">How we work</TextLink></p>
           </dl>
         </Container>
       </section>

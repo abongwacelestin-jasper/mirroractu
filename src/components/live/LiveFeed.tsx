@@ -128,15 +128,15 @@ export function MarketTicker() {
   const connecting = useLiveStatus() === 'connecting'
   if (!quotes.length) return null
   return (
-    <div className="no-scrollbar flex overflow-x-auto">
-      <div className="mr-7 flex flex-none items-center border-r border-rule-dark pr-7">
+    <div className="no-scrollbar flex overflow-x-auto xl:grid xl:grid-cols-3 xl:gap-x-6 xl:overflow-visible xl:pb-1">
+      <div className="mr-7 flex flex-none items-center border-r border-rule-dark pr-7 xl:col-span-3 xl:mr-0 xl:border-r-0 xl:pr-0 xl:pt-3.5">
         <LiveBadge dark note={false} />
       </div>
       {quotes.map((q) => (
         <Link
           key={q.id}
           to={q.storyId ? storyPath(q.storyId) : '/live'}
-          className="group mr-7 flex-[1_0_auto] whitespace-nowrap border-r border-rule-dark pb-[17px] pr-7 pt-4 tabular-nums last:mr-0 last:border-r-0"
+          className="group mr-7 flex-[1_0_auto] whitespace-nowrap border-r border-rule-dark pb-[17px] pr-7 pt-4 tabular-nums last:mr-0 last:border-r-0 xl:mr-0 xl:min-w-0 xl:border-r-0 xl:pb-3 xl:pr-0 xl:pt-2.5"
         >
           <small className="block text-[12.5px] text-mirror">
             {q.label}
