@@ -1,6 +1,7 @@
 /**
- * Weather (GET /api/v1/weather?country=RW): the reader's edition city, as the API's engine last
- * fetched it from MET Norway. Readers never call MET: the API serves only what it has stored.
+ * Weather (GET /api/v1/weather?country=RW&town=rw-huye): the reader's town when it is known and
+ * is one of the edition's listed towns (src/lib/place.ts), else the edition's city, as the API's
+ * engine last fetched it from MET Norway. Every block names the town it is for. Readers never call MET: the API serves only what it has stored.
  * Loaded once per country and shared by every block on the page (the masthead chip, the Live
  * data tile), loaded again when the API says a forecast changed (the 'weather' nudge), and every
  * ten minutes as a fallback.
@@ -14,8 +15,10 @@ import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, Cl
 
 import { siteSocket } from './socket'
 import { getCountry } from '@/data/geo'
+import { townsOf } from '@/data/towns'
 import { api, apiOnline } from '@/lib/api'
 import { DEMO } from '@/lib/demo'
+import { townFor, usePlace } from '@/lib/place'
 
 export type WeatherNow = { temp: number; symbol: string | null; wind: number | null; precipNextHour: number | null; at: string }
 export type WeatherDay = { date: string; min: number; max: number; symbol: string | null }
@@ -46,18 +49,22 @@ const set = (code: string, next: WeatherState) => {
 }
 const has = (w: Weather | null | undefined) => !!w?.configured && !!w.location && !!w.now
 
+/** States are kept per country and town: "CM" for the edition's city, "CM|cm-douala" for a town. */
+const keyOf = (country: string, town: string | null) => (town ? `${country}|${town}` : country)
+
 const inflight = new Set<string>()
-function load(code: string) {
-  if (inflight.has(code)) return
-  const prev = states.get(code)?.weather ?? null
+function load(key: string) {
+  const [code, town] = key.split('|')
+  if (inflight.has(key)) return
+  const prev = states.get(key)?.weather ?? null
   const fallback = (): WeatherState => (prev ? { status: 'ready', weather: prev } : DEMO && code !== 'INT' ? { status: 'ready', weather: sample(code) } : { status: apiOnline ? 'off' : 'unavailable', weather: null })
-  if (!apiOnline) return set(code, fallback())
-  inflight.add(code)
-  api<Weather>(`/weather?country=${encodeURIComponent(code)}`)
-    .then((w) => set(code, has(w) ? { status: 'ready', weather: w } : DEMO && code !== 'INT' && !w?.configured ? { status: 'ready', weather: sample(code) } : { status: 'off', weather: null }))
+  if (!apiOnline) return set(key, fallback())
+  inflight.add(key)
+  api<Weather>(`/weather?country=${encodeURIComponent(code)}${town ? `&town=${encodeURIComponent(town)}` : ''}`)
+    .then((w) => set(key, has(w) ? { status: 'ready', weather: w } : DEMO && code !== 'INT' && !w?.configured ? { status: 'ready', weather: sample(code) } : { status: 'off', weather: null }))
     // A failed refresh keeps what is already shown; its age says how old it is.
-    .catch(() => set(code, fallback()))
-    .finally(() => inflight.delete(code))
+    .catch(() => set(key, fallback()))
+    .finally(() => inflight.delete(key))
 }
 
 const users = new Map<string, number>()
@@ -72,31 +79,48 @@ function startShared() {
   }
 }
 
-/** The weather for one edition, by its country code ("RW", or "INT" for none). */
-export function useWeather(country: string): WeatherState {
+/** One stored state, loaded while anything on the page shows it. */
+function useKey(key: string): WeatherState {
   useEffect(() => {
-    const n = (users.get(country) ?? 0) + 1
-    users.set(country, n)
+    const n = (users.get(key) ?? 0) + 1
+    users.set(key, n)
     if (users.size === 1 && n === 1) startShared()
-    if (n === 1) load(country)
+    if (n === 1) load(key)
     return () => {
-      const left = (users.get(country) ?? 1) - 1
-      if (left > 0) users.set(country, left)
-      else users.delete(country)
+      const left = (users.get(key) ?? 1) - 1
+      if (left > 0) users.set(key, left)
+      else users.delete(key)
       if (!users.size) {
         stop?.()
         stop = null
       }
     }
-  }, [country])
+  }, [key])
   return useSyncExternalStore(
     (fn) => {
       watchers.add(fn)
       return () => void watchers.delete(fn)
     },
-    () => states.get(country) ?? LOADING,
-    () => states.get(country) ?? LOADING
+    () => states.get(key) ?? LOADING,
+    () => states.get(key) ?? LOADING
   )
+}
+
+/**
+ * The weather for one edition, by its country code ("RW", or "INT" for none): for the reader's
+ * town when that is one of the country's listed towns, else for the country's city. A town with
+ * no forecast yet (just added, or MET is behind) gives way to the country's city; the answer
+ * always carries the name of the town it is for.
+ */
+export function useWeather(country: string): WeatherState {
+  const { place } = usePlace()
+  const town = townFor(country, place)
+  // The country's first town is the one "CM" alone already means.
+  const townKey = keyOf(country, town && town.id !== townsOf(country)[0]?.id ? town.id : null)
+  const own = useKey(townKey)
+  const none = own.status === 'off' || own.status === 'unavailable'
+  const fallback = useKey(none ? country : townKey)
+  return none ? fallback : own
 }
 
 /* ---------- Symbols ---------- */

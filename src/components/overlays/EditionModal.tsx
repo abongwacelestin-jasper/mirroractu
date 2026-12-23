@@ -3,6 +3,7 @@ import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
 import { Globe, Languages } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 
+import { TownPanel } from '@/components/layout/TownPicker'
 import { Modal } from '@/components/overlays/Modal'
 import { useToast } from '@/components/overlays/Toast'
 import { COUNTRIES, storiesNear } from '@/data/countries'
@@ -13,7 +14,7 @@ import { usePromptTurn, useSheet } from '@/lib/prompts'
 import { useEscape } from '@/components/overlays/useEscape'
 import { LANGUAGES, READ_IN, currentLanguage, getLanguage, localePath, preferredLanguage, rememberLanguage, setLanguage, suggestedLanguage } from '@/lib/translate'
 
-/** Choose the country edition and the reading language. */
+/** Choose the country edition, the town within it, and the reading language. */
 export function EditionModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [country, setCountry, { chosen, reset }] = useEdition()
   const toast = useToast()
@@ -26,7 +27,7 @@ export function EditionModal({ open, onClose }: { open: boolean; onClose: () => 
   const langs = allLangs ? LANGUAGES : LANGUAGES.filter((l) => suggested.includes(l.code) || l.code === lang)
 
   return (
-    <Modal open={open} onClose={onClose} title="Edition and language" className="sm:max-w-[640px]">
+    <Modal open={open} onClose={onClose} title="Edition, town and language" className="sm:max-w-[640px]">
       <h2 className="flex items-center gap-2.5 pr-8 text-[26px] font-extrabold tracking-[-0.03em]"><Globe className="size-6" /> Your edition</h2>
       <p className="mt-1.5 text-[14.5px] text-muted">
         {chosen ? `You chose ${country.name}.` : country.code === 'INT' ? 'We could not tell where you are, so you have the international edition.' : `Set from your device’s time zone: ${country.name}.`}{' '}
@@ -56,7 +57,9 @@ export function EditionModal({ open, onClose }: { open: boolean; onClose: () => 
         })}
       </div>
 
-      <h2 className="mt-7 flex items-center gap-2.5 border-t border-rule pt-5 text-[22px] font-extrabold tracking-[-0.03em]"><Languages className="size-5" /> Language</h2>
+      <TownPanel className="mt-5 border-t border-rule pt-4" />
+
+      <h2 className="mt-6 flex items-center gap-2.5 border-t border-rule pt-5 text-[22px] font-extrabold tracking-[-0.03em]"><Languages className="size-5" /> Language</h2>
       <p className="mt-1.5 text-[13.5px] text-muted">
         MirrorActu is written in English. Other languages are machine translated by Google Translate: choosing one sends the page text to Google, and
         names, figures and quotes may be wrong. Each language has its own address, such as <span className="font-mono text-[12.5px]">{localePath(lang === 'en' ? country.langs[0] ?? 'fr' : lang, '/trends')}</span>.

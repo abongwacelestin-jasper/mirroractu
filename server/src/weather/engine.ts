@@ -4,8 +4,9 @@
  *   Pace       Each city is asked again only once MET's Expires has passed, and never sooner
  *              than 30 minutes after the last answer. Repeats send If-Modified-Since; a 304
  *              keeps what we have.
- *   Spacing    One request at a time, at least half a second apart, a few per 20-second tick:
- *              far under MET's 20 requests a second. ~32 cities about every 30-60 minutes.
+ *   Spacing    One request at a time, at least half a second apart, at most six per 20-second
+ *              tick: far under MET's 20 requests a second. Some 270 towns (src/data/towns.ts),
+ *              each about every 30-60 minutes: about nine requests a minute at most.
  *   Slow down  429 pauses everything (a minute, doubling to an hour, or what Retry-After says).
  *              403 (MET refusing our User-Agent) pauses everything for six hours, with a warning.
  *   Failure    A city that errors is retried later and later (5 minutes, doubling, up to 6 hours).
@@ -21,11 +22,11 @@ import { config } from '../config'
 import { q } from '../db'
 import { LOCKS, tryLead as takeLead } from '../leader'
 import { log } from '../log'
-import { editionsWithoutCity, LOCATIONS, locationFor } from './locations'
+import { editionsWithoutCity, LOCATIONS, locationByKey, locationOf } from './locations'
 import { CREDIT, Day, Forecast, Now, RateLimited, Refused, fetchForecast, summarise } from './met'
 
 const TICK_MS = 20000
-const PER_TICK = 4
+const PER_TICK = 6
 const GAP_MS = 500
 const MIN_INTERVAL_S = 30 * 60
 const HOUR = 3600
@@ -47,6 +48,7 @@ const shown = (f: Forecast | null, tz: string) => {
 }
 
 async function ensureRows() {
+  // `country` holds the location's key: the country code for a default town, the town's id otherwise.
   let i = 0
   for (const l of LOCATIONS) {
     // A moved city starts again: its old Last-Modified belongs to other coordinates.
@@ -54,7 +56,7 @@ async function ensureRows() {
       `INSERT INTO weather_locations (country, city, lat, lon, next_at) VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5::int))
        ON CONFLICT (country) DO UPDATE SET city = $2, lat = $3, lon = $4,
          last_modified = CASE WHEN weather_locations.lat = $3 AND weather_locations.lon = $4 THEN weather_locations.last_modified ELSE NULL END`,
-      [l.country, l.city, l.lat, l.lon, i++ * 5]
+      [l.key, l.city, l.lat, l.lon, i++ * 4]
     )
   }
 }
@@ -71,7 +73,7 @@ function pause(seconds: number, why: string) {
 const nextAfter = (expires: Date) => Math.max(MIN_INTERVAL_S, Math.ceil((expires.getTime() - Date.now()) / 1000)) + Math.round(Math.random() * 60)
 
 async function fetchOne(row: Row): Promise<boolean> {
-  const loc = locationFor(row.country)
+  const loc = locationByKey(row.country)
   if (!loc) return false
   try {
     const got = await fetchForecast(loc.lat, loc.lon, config.weather.userAgent, row.data ? row.last_modified : null)
@@ -120,7 +122,7 @@ async function tick() {
   const due = await q<Row>(
     `SELECT country, city, lat, lon, data, status, fetched_at, expires_at, last_modified, fails FROM weather_locations
      WHERE next_at <= now() AND country = ANY($1) ORDER BY next_at LIMIT $2`,
-    [LOCATIONS.map((l) => l.country), PER_TICK]
+    [LOCATIONS.map((l) => l.key), PER_TICK]
   )
   let changed = false
   for (const [i, row] of due.entries()) {
@@ -155,7 +157,7 @@ export async function startWeather() {
   }
   setInterval(run, TICK_MS).unref()
   setTimeout(run, 4000).unref()
-  log.info(`Weather: engine started (MET Norway, ${LOCATIONS.length} cities, as "${config.weather.userAgent}")`)
+  log.info(`Weather: engine started (MET Norway, ${LOCATIONS.length} towns, as "${config.weather.userAgent}")`)
 }
 
 /* ---------- What the site reads ---------- */
@@ -176,14 +178,15 @@ export type Weather = {
   generatedAt: string
 }
 
-export async function weatherFor(countryRaw: string | undefined): Promise<Weather> {
+/** `town` is a town id (src/data/towns.ts); one that is not that country's is ignored. */
+export async function weatherFor(countryRaw: string | undefined, town?: string): Promise<Weather> {
   const country = /^[A-Za-z]{2,3}$/.test(countryRaw ?? '') ? countryRaw!.toUpperCase() : 'INT'
-  const loc = locationFor(country)
+  const loc = locationOf(country, town)
   const base = { country, credit: CREDIT, now: null, days: [], updatedAt: null, fetchedAt: null, stale: false }
   if (!config.weather.ready) return { ...base, configured: false, location: null, status: 'none', generatedAt: new Date().toISOString() }
   if (!loc) return { ...base, configured: true, location: null, status: 'none', generatedAt: new Date().toISOString() }
-  return cached('weather', country, 300, async () => {
-    const row = (await q<{ data: Forecast | null; status: string; fetched_at: Date | null }>('SELECT data, status, fetched_at FROM weather_locations WHERE country = $1', [country]))[0]
+  return cached('weather', loc.key, 300, async () => {
+    const row = (await q<{ data: Forecast | null; status: string; fetched_at: Date | null }>('SELECT data, status, fetched_at FROM weather_locations WHERE country = $1', [loc.key]))[0]
     const location = { city: loc.city, lat: loc.lat, lon: loc.lon }
     const generatedAt = new Date().toISOString()
     if (!row?.data) return { ...base, configured: true, location, status: row?.status === 'error' ? 'error' : 'waiting', generatedAt } satisfies Weather

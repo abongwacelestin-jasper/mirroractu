@@ -247,6 +247,7 @@ const LABELS: Record<string, string> = {
   'ma-consent': 'Your privacy choice',
   'ma-country': 'Country edition you chose',
   'ma-country-geo': 'Country found by lookup',
+  'ma-place': 'Your town: the one you chose, or the listed town nearest your device when you pressed "Use my location" (never your exact position)',
   'ma-follow': 'Desks you follow',
   'ma-affinity': 'What For you has learned you read most (desks and outlets)',
   'ma-streak': 'Days in a row you opened For you',

@@ -76,6 +76,7 @@ With no `APP_TARGET` (`npm run dev`) both run together, with the dashboard under
 | `GET /stories`, `GET /stories/:slug` | Stories, filterable by `desk` and `q` |
 | `GET /trends?country=RW` | Today's trends at three levels: the country, its region, global. Ranked by stories about the place, wire activity and what measured readers there open. Without a country: global only |
 | `GET /geo` | The reader's country, when the host or CDN supplies it (`CF-IPCountry`, `x-vercel-ip-country`, `x-country-code`) |
+| `GET /place` | The reader's town, when the host or CDN names it (`CF-IPCity` with `CF-IPLatitude`/`CF-IPLongitude`, `x-vercel-ip-city`, or your own `x-city`/`x-latitude`/`x-longitude`); `null` otherwise. Never stored or logged |
 | `GET /wire`, `GET /wire/stream` | The live wire; the stream pushes each update the moment it is filed |
 | `POST /subscribe`, `/corrections`, `/enquiries` | The three reader forms. Each sends email (see *Email*) |
 | `POST /subscribe/confirm`, `/unsubscribe`, `GET /subscription` | Used by the page the email links open; the token in the link is the proof |
@@ -193,6 +194,12 @@ IP-accurate editions put Cloudflare in front of the Railway domain (it sends `CF
 
 **Reader's country**: if the proxy or CDN in front sends `CF-IPCountry`, `X-Vercel-IP-Country` or `X-Country-Code`,
 nginx passes it to the app and editions become IP-accurate. Without it, the device time zone is used.
+
+**Reader's town**: the weather is for the reader's town when it is known (`src/lib/place.ts`, towns in `src/data/towns.ts`).
+Railway does not name a town either. With Cloudflare in front, turn on the managed transform "Add visitor location
+headers" (Rules → Transform Rules → Managed Transforms) and the API reads `CF-IPCity`, `CF-IPLatitude` and
+`CF-IPLongitude` (`server/src/place.ts`). Without it no town is guessed: readers see the edition's city until they
+pick a town or press "Use my location" in the top bar. The town is kept in the reader's browser only.
 
 ## Folder structure
 

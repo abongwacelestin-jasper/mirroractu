@@ -19,6 +19,7 @@ import { useReader } from '@/lib/reader'
 import { OFFERS } from '@/lib/features'
 import { Logo } from '@/components/brand/Logo'
 import { LanguageMenu } from '@/components/layout/LanguageMenu'
+import { TownButton } from '@/components/layout/TownPicker'
 import { WeatherChip } from '@/components/layout/WeatherChip'
 import { Container, Hl, LiveDot, MonoDate, TextLink, buttonClass } from '@/components/ui'
 
@@ -126,6 +127,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             <button type="button" onClick={openEdition} className="ml-4 font-semibold text-mirror-light hover:text-white">
               {country.name} edition ▾
             </button>
+            <TownButton />
             <WeatherChip country={country.code} />
           </span>
           <nav aria-label="Reader tools" className="flex flex-none gap-5 xl:gap-6">
