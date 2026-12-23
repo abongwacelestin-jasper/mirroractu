@@ -57,6 +57,10 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
     ? ['pos', 'team', 'p', 'w', ...(draws ? (['d'] as Key[]) : []), 'l', 'pct']
     : ['pos', 'team', 'p', 'w', ...(draws ? (['d'] as Key[]) : []), 'l', 'gf', 'ga', 'gd', 'pts', ...(football ? (['ppg'] as Key[]) : [])]
 
+  // Phones show the columns that fit (the rest return from 640px), so the table never scrolls sideways.
+  const narrow = (k: Key) =>
+    rate ? (k === 'p' ? 'max-[359px]:hidden' : '') : k === 'p' || k === 'gf' || k === 'ga' ? 'max-sm:hidden' : k === 'w' || k === 'd' || k === 'l' ? 'max-[359px]:hidden' : ''
+
   const groups = useMemo(() => {
     const base = comp.table.rows.map((r) => (view === 'all' || !canSplit ? fromStanding(r, formOf(r)) : fromSplit(r.team, stats.get(r.team)![view], formOf(r), r.group ?? '')))
     const names = [...new Set(base.map((r) => r.group))]
@@ -101,9 +105,9 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
           ))}
         </div>
       )}
-      <div className="-mx-1 overflow-x-auto px-1">
+      <div className="-mx-1 px-1 sm:overflow-x-auto">
         {groups.map((g) => (
-          <table key={g.name || 'all'} className="mb-3 w-full min-w-[520px] border-collapse text-[14px] tabular-nums last:mb-0">
+          <table key={g.name || 'all'} className="mb-3 w-full border-collapse sm:min-w-[520px] text-[14px] tabular-nums last:mb-0">
             <caption className={twMerge('pb-1.5 text-left text-[12.5px] font-semibold text-muted', !g.name && 'sr-only')}>
               {g.name || `${comp.name} table`}{view !== 'all' ? `, ${view} games only` : ''}
             </caption>
@@ -114,7 +118,7 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
                     key={k}
                     scope="col"
                     aria-sort={sort.key === k ? (sort.desc ? 'descending' : 'ascending') : undefined}
-                    className={twMerge('pb-2 font-medium', k === 'team' ? 'sticky left-0 z-[1] bg-white px-1.5 text-left' : k === 'pos' ? 'w-[28px] text-left' : 'px-1.5 text-right', k === 'ppg' && 'hidden sm:table-cell')}
+                    className={twMerge('pb-2 font-medium', k === 'team' ? 'sticky left-0 z-[1] bg-white px-1.5 text-left' : k === 'pos' ? 'w-[28px] text-left' : 'px-1.5 text-right', k === 'ppg' && 'hidden sm:table-cell', narrow(k))}
                   >
                     <button type="button" onClick={() => clickSort(k)} title={`Sort by ${COLS[k].title.toLowerCase()}`} className={twMerge('relative inline-flex items-center gap-0.5 hover:text-ink after:absolute after:-inset-x-1.5 after:-inset-y-3 after:content-[""]', sort.key === k && 'font-semibold text-ink')}>
                       {k === 'pos' ? <span aria-label="Position">#</span> : <abbr title={COLS[k].title} className="no-underline">{k === 'pts' && rate ? 'W' : COLS[k].label}</abbr>}
@@ -130,7 +134,7 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
                 <tr key={r.team} className={twMerge('border-t border-rule', r.pos === 1 && sort.key === 'pos' && !sort.desc && 'font-semibold')}>
                   {cols.map((k) =>
                     k === 'team' ? (
-                      <th key={k} scope="row" className={twMerge('sticky left-0 z-[1] max-w-[200px] bg-white px-1.5 py-[7px] text-left', r.pos === 1 && sort.key === 'pos' && !sort.desc ? 'font-semibold' : 'font-normal')}>
+                      <th key={k} scope="row" className={twMerge('sticky left-0 z-[1] max-w-[130px] bg-white px-1.5 py-[7px] text-left min-[400px]:max-w-[200px]', r.pos === 1 && sort.key === 'pos' && !sort.desc ? 'font-semibold' : 'font-normal')}>
                         <span className="flex items-center gap-2">
                           <TeamBadge team={r.team} logo={crestOf(comp, r.team)} size={20} />
                           {onTeam ? (
@@ -147,7 +151,7 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
                         </span>
                       </th>
                     ) : (
-                      <td key={k} className={twMerge('py-[8px]', k === 'pos' ? 'w-[28px] text-muted' : 'px-1.5 text-right', (k === 'pts' || k === 'pct') && 'font-semibold', (k === 'p' || k === 'gf' || k === 'ga') && 'text-muted', k === 'ppg' && 'hidden text-muted sm:table-cell')}>
+                      <td key={k} className={twMerge('py-[8px]', k === 'pos' ? 'w-[28px] text-muted' : 'px-1.5 text-right', (k === 'pts' || k === 'pct') && 'font-semibold', (k === 'p' || k === 'gf' || k === 'ga') && 'text-muted', k === 'ppg' && 'hidden text-muted sm:table-cell', narrow(k))}>
                         {k === 'pct' ? pct3(r.pct) : k === 'ppg' ? r.ppg.toFixed(2) : k === 'gd' ? (r.gd > 0 ? `+${r.gd}` : r.gd) : r[k]}
                       </td>
                     )

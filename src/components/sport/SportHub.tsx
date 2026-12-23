@@ -12,6 +12,7 @@ import { TeamView } from './TeamView'
 import { LiveBadge } from '@/components/live/LiveFeed'
 import { Freshness, SportCredit, SportFreshness, recentMatches, upcomingMatches } from '@/components/live/LiveHub'
 import { TextLink } from '@/components/ui'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { storyPath } from '@/data'
 import { useWire } from '@/live/feed'
 import { Competition, Match, SportState, hasScore, inPlay, useSport, useTick } from '@/live/sport'
@@ -152,8 +153,10 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
       </div>
 
       {comps.length > 1 && (
-        <div className="relative -mx-[18px] mb-6 sm:-mx-6 lg:mx-0">
-          <div role="tablist" aria-label="Competition" className="no-scrollbar flex gap-1.5 overflow-x-auto px-[18px] pb-0.5 sm:px-6 lg:flex-wrap lg:px-0 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]">
+        <div className="relative mb-6">
+          {/* Phones: three or more competitions are one menu; two fit side by side as buttons. */}
+          {comps.length > 2 && <ChoiceMenu className="sm:hidden" label="Competition" value={comp?.id ?? ''} options={comps.map((c) => ({ value: c.id, label: c.name, note: c.matches.rows.some(inPlay) ? 'live' : undefined }))} onChange={setChosen} />}
+          <div role="tablist" aria-label="Competition" className={twMerge('flex-wrap gap-1.5', comps.length > 2 ? 'hidden sm:flex' : 'flex')}>
             {comps.map((c) => {
               return (
                 <button

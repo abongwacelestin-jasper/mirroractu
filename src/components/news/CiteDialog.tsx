@@ -4,6 +4,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { Modal } from '@/components/overlays/Modal'
 import { useToast } from '@/components/overlays/Toast'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { FILES, FileId, STYLES, StyleId, Work, coins, formatFile, formatStyle, today } from '@/lib/cite'
 
 /**
@@ -56,7 +57,14 @@ export function CiteDialog({ open, onClose, work, origin }: { open: boolean; onC
         <p className="mt-2 max-w-[56ch] text-[14.5px] text-muted">Cite the permanent address below. Stories can be updated: the citation gives the version and the date you read it.</p>
       )}
 
-      <div role="tablist" aria-label="Citation format" className="no-scrollbar -mx-1 mt-5 flex gap-1 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+      <ChoiceMenu
+        className="mt-5 sm:hidden"
+        label="Format"
+        value={tab}
+        options={[...STYLES.map((s) => ({ value: s.id as string, label: s.name })), ...FILES.map((f) => ({ value: f.id as string, label: f.name }))]}
+        onChange={(id) => setTab(id as typeof tab)}
+      />
+      <div role="tablist" aria-label="Citation format" className="-mx-1 mt-5 hidden flex-wrap gap-1 px-1 pb-1 sm:flex">
         {[...STYLES.map((s) => [s.id, s.name] as const), ...FILES.map((f) => [f.id, f.name] as const)].map(([id, name], i) => (
           <React.Fragment key={id}>
             {i === STYLES.length && <span aria-hidden="true" className="mx-1 w-px flex-none self-stretch bg-rule" />}

@@ -116,7 +116,7 @@ function DeskHero({ desk, top, web }: { desk: CategoryId; top?: Headline; web: H
     <div className={twMerge('mt-5 grid gap-6 lg:mt-6 lg:gap-8', top && cells.length ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:grid-cols-1 xl:gap-5' : '')}>
       {top && <TopHeadline h={top} />}
       {cells.length > 0 && (
-        <ul aria-label={`Live on this desk`} className={twMerge('no-scrollbar -mx-[18px] flex gap-px overflow-x-auto px-[18px] sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][cells.length - 1], cells.length > 1 && 'xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2')}>
+        <ul aria-label={`Live on this desk`} className={twMerge('grid grid-cols-1 gap-px overflow-hidden min-[360px]:grid-cols-2 rounded-[var(--radius-media)] min-[360px]:max-lg:[&>li:last-child:nth-child(odd)]:col-span-2 lg:overflow-visible lg:rounded-none', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][cells.length - 1], cells.length > 1 && 'xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2')}>
           {cells}
         </ul>
       )}
@@ -164,14 +164,14 @@ export function TopHeadline({ h, compact = false }: { h: Headline; compact?: boo
 /** One live figure, dark: what it is, the value, where it comes from and how old it is. */
 export function SignalCell({ to, label, note, live = false, wide = false, children }: { to: string; label: string; note?: string; live?: boolean; wide?: boolean; children: React.ReactNode }) {
   return (
-    <li className={twMerge('min-w-[230px] flex-none bg-white/[0.045] first:rounded-l-[var(--radius-media)] last:rounded-r-[var(--radius-media)] lg:min-w-0 lg:rounded-none lg:first:rounded-none lg:last:rounded-none', wide && 'lg:col-span-2')}>
+    <li className={twMerge('min-w-0 bg-white/[0.045]', wide && 'col-span-2')}>
       <Link to={to} className="flex h-full flex-col px-4 py-3 transition-colors duration-150 hover:bg-white/[0.05]">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-mirror">
           {live && <LiveDot />}
           <span className="max-lg:truncate lg:min-w-0">{label}</span>
         </span>
         <span className="mt-1.5 block text-[15.5px] text-white">{children}</span>
-        {note && <span className="mt-auto block pt-1.5 text-[11.5px] leading-snug text-mirror/80 max-lg:truncate lg:text-pretty">{note}</span>}
+        {note && <span className="mt-auto block pt-1.5 text-[11.5px] leading-snug text-mirror/80 text-pretty">{note}</span>}
       </Link>
     </li>
   )
@@ -230,7 +230,7 @@ function useDeskSignals(desk: CategoryId, web: HeadlineList | null): React.React
           <span className="truncate text-[13px] text-mirror-light">{label}</span>
         </span>
         {w.days.length > 0 && (
-          <span className="mt-1.5 flex gap-3 text-[12.5px] tabular-nums text-mirror-light">
+          <span className="mt-1.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-mirror-light">
             {w.days.slice(0, 2).map((d) => (
               <span key={d.date} className="whitespace-nowrap">
                 {new Date(`${d.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })} <b className="font-semibold text-white">{degrees(d.max)}</b> {degrees(d.min)}

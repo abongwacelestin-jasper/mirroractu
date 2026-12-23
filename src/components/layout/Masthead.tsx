@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useWide } from '@/components/layout/Shell'
 import { AnimatePresence, m as motion, useIsPresent, useReducedMotion } from 'framer-motion'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { CATEGORIES, CategoryId, EDITION_DATE, isFresh, resolveStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
@@ -22,6 +22,7 @@ import { LanguageMenu } from '@/components/layout/LanguageMenu'
 import { TownButton } from '@/components/layout/TownPicker'
 import { WeatherChip } from '@/components/layout/WeatherChip'
 import { Container, Hl, LiveDot, MonoDate, TextLink, buttonClass } from '@/components/ui'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 
 export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSubscribe: () => void }) {
   const [saved] = useSavedStories()
@@ -33,10 +34,13 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
   const [menu, setMenu] = useState<CategoryId | null>(null)
   const timer = useRef<number>()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
 
   // A story page lights up the nav item of its section.
   const storyMatch = pathname.match(/^\/story\/(.+)$/)
   const activeSection = storyMatch ? resolveStory(storyMatch[1]).story?.cats[0] : pathname.slice(1)
+
+  const onDesk = CATEGORIES.some((c) => c.id === activeSection)
 
   useEffect(() => setMenu(null), [pathname])
 
@@ -166,8 +170,17 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
 
           {/* The desks. On wide screens every desk that fits is shown and the rest go under "More", so
               the row never runs into the tools beside it, whatever the width, font or language. */}
-          <div ref={wrapRef} className="order-last -mx-[18px] mt-1 flex h-10 min-w-0 basis-full sm:-mx-6 lg:order-none lg:mx-0 lg:mt-0 lg:h-full lg:flex-1 lg:basis-auto">
-            <ul ref={navRef} className="no-scrollbar flex min-w-0 overflow-x-auto px-[9px] sm:px-[15px] lg:h-full lg:flex-none lg:overflow-visible lg:px-0 xl:hidden">
+          <div ref={wrapRef} className="order-last mt-1 flex h-10 min-w-0 basis-full md:-mx-6 lg:order-none lg:mx-0 lg:mt-0 lg:h-full lg:flex-1 lg:basis-auto">
+            {/* Phones and small tablets: the desks are one menu the width of the bar, so nothing runs off the side. */}
+            <ChoiceMenu
+              tone="dark"
+              label="Desks"
+              value={onDesk ? (activeSection as string) : ''}
+              options={[...(onDesk ? [] : [{ value: '', label: 'Choose a desk' }]), ...CATEGORIES.map((c) => ({ value: c.id as string, label: c.name }))]}
+              onChange={(id) => id && navigate(sectionPath(id as CategoryId))}
+              className="h-10 rounded-none border-x-0 border-b-0 border-white/10 bg-transparent px-0 text-[14.5px] focus-within:ring-inset md:hidden"
+            />
+            <ul ref={navRef} className="no-scrollbar hidden min-w-0 overflow-x-auto px-[15px] md:flex lg:h-full lg:flex-none lg:overflow-visible lg:px-0 xl:hidden">
               {CATEGORIES.map((c, i) => (
                 <li key={c.id} data-nav={c.id} className={twMerge('flex', i >= shown && 'lg:hidden')} onMouseEnter={() => hover(c.id)} onFocus={() => (keep(), setMenu(c.id))}>
                   <NavLink

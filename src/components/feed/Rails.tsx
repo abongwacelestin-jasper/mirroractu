@@ -7,6 +7,7 @@ import { twMerge } from 'tailwind-merge'
 import { AdSlot } from '@/components/ads/AdSlot'
 import { useToast } from '@/components/overlays/Toast'
 import { Hl, MonoDate, TextLink } from '@/components/ui'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CATEGORIES, SEARCH_TOPICS, isFresh, searchStories, storyPath, upcomingAgenda } from '@/data'
 import { useSiteActions } from '@/lib/actions'
 import { useFollowedSections } from '@/lib/store'
@@ -114,11 +115,26 @@ function SubscribeButton() {
   )
 }
 
-/** The desks as a scrolling strip, for screens too narrow for the left rail. */
+/**
+ * The desks to follow, for screens too narrow for the left rail: one menu on phones (choosing a
+ * desk follows or unfollows it), a wrapping row of buttons from 640px.
+ */
 export function DeskStrip() {
   const [follows, toggle] = useFollowedSections()
+  const followed = CATEGORIES.filter((c) => follows.includes(c.id))
   return (
-    <div className="no-scrollbar -mx-[18px] flex gap-2 overflow-x-auto px-[18px] pb-4 sm:-mx-6 sm:px-6" aria-label="Follow desks">
+    <div role="group" className="pb-4" aria-label="Follow desks">
+      <ChoiceMenu
+        className="sm:hidden"
+        label="Follow"
+        value=""
+        options={[
+          { value: '', label: followed.length ? followed.map((c) => c.name).join(', ') : 'Choose desks' },
+          ...CATEGORIES.map((c) => ({ value: c.id as string, label: follows.includes(c.id) ? `✓ ${c.name}, following` : `+ ${c.name}` })),
+        ]}
+        onChange={(id) => id && toggle(id)}
+      />
+      <div className="hidden flex-wrap gap-2 sm:flex">
       {CATEGORIES.map((c) => {
         const on = follows.includes(c.id)
         return (
@@ -134,6 +150,7 @@ export function DeskStrip() {
           </button>
         )
       })}
+      </div>
     </div>
   )
 }

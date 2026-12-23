@@ -23,6 +23,7 @@ import { Match, hasScore, inPlay, useSport } from '@/live/sport'
 import { Poll, TimelineHeadline, usePolls, useTimeline, votePoll } from '@/live/timeline'
 import { useTrendLevels } from '@/live/trends'
 import { useToast } from '@/components/overlays/Toast'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { RightRail, useWide } from '@/components/layout/Shell'
 
 /*
@@ -242,8 +243,21 @@ const MODES: { id: Mode; label: string }[] = [
 
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
-      <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)] xl:flex-wrap xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
+    <div className="sticky top-[calc(90px+var(--safe-top))] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
+      {/* Phones and tablets: one menu, since eleven tabs do not fit across. */}
+      <div className="py-2 lg:hidden">
+        <ChoiceMenu
+          className="sm:max-w-[340px]"
+          label="Show"
+          value={mode}
+          options={MODES.map((m) => ({ value: m.id, label: m.label }))}
+          onChange={(id) => {
+            setMode(id as Mode)
+            window.scrollTo({ top: 0 })
+          }}
+        />
+      </div>
+      <div role="tablist" aria-label="Show" className="no-scrollbar hidden snap-x gap-1 overflow-x-auto py-2 pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)] lg:flex xl:flex-wrap xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -271,7 +285,7 @@ function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) 
 function NewPosts({ count, onShow }: { count: number; onShow: () => void }) {
   if (!count) return null
   return (
-    <div className="pointer-events-none sticky top-[152px] z-30 lg:top-[120px] [--stick-gap:62px] flex justify-center">
+    <div className="pointer-events-none sticky top-[calc(150px+var(--safe-top))] z-30 lg:top-[120px] [--stick-gap:62px] flex justify-center">
       <button type="button" onClick={onShow} className="pop pointer-events-auto mt-2 inline-flex items-center gap-2 rounded-full bg-signal px-4 py-2 text-[14px] font-bold text-ink shadow-[0_6px_20px_rgb(14_20_36/0.25)] hover:bg-signal-hover">
         <ArrowUp className="size-4" aria-hidden="true" /> {count} new {count === 1 ? 'post' : 'posts'}
       </button>

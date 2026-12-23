@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { Container, Hl, LiveDot, MonoDate } from '@/components/ui'
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { getCountry } from '@/data/geo'
 import { ago } from '@/live/webTrends'
 import { Headline, HeadlineList, newsPath, useHeadlines } from '@/live/headlines'
@@ -167,7 +168,18 @@ export function DeskFeed({ list, deskName, title }: { list: HeadlineList; deskNa
 
       {filters && (
         <div className="relative mt-6 border-y border-rule py-2.5">
-          <div role="tablist" aria-label="Country" className="no-scrollbar -mx-[18px] flex gap-1.5 overflow-x-auto px-[18px] [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)] sm:mx-0 sm:px-0 sm:pr-12 xl:flex-wrap xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
+          {/* Phones and tablets: the countries are one menu. */}
+          <ChoiceMenu
+            className="sm:max-w-[340px] lg:hidden"
+            label="Country"
+            value={country}
+            options={[['all', list.items.length] as [string, number], ...countries].map(([c, n]) => ({ value: c, label: c === 'all' ? 'All countries' : getCountry(c).name, note: n }))}
+            onChange={(c) => {
+              setCountry(c)
+              setShown(30)
+            }}
+          />
+          <div role="tablist" aria-label="Country" className="no-scrollbar hidden gap-1.5 overflow-x-auto pr-12 [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)] lg:flex xl:flex-wrap xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
             {[['all', list.items.length] as [string, number], ...countries].map(([c, n]) => (
               <button
                 key={c}

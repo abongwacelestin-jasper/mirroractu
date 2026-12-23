@@ -87,7 +87,7 @@ export function Feed() {
 
   return (
     <section aria-label="Your feed" className="min-w-0">
-      <div role="tablist" aria-label="Feed" className="sticky top-[96px] z-[6] -mx-[18px] grid grid-cols-3 px-[18px] sm:mx-0 sm:px-0 border-b border-rule bg-white/95 backdrop-blur lg:top-[68px]">
+      <div role="tablist" aria-label="Feed" className="sticky top-[calc(90px+var(--safe-top))] z-[6] -mx-[18px] grid grid-cols-3 px-[18px] sm:mx-0 sm:px-0 border-b border-rule bg-white/95 backdrop-blur lg:top-[68px]">
         {TABS.map(([id, label]) => (
           <button
             key={id}
