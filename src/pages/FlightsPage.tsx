@@ -7,24 +7,29 @@
  * appear only when a fare provider is configured and has found some. Airlines appear as facts
  * (who was seen flying where), never as advertisers.
  */
-import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, ChevronDown, PlaneLanding, PlaneTakeoff } from 'lucide-react'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowUpRight, Check, ChevronDown, LocateFixed, PlaneLanding, PlaneTakeoff, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { Container, LiveDot, TextLink } from '@/components/ui'
 import { AIRLINES } from '@/data/offers'
 import { OFFERS } from '@/lib/features'
 import { useEdition } from '@/lib/edition'
-import { Aircraft, Airport, AirportBoard, FaresAnswer, FlightMovement, distanceKm, localTime, useAirportBoard, useAirports, useFares } from '@/live/flights'
+import { distanceKm, usePlace } from '@/lib/place'
+import { useStoredValue } from '@/lib/store'
+import { Aircraft, Airport, AirportBoard, FaresAnswer, FlightMovement, localTime, nearestAirport, useAirportBoard, useAirports, useFares } from '@/live/flights'
 import { ago } from '@/live/webTrends'
 
-/** Each edition's main airport, the first guess before the API's list of airports arrives. */
+/** Each edition's main airport: the last resort, when nothing is known about where the reader is. */
 const EDITION_AIRPORT: Record<string, string> = {
   RW: 'HRYR', KE: 'HKJK', UG: 'HUEN', TZ: 'HTDA', BI: 'HBBA', CD: 'FZAA', ET: 'HAAB', SD: 'HSPN', SS: 'HJJJ', EG: 'HECA', MA: 'GMMN', NG: 'DNMM', GH: 'DGAA',
   SN: 'GOBD', CI: 'DIAP', CM: 'FKKD', ZA: 'FAOR', ZW: 'FVRG', GB: 'EGLL', FR: 'LFPG', DE: 'EDDF', TR: 'LTFM', US: 'KJFK', CA: 'CYYZ', BR: 'SBGR', IN: 'VIDP',
-  CN: 'ZBAA', JP: 'RJTT', KR: 'RKSI', AE: 'OMDB', AU: 'YSSY', NZ: 'NZAA',
+  CN: 'ZBAA', JP: 'RJAA', KR: 'RKSI', AE: 'OMDB', AU: 'YSSY', NZ: 'NZAA',
 }
 const HOME = 'HRYR'
+/** The airport the reader last chose themselves (ICAO), kept on their device. */
+const CHOICE = 'ma-airport'
 /** How far the radar reaches, in km (the API reports aircraft within about 150 km). */
 const RANGE_KM = 150
 
@@ -39,32 +44,65 @@ const regionName = (() => {
   return (cc: string) => (names?.of(cc) ?? cc) || cc
 })()
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+const km = (n: number) => `${Math.round(n).toLocaleString('en')} km`
 
 /* ---------- Page ---------- */
 
+/**
+ * Which airport opens, in order: the one in the link (?airport=), the one the reader last chose,
+ * the one nearest the reader's town (src/lib/place.ts), the edition country's main airport.
+ */
 export function FlightsPage() {
   const [edition] = useEdition()
   const airports = useAirports()
+  const { place, locate } = usePlace()
   const [params, setParams] = useSearchParams()
+  const [stored, setStored] = useStoredValue(CHOICE, '')
   const asked = params.get('airport')?.toUpperCase() ?? null
 
-  const icao = useMemo(() => {
-    if (asked && (!airports.length || airports.some((a) => a.icao === asked))) return asked
+  const near = useMemo(() => nearestAirport(airports, place), [airports, place])
+  const editionIcao = useMemo(() => {
     const guess = EDITION_AIRPORT[edition.code] ?? HOME
     if (!airports.length || airports.some((a) => a.icao === guess)) return guess
     return airports.find((a) => a.country === edition.code)?.icao ?? airports.find((a) => a.icao === HOME)?.icao ?? airports[0].icao
-  }, [asked, airports, edition.code])
+  }, [airports, edition.code])
+  /** What opens with no link and no choice of the reader's own. */
+  const auto = near?.airport.icao ?? editionIcao
+  const known = (c: string | null) => !!c && /^[A-Z]{4}$/.test(c) && (!airports.length || airports.some((a) => a.icao === c))
+  const icao = known(asked) ? asked! : known(stored) ? stored : auto
 
   const { status, board } = useAirportBoard(icao)
   const shown = board?.airport.icao === icao ? board : null
   const airport = shown?.airport ?? airports.find((a) => a.icao === icao) ?? null
   const fares = useFares(airport?.iata)
 
-  const choose = (next: string) => {
+  // Why this airport, in one line.
+  const why = !airport
+    ? null
+    : near && icao === near.airport.icao
+      ? `Nearest to ${place!.city}, ${km(near.km)} away`
+      : icao !== auto
+        ? place ? `The airport you chose, ${km(distanceKm(place, airport))} from ${place.city}` : 'The airport you chose'
+        : EDITION_AIRPORT[edition.code] ? `Main airport for the ${edition.name} edition` : 'MirrorActu’s home airport'
+
+  const go = (next: string | null) => {
     const p = new URLSearchParams(params)
-    if (next === (EDITION_AIRPORT[edition.code] ?? HOME)) p.delete('airport')
-    else p.set('airport', next)
+    if (next) p.set('airport', next)
+    else p.delete('airport')
     setParams(p, { replace: true })
+  }
+  /** The reader picks an airport: remembered, unless it is the one they would get anyway. */
+  const choose = (next: string) => {
+    setStored(next === auto ? '' : next)
+    go(next === auto ? null : next)
+  }
+  /** Ask the device where it is, then follow the nearest airport again. False when no position came back. */
+  const followLocation = async () => {
+    const found = await locate().catch(() => null)
+    if (!found) return false
+    setStored('')
+    go(null)
+    return true
   }
 
   const hasBoard = !!shown && (shown.departures.length > 0 || shown.arrivals.length > 0)
@@ -72,12 +110,14 @@ export function FlightsPage() {
 
   return (
     <>
-      <Hero airport={airport} board={shown} airports={airports} icao={icao} onChoose={choose} unreachable={status === 'unavailable' && !shown} />
+      <Hero airport={airport} board={shown} unreachable={status === 'unavailable' && !shown} onChoose={choose}>
+        {airports.length > 1 && <AirportPicker airports={airports} value={icao} onChange={choose} why={why} home={place?.country ?? edition.code} nearest={near?.airport.icao ?? null} onLocate={followLocation} />}
+      </Hero>
       <div className="bg-paper">
-        <Container className="pb-16 pt-8 sm:pt-10">
+        <Container className="pb-12 pt-6">
           {hasBoard && <Board board={shown!} />}
-          {hasWeek && <Week board={shown!} />}
-          <Airlines board={shown} airport={airport} />
+          {hasWeek && <Week board={shown!} first={!hasBoard} />}
+          <Airlines board={shown} airport={airport} first={!hasBoard && !hasWeek} />
           {fares && airport && <Fares answer={fares} airport={airport} />}
           <About board={shown} />
         </Container>
@@ -97,44 +137,51 @@ function useNow(everyMs = 30000) {
   return now
 }
 
-function Hero({ airport, board, airports, icao, onChoose, unreachable }: { airport: Airport | null; board: AirportBoard | null; airports: Airport[]; icao: string; onChoose: (icao: string) => void; unreachable: boolean }) {
+function Hero({ airport, board, unreachable, onChoose, children }: { airport: Airport | null; board: AirportBoard | null; unreachable: boolean; onChoose: (icao: string) => void; children?: React.ReactNode }) {
   const now = useNow()
   const airborne = board?.overhead.filter((a) => !a.onGround) ?? []
   const parked = board ? board.overhead.length - airborne.length : 0
-  const sentence = board ? summary(board, airborne.length, parked) : null
+  const quiet = board?.quiet ?? null
+  const sentence = board && !quiet ? summary(board, airborne.length, parked) ?? nothingYet(board) : null
   const clock = airport ? localTime(new Date(now).toISOString(), airport.tz) : null
+  const radar = !!board && !!airport && board.overhead.length > 0
 
   return (
-    <section aria-labelledby="flights-title" className="relative overflow-hidden bg-ink text-white">
-      <Container className="relative grid items-center gap-x-12 gap-y-6 pb-8 pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,500px)] lg:pb-12 lg:pt-10 xl:grid-cols-1 xl:pb-9 xl:pt-8">
+    <section aria-labelledby="flights-title" className="relative z-10 bg-ink text-white">
+      <Container className={`relative grid items-center gap-x-8 gap-y-4 pb-6 pt-5 ${radar ? 'md:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="min-w-0">
-          {board && <p className="flex items-center gap-2.5 text-[13.5px] text-mirror-light">
-            <LiveDot live={!!board && !board.stale} />
+          {board && <p className="flex items-center gap-2.5 text-[13px] text-mirror-light">
+            <LiveDot live={!!board.fetchedAt && !board.stale} />
             <span className="tabular-nums">
-              {[board?.stale ? `Last updated ${ago(board.fetchedAt)}` : 'Live', clock && airport ? `${clock} in ${airport.city}` : null].filter(Boolean).join(', ')}
+              {[!board.fetchedAt ? null : board.stale ? `Last updated ${ago(board.fetchedAt)}` : 'Live', clock && airport ? `${clock} in ${airport.city}` : null].filter(Boolean).join(', ')}
             </span>
           </p>}
 
-          {/* The airport's code, drawn large: the one thing on the page that says where you are. */}
-          {airport && <p aria-hidden="true" className="rise mt-3 select-none text-[clamp(96px,17vw,220px)] xl:text-[120px] font-extrabold leading-[0.78] tracking-[-0.06em] text-white" translate="no">
-            {code(airport)}
-          </p>}
-          <h1 id="flights-title" className="rise mt-4 text-[clamp(28px,3.4vw,44px)] font-bold leading-[1] tracking-[-0.035em]" style={{ '--rise-delay': '80ms' } as React.CSSProperties}>
-            {airport ? `Flights at ${airport.city}` : 'Flights live'}
-          </h1>
-          {airport && <p className="mt-1.5 text-[14.5px] text-mirror-light">{airport.name}, {regionName(airport.country)}</p>}
+          {/* The airport's code beside its name: where you are, in one glance. */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {airport && <p aria-hidden="true" className="rise select-none text-[56px] font-extrabold leading-[0.8] tracking-[-0.05em] text-white sm:text-[68px]" translate="no">
+              {code(airport)}
+            </p>}
+            <div className="min-w-0">
+              <h1 id="flights-title" className="rise text-[24px] font-bold leading-[1.05] tracking-[-0.03em] sm:text-[28px]" style={{ '--rise-delay': '80ms' } as React.CSSProperties}>
+                {airport ? `Flights at ${airport.city}` : 'Flights live'}
+              </h1>
+              {airport && <p className="mt-1 text-[13.5px] leading-snug text-mirror-light">{airport.name}, {regionName(airport.country)}</p>}
+            </div>
+          </div>
 
-          {sentence && <p className="rise mt-5 max-w-[34em] font-serif text-[19px] font-light leading-[1.35] text-mirror-light sm:text-[21px]" style={{ '--rise-delay': '160ms' } as React.CSSProperties}>{sentence}</p>}
+          {sentence && <p className="rise mt-3.5 max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light" style={{ '--rise-delay': '160ms' } as React.CSSProperties}>{sentence}</p>}
+          {quiet && airport && <Quiet quiet={quiet} airport={airport} onChoose={onChoose} />}
           {unreachable && (
-            <p className="mt-5 max-w-[34em] font-serif text-[19px] font-light leading-[1.35] text-mirror-light">
+            <p className="mt-3.5 max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light">
               Live flight data cannot be reached at the moment. This page fills in by itself as soon as it can.
             </p>
           )}
-
-          {airports.length > 1 && <AirportPicker airports={airports} value={icao} onChange={onChoose} />}
+          {!board && !unreachable && <p className="mt-3.5 max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light">Reading the latest tracking data{airport ? ` for ${airport.city}` : ''}.</p>}
+          {children && <div className="mt-4">{children}</div>}
         </div>
 
-        {board && airport && board.overhead.length > 0 && <Radar airport={airport} aircraft={board.overhead} board={board} />}
+        {radar && <Radar airport={airport!} aircraft={board!.overhead} board={board!} />}
       </Container>
       <div aria-hidden="true" className="axis-x draw-x h-0.5" />
     </section>
@@ -153,24 +200,255 @@ function summary(b: AirportBoard, airborne: number, parked: number): string | nu
   return parts.length ? parts.join(' ') : null
 }
 
-function AirportPicker({ airports, value, onChange }: { airports: Airport[]; value: string; onChange: (icao: string) => void }) {
-  const sorted = useMemo(() => [...airports].sort((a, b) => a.city.localeCompare(b.city)), [airports])
+/** A board with nothing on it, said plainly (a long silence is the server's `quiet`, shown by Quiet). */
+const nothingYet = (b: AirportBoard) =>
+  b.fetchedAt
+    ? `No aircraft are being picked up around ${b.airport.city} at the moment, and none were seen leaving or arriving in the last 12 hours.`
+    : `We have only just begun looking at ${b.airport.city}. This page fills in by itself as tracking data arrives.`
+
+/**
+ * Tracking receivers do not reach every airport. When nothing has been picked up here for a long
+ * time, say so in one line and offer the nearest airport that has data, rather than an empty page.
+ */
+function Quiet({ quiet, airport, onChoose }: { quiet: NonNullable<AirportBoard['quiet']>; airport: Airport; onChoose: (icao: string) => void }) {
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: airport.tz })
+  const since = quiet.since ? `since ${day(quiet.since)}` : `since we began looking on ${day(quiet.watchedSince)}`
+  const n = quiet.nearest
   return (
-    <label className="mt-6 block max-w-[420px]">
-      <span className="text-[13px] text-mirror-light">Show another airport</span>
-      <span className="relative mt-1.5 block">
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="min-h-12 w-full appearance-none rounded-full border border-rule-dark bg-ink-2 py-2.5 pl-5 pr-11 text-[15.5px] font-semibold text-white outline-none transition-colors hover:border-mirror focus-visible:border-signal focus-visible:ring-2 focus-visible:ring-signal/40"
-        >
-          {sorted.map((a) => (
-            <option key={a.icao} value={a.icao}>{a.city}, {regionName(a.country)} ({code(a)})</option>
-          ))}
-        </select>
-        <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 size-5 -translate-y-1/2 text-mirror-light" />
-      </span>
-    </label>
+    <div className="mt-3.5 max-w-[36em]">
+      <p className="font-serif text-[17px] font-light leading-[1.35] text-mirror-light">
+        No aircraft have been picked up around {airport.city} {since}. Tracking receivers may not reach this airport.
+        {n ? ` The nearest airport with live data is ${n.city}, ${km(n.km)} away.` : ' No airport nearby has live data either at the moment.'}
+      </p>
+      {n && (
+        <button type="button" onClick={() => onChoose(n.icao)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-ink hover:bg-mirror-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal">
+          See flights at {n.city} <span className="font-medium text-muted" translate="no">{code(n)}</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** "Yaoundé" is found by "yaounde". */
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/**
+ * The airport picker. A button names the airport shown, with the reason above it; it opens a small
+ * panel: a search field (city, country or code), "Use my location", then the airports grouped by
+ * country, the reader's own first, the nearest marked. A combobox over a listbox: arrow keys move,
+ * Enter chooses, Escape closes and returns to the button. The panel is drawn on the page itself
+ * (a portal), anchored to the button, so no card can clip it: below the button, or above when
+ * there is no room below. On a phone it is a sheet at the top of the screen, clear of the keyboard.
+ */
+const PANEL_H = 336
+function AirportPicker({ airports, value, onChange, why, home, nearest, onLocate }: { airports: Airport[]; value: string; onChange: (icao: string) => void; why: string | null; home: string; nearest: string | null; onLocate: () => Promise<boolean> }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState<string | null>(null)
+  const [locating, setLocating] = useState<'no' | 'asking' | 'failed'>('no')
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const current = airports.find((a) => a.icao === value) ?? null
+
+  const groups = useMemo(() => {
+    const words = fold(query).split(/\s+/).filter(Boolean)
+    const by = new Map<string, Airport[]>()
+    for (const a of airports) {
+      const hay = fold(`${a.city} ${regionName(a.country)} ${a.iata ?? ''} ${a.icao} ${a.name}`)
+      if (words.every((w) => hay.includes(w))) by.set(a.country, [...(by.get(a.country) ?? []), a])
+    }
+    return [...by.entries()]
+      .map(([country, rows]) => ({ country, name: regionName(country), rows: rows.sort((a, b) => a.city.localeCompare(b.city)) }))
+      .sort((a, b) => Number(b.country === home) - Number(a.country === home) || a.name.localeCompare(b.name))
+  }, [airports, home, query])
+  const flat = useMemo(() => groups.flatMap((g) => g.rows), [groups])
+
+  const [at, setAt] = useState<React.CSSProperties | null>(null)
+  const inside = (n: EventTarget | null) => n instanceof Node && (!!root.current?.contains(n) || !!panel.current?.contains(n))
+
+  const show = () => {
+    setQuery('')
+    setActive(value)
+    setOpen(true)
+  }
+  const close = (refocus: boolean) => {
+    setOpen(false)
+    if (refocus) button.current?.focus()
+  }
+  const choose = (icao: string) => {
+    setLocating('no')
+    onChange(icao)
+    close(true)
+  }
+  const locateMe = async () => {
+    setLocating('asking')
+    const found = await onLocate()
+    setLocating(found ? 'no' : 'failed')
+    close(true)
+  }
+
+  // Where the panel goes: anchored to the button, kept there as the page scrolls or resizes.
+  useLayoutEffect(() => {
+    if (!open) return
+    const place = () => {
+      const r = button.current?.getBoundingClientRect()
+      if (!r || !window.matchMedia('(min-width: 640px)').matches) return setAt(null)
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - 348))
+      const up = r.bottom + PANEL_H > window.innerHeight && r.top > PANEL_H
+      setAt(up ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open])
+  // On opening the search field takes the keys (on a touch screen the panel does, so the
+  // keyboard does not jump up before it is wanted). A press anywhere else closes it.
+  useEffect(() => {
+    if (!open) return
+    const touch = window.matchMedia('(pointer: coarse)').matches
+    ;(touch ? panel.current : input.current)?.focus({ preventScroll: true })
+    const outside = (e: PointerEvent) => {
+      if (!inside(e.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+  // The highlighted row is always one of those listed, and always in view.
+  useEffect(() => {
+    if (open && !flat.some((a) => a.icao === active)) setActive(flat[0]?.icao ?? null)
+  }, [open, flat, active])
+  useEffect(() => {
+    const box = list.current
+    const row = open && active ? document.getElementById(`${id}-${active}`) : null
+    if (!box || !row) return
+    if (row.offsetTop < box.scrollTop + 26) box.scrollTop = row.offsetTop - 60
+    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight + 60 - box.clientHeight
+  }, [open, active, id, flat])
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      return close(true)
+    }
+    const i = flat.findIndex((a) => a.icao === active)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!flat.length) return
+      const next = e.key === 'ArrowDown' ? (i + 1) % flat.length : (i - 1 + flat.length) % flat.length
+      setActive(flat[next].icao)
+    } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault()
+      if (active) choose(active)
+    }
+  }
+
+  return (
+    <div
+      ref={root}
+      className="relative"
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !inside(e.relatedTarget)) setOpen(false)
+      }}
+    >
+      <p className="text-[13px] leading-snug text-mirror-light" aria-live="polite">
+        {locating === 'failed' ? 'Your location could not be read. Choose an airport from the list.' : locating === 'asking' ? 'Finding the airport nearest you.' : why ?? 'Choose an airport'}
+      </p>
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-list` : undefined}
+        aria-label={current ? `Airport: ${current.city} (${code(current)}). Change airport` : 'Choose an airport'}
+        onClick={() => (open ? setOpen(false) : show())}
+        className="mt-1.5 flex min-h-11 w-full max-w-[340px] items-center gap-2.5 rounded-full border border-rule-dark bg-ink-2 py-2 pl-4 pr-3.5 text-left text-[15px] font-semibold text-white outline-none transition-colors hover:border-mirror focus-visible:border-signal focus-visible:ring-2 focus-visible:ring-signal/40"
+      >
+        <span className="min-w-0 flex-1 truncate">{current ? current.city : 'Choose an airport'}</span>
+        {current && <span className="text-[13px] font-medium tabular-nums text-mirror-light" translate="no">{code(current)}</span>}
+        <ChevronDown aria-hidden="true" className={`size-[18px] shrink-0 text-mirror-light transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && createPortal(
+        <>
+          <div aria-hidden="true" className="fixed inset-0 z-[70] bg-ink/60 sm:hidden" />
+          <div
+            ref={panel}
+            tabIndex={-1}
+            onKeyDown={onKey}
+            onBlur={(e) => {
+              if (e.relatedTarget && !inside(e.relatedTarget)) setOpen(false)
+            }}
+            style={at ?? undefined}
+            className="fixed inset-x-3 top-3 z-[71] overflow-hidden rounded-[10px] border border-rule bg-white text-ink shadow-[0_18px_48px_-12px_rgb(10_14_26/0.55)] outline-none sm:inset-x-auto sm:top-auto sm:w-[340px]"
+          >
+            <div className="relative border-b border-rule">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <input
+                ref={input}
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={`${id}-list`}
+                aria-autocomplete="list"
+                aria-activedescendant={active ? `${id}-${active}` : undefined}
+                aria-label="Search airports by city, country or code"
+                placeholder="City, country or code"
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-10 w-full bg-transparent pl-9 pr-3 text-[16px] font-medium outline-none placeholder:font-normal placeholder:text-muted sm:text-[14.5px]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={locateMe}
+              disabled={locating === 'asking'}
+              className="flex h-[34px] w-full items-center gap-2.5 border-b border-rule px-3 text-left text-[13.5px] font-semibold text-signal-deep outline-none hover:bg-paper focus-visible:bg-paper disabled:opacity-60"
+            >
+              <LocateFixed aria-hidden="true" className="size-4" />
+              {locating === 'asking' ? 'Finding you' : 'Use my location'}
+            </button>
+            <div ref={list} id={`${id}-list`} role="listbox" aria-label="Airports" className="relative max-h-[52vh] overflow-y-auto overscroll-contain pb-1 sm:max-h-[244px]">
+              {groups.map((g) => (
+                <div key={g.country} role="group" aria-label={g.name}>
+                  <p aria-hidden="true" className="px-3 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{g.name}</p>
+                  {g.rows.map((a) => {
+                    const on = a.icao === active
+                    const chosen = a.icao === value
+                    return (
+                      <div
+                        key={a.icao}
+                        id={`${id}-${a.icao}`}
+                        role="option"
+                        aria-selected={chosen}
+                        onPointerMove={() => setActive(a.icao)}
+                        onClick={() => choose(a.icao)}
+                        className={`flex h-[30px] cursor-pointer items-center gap-2 px-3 text-[14px] ${on ? 'bg-paper-2' : ''} ${chosen ? 'font-bold' : 'font-medium'}`}
+                      >
+                        <span className="min-w-0 truncate">{a.city}</span>
+                        {a.icao === nearest && <span className="shrink-0 rounded-full bg-signal/15 px-1.5 text-[11px] font-semibold leading-[18px] text-signal-deep">Nearest</span>}
+                        {chosen && <Check aria-hidden="true" className="size-3.5 shrink-0 text-signal-deep" strokeWidth={3} />}
+                        <span className="ml-auto shrink-0 text-[12.5px] font-medium tabular-nums text-muted" translate="no">{code(a)}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+              {!flat.length && <p className="px-3 py-3 text-[13.5px] text-muted">No airport on our list matches “{query.trim()}”.</p>}
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
+    </div>
   )
 }
 
@@ -205,7 +483,7 @@ function Radar({ airport, aircraft, board }: { airport: Airport; aircraft: Aircr
   const seen = board.overhead.reduce((m, a) => (a.seenAt > m ? a.seenAt : m), '')
 
   return (
-    <figure className="relative mx-auto w-full max-w-[500px]">
+    <figure className="relative mx-auto w-full max-w-[300px]">
       <svg viewBox={`0 0 ${S} ${S}`} role="img" aria-label={`Aircraft within ${RANGE_KM} km of ${airport.city} now: ${placed.length}. Listed below the flight boards.`} className="block w-full touch-manipulation overflow-visible">
         <defs>
           <radialGradient id="scope" cx="50%" cy="50%" r="50%">
@@ -273,15 +551,15 @@ function Radar({ airport, aircraft, board }: { airport: Airport; aircraft: Aircr
       </svg>
 
       {/* What the pointer (or keyboard) is on, in words; otherwise the key. */}
-      <figcaption className="mt-2 min-h-[44px] text-[13px] leading-snug text-mirror-light">
+      <figcaption className="mt-1 min-h-[36px] text-[12.5px] leading-snug text-mirror-light">
         {current ? (
           <span>
             <b className="font-semibold text-white" translate="no">{current.a.callsign?.trim() || current.a.icao24.toUpperCase()}</b>
             {current.a.airline && <>, {current.a.airline.name}</>}. {describe(current.a, current.km)}
           </span>
         ) : (
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="inline-flex items-center gap-1.5"><svg viewBox="-10 -10 20 20" className="size-3.5"><path d={PLANE} fill="#ff5a36" /></svg> In the air, pointing where it is heading</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <span className="inline-flex items-center gap-1.5"><svg viewBox="-10 -10 20 20" className="size-3.5"><path d={PLANE} fill="#ff5a36" /></svg> In the air</span>
             <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-mirror" /> On the ground</span>
             <span>Positions {ago(seen || board.fetchedAt)}, from <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white">{board.credit.name}</a></span>
           </span>
@@ -301,10 +579,10 @@ function describe(a: Aircraft, km: number) {
 
 function Board({ board }: { board: AirportBoard }) {
   return (
-    <section aria-label="Departures and arrivals" className="grid gap-x-10 gap-y-10 lg:grid-cols-2 xl:grid-cols-1">
+    <section aria-label="Departures and arrivals" className="grid gap-x-8 gap-y-6 lg:grid-cols-2 xl:grid-cols-1">
       {board.departures.length > 0 && <Movements kind="dep" list={board.departures} board={board} />}
       {board.arrivals.length > 0 && <Movements kind="arr" list={board.arrivals} board={board} />}
-      <p className="text-[12.5px] text-muted lg:col-span-2 xl:col-span-1">
+      <p className="text-[12.5px] leading-snug text-muted lg:col-span-2 xl:col-span-1">
         Times are when tracking data saw each aircraft take off or land, in {board.airport.city} time, not timetable times. Data from{' '}
         <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{board.credit.name}</a>, updated {ago(board.fetchedAt)}.
       </p>
@@ -314,6 +592,7 @@ function Board({ board }: { board: AirportBoard }) {
 
 const FIRST = 8
 
+/** One line a flight where it fits: time, the other city, the airline, the callsign. */
 function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMovement[]; board: AirportBoard }) {
   const [all, setAll] = useState(false)
   const rows = all ? list : list.slice(0, FIRST)
@@ -321,35 +600,35 @@ function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMov
   const title = kind === 'dep' ? 'Seen leaving' : 'Seen arriving'
   return (
     <div className="min-w-0">
-      <h2 className="flex items-baseline gap-3 border-b-2 border-ink pb-2.5 text-[clamp(24px,2.4vw,32px)] font-bold tracking-[-0.03em]">
-        <Icon aria-hidden="true" className="size-6 translate-y-0.5 self-center text-signal-deep" strokeWidth={2.25} />
+      <h2 className="flex items-baseline gap-2.5 border-b-2 border-ink pb-1.5 text-[21px] font-bold tracking-[-0.02em]">
+        <Icon aria-hidden="true" className="size-5 self-center text-signal-deep" strokeWidth={2.25} />
         {title}
-        <span className="ml-auto text-[14px] font-medium tracking-normal text-muted tabular-nums">{list.length} in 12 hours</span>
+        <span className="ml-auto text-[13px] font-medium tracking-normal text-muted tabular-nums">{list.length} in 12 hours</span>
       </h2>
       <ol>
         {rows.map((m) => (
-          <li key={`${m.icao24}-${m.at}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-rule py-3 sm:grid-cols-[64px_minmax(0,1fr)_auto]">
-            <time dateTime={m.at} className="text-[17px] font-bold tabular-nums tracking-[-0.01em] sm:text-[19px]">{localTime(m.at, board.airport.tz)}</time>
-            <span className="min-w-0">
-              <span className="block truncate text-[17px] font-semibold leading-tight sm:text-[18px]">
+          <li key={`${m.icao24}-${m.at}`} className="grid grid-cols-[46px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-b border-rule py-1">
+            <time dateTime={m.at} className="text-[15.5px] font-bold tabular-nums">{localTime(m.at, board.airport.tz)}</time>
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 leading-tight">
+              <span className="text-[15.5px] font-semibold">
                 {m.other ? (
                   <>
                     {kind === 'dep' ? 'To ' : 'From '}
                     {m.other.city}
-                    {m.other.iata && <span className="ml-1.5 text-[13px] font-medium text-muted" translate="no">{m.other.iata}</span>}
+                    {m.other.iata && <span className="ml-1.5 text-[12.5px] font-medium text-muted" translate="no">{m.other.iata}</span>}
                   </>
                 ) : (
                   <span className="font-medium text-muted">{kind === 'dep' ? 'Destination not reported' : 'Origin not reported'}</span>
                 )}
               </span>
-              <span className="mt-0.5 block truncate text-[13.5px] text-muted">{m.airline?.name ?? 'Airline not identified'}</span>
+              <span className="text-[13px] text-muted">{m.airline?.name ?? 'Airline not identified'}</span>
             </span>
             <a
               href={`https://globe.adsbexchange.com/?icao=${encodeURIComponent(m.icao24)}`}
               target="_blank"
               rel="noopener noreferrer"
               title="Follow this aircraft on a flight tracker"
-              className="inline-flex min-h-9 items-center gap-1 rounded-full px-2 text-[13px] font-semibold tabular-nums text-ink hover:bg-paper-2"
+              className="-mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 text-[13px] font-semibold tabular-nums text-ink hover:bg-paper-2"
               translate="no"
             >
               {m.callsign.trim()}
@@ -359,7 +638,7 @@ function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMov
         ))}
       </ol>
       {list.length > FIRST && (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 min-h-10 rounded-full border border-rule-strong px-4 text-[14px] font-semibold hover:border-ink">
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-2.5 min-h-9 rounded-full border border-rule-strong px-4 text-[13.5px] font-semibold hover:border-ink">
           {all ? 'Show fewer' : `Show all ${list.length}`}
         </button>
       )}
@@ -369,13 +648,13 @@ function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMov
 
 /* ---------- This week: routes and airlines ---------- */
 
-function Week({ board }: { board: AirportBoard }) {
+function Week({ board, first }: { board: AirportBoard; first: boolean }) {
   const city = board.airport.city
   return (
-    <section aria-labelledby="week-title" className="mt-14">
-      <h2 id="week-title" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">This week at {city}</h2>
-      <p className="mt-1 max-w-[60ch] font-serif text-[17px] text-muted">Where flights from {city} went, and which airlines flew them, counted from the last seven days of tracking data.</p>
-      <div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-1">
+    <section aria-labelledby="week-title" className={first ? '' : 'mt-9'}>
+      <h2 id="week-title" className={H2}>This week at {city}</h2>
+      <p className="mt-0.5 max-w-[64ch] text-[14px] text-muted">Where flights from {city} went, and which airlines flew them, counted from the last seven days of tracking data.</p>
+      <div className="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2">
         {board.routes.length > 0 && (
           <Bars
             title="Destinations"
@@ -392,8 +671,10 @@ function Week({ board }: { board: AirportBoard }) {
   )
 }
 
+const H2 = 'text-[22px] font-bold leading-tight tracking-[-0.02em] sm:text-[24px]'
+
 type BarRow = { key: string; label: string; code: string; value: number; note: string }
-const TOP = 10
+const TOP = 8
 
 /** A ranked list with a bar for each count: one series, so one colour and no legend. */
 function Bars({ title, unit, rows, more }: { title: string; unit: string; rows: BarRow[]; more: string }) {
@@ -402,24 +683,24 @@ function Bars({ title, unit, rows, more }: { title: string; unit: string; rows: 
   const max = Math.max(...rows.map((r) => r.value), 1)
   return (
     <div className="min-w-0">
-      <h3 className="border-b-2 border-ink pb-2 text-[19px] font-bold">{title}</h3>
+      <h3 className="border-b-2 border-ink pb-1.5 text-[17px] font-bold">{title}</h3>
       <ol>
         {shown.map((r) => (
-          <li key={r.key} title={`${r.label}: ${plural(r.value, unit)} this week`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-rule py-2.5">
+          <li key={r.key} title={`${r.label}: ${plural(r.value, unit)} this week`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-rule py-1.5">
             <span className="min-w-0">
-              <span className="block truncate text-[16px] font-semibold leading-tight">
+              <span className="block text-[15px] font-semibold leading-tight">
                 {r.label} <span className="text-[12.5px] font-medium text-muted" translate="no">{r.code}</span>
               </span>
-              <span aria-hidden="true" className="mt-1.5 block h-2 rounded-r-[4px] bg-ink" style={{ width: `${Math.max(2, (r.value / max) * 100)}%` }} />
-              {r.note && <span className="mt-1 block truncate text-[12.5px] text-muted">{r.note}</span>}
+              <span aria-hidden="true" className="mt-1 block h-1.5 rounded-r-[4px] bg-ink" style={{ width: `${Math.max(2, (r.value / max) * 100)}%` }} />
+              {r.note && <span className="mt-0.5 block truncate text-[12px] text-muted">{r.note}</span>}
             </span>
-            <span className="text-[16px] font-bold tabular-nums">{r.value.toLocaleString('en')}</span>
+            <span className="text-[15px] font-bold tabular-nums">{r.value.toLocaleString('en')}</span>
           </li>
         ))}
       </ol>
       {rows.length > TOP && (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 min-h-10 rounded-full border border-rule-strong px-4 text-[14px] font-semibold hover:border-ink">
-          {all ? 'Show the top ten' : `Show all ${rows.length} ${more}`}
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-2.5 min-h-9 rounded-full border border-rule-strong px-4 text-[13.5px] font-semibold hover:border-ink">
+          {all ? 'Show fewer' : `Show all ${rows.length} ${more}`}
         </button>
       )}
     </div>
@@ -433,7 +714,7 @@ function Bars({ title, unit, rows, more }: { title: string; unit: string; rows: 
  * when they were seen at this airport; at Kigali also before any data arrives, as reference.
  * Not adverts: they have not paid to appear.
  */
-function Airlines({ board, airport }: { board: AirportBoard | null; airport: Airport | null }) {
+function Airlines({ board, airport, first }: { board: AirportBoard | null; airport: Airport | null; first: boolean }) {
   const icao = airport?.icao ?? HOME
   const seen = new Map(board?.airlines.map((a) => [a.icao, a.movements]) ?? [])
   const list = board?.airlines.length ? AIRLINES.filter((a) => seen.has(a.icao)).sort((a, b) => (seen.get(b.icao) ?? 0) - (seen.get(a.icao) ?? 0)) : icao === HOME ? AIRLINES : []
@@ -442,28 +723,28 @@ function Airlines({ board, airport }: { board: AirportBoard | null; airport: Air
   const routesOf = (a: (typeof AIRLINES)[number]) => (board?.routes ?? []).filter((r) => r.airlines.some((x) => x === a.icao || x === a.name)).map((r) => r.other.city)
 
   return (
-    <section id="airlines" aria-labelledby="airlines-title" className="mt-14 scroll-mt-40">
-      <h2 id="airlines-title" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Airlines at {city}</h2>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-muted">For information, not advertising: these airlines have not paid to appear. Schedules change, so check times and fares with the airline.</p>
-      <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2">
+    <section id="airlines" aria-labelledby="airlines-title" className={`scroll-mt-40 ${first ? '' : 'mt-9'}`}>
+      <h2 id="airlines-title" className={H2}>Airlines at {city}</h2>
+      <p className="mt-0.5 max-w-[64ch] text-[14px] text-muted">For information, not advertising: these airlines have not paid to appear. Schedules change, so check times and fares with the airline.</p>
+      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2">
         {list.map((a) => {
           const n = seen.get(a.icao)
           const to = routesOf(a)
           return (
             <li key={a.id} className="flex flex-col overflow-hidden rounded-[4px] bg-white">
-              <div className="relative aspect-[2/1] overflow-hidden bg-paper-2 sm:aspect-[16/9]">
+              <div className="relative aspect-[2/1] overflow-hidden bg-paper-2">
                 <img src={a.image.src} alt={a.image.alt} loading="lazy" className="size-full object-cover" />
                 {n != null && (
                   <span className="absolute bottom-0 left-0 bg-ink px-3 py-1.5 text-white">
-                    <b className="text-[22px] font-extrabold tabular-nums leading-none">{n.toLocaleString('en')}</b>
+                    <b className="text-[18px] font-extrabold tabular-nums leading-none">{n.toLocaleString('en')}</b>
                     <span className="ml-1.5 text-[12.5px] text-mirror-light">{n === 1 ? 'movement' : 'movements'} this week</span>
                   </span>
                 )}
               </div>
-              <div className="flex flex-1 flex-col p-4">
-                <h3 className="text-[21px] font-bold leading-tight">{a.name}</h3>
-                <p className="mt-1 text-[14.5px] text-muted">{a.about}</p>
-                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-rule pt-3 text-[13.5px]">
+              <div className="flex flex-1 flex-col p-3.5">
+                <h3 className="text-[18px] font-bold leading-tight">{a.name}</h3>
+                <p className="mt-1 text-[13.5px] leading-snug text-muted">{a.about}</p>
+                <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 border-t border-rule pt-2.5 text-[13px]">
                   <dt className="text-muted">Hub</dt>
                   <dd>{a.hub}</dd>
                   {to.length > 0 && (
@@ -473,7 +754,7 @@ function Airlines({ board, airport }: { board: AirportBoard | null; airport: Air
                     </>
                   )}
                 </dl>
-                <p className="mt-auto pt-3 text-[11.5px] leading-snug text-muted">
+                <p className="mt-auto pt-2.5 text-[11.5px] leading-snug text-muted">
                   Photo: <a href={a.image.page} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{a.image.credit}, {a.image.licence}</a>
                 </p>
               </div>
@@ -497,18 +778,18 @@ function Fares({ answer, airport }: { answer: FaresAnswer; airport: Airport }) {
     }
   }
   return (
-    <section aria-labelledby="fares-title" className="mt-14">
-      <h2 id="fares-title" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Lowest fares found from {airport.city}</h2>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-muted">
+    <section aria-labelledby="fares-title" className="mt-9">
+      <h2 id="fares-title" className={H2}>Lowest fares found from {airport.city}</h2>
+      <p className="mt-0.5 max-w-[64ch] text-[14px] text-muted">
         Prices as {answer.credit ? <a href={answer.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{answer.credit.name}</a> : 'the fare provider'} last found them. They change often: the price on the booking page is the one that counts.
       </p>
-      <ul className="mt-5 grid gap-x-8 sm:grid-cols-2">
+      <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
         {answer.fares.map((f) => {
           const dates = [day(f.departDate), day(f.returnDate)].filter(Boolean).join(' to ')
           const facts = [f.airline, f.stops == null ? null : f.stops === 0 ? 'Direct' : plural(f.stops, 'stop'), dates || null].filter(Boolean).join(', ')
           return (
             <li key={`${f.to.iata}-${f.url}`} className="border-b border-rule">
-              <a href={f.url} target="_blank" rel="noopener noreferrer sponsored" className="group grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3">
+              <a href={f.url} target="_blank" rel="noopener noreferrer sponsored" className="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2">
                 <span className="min-w-0">
                   <span className="block truncate text-[17px] font-semibold leading-tight">To {f.to.city} <span className="text-[12.5px] font-medium text-muted" translate="no">{f.to.iata}</span></span>
                   {facts && <span className="mt-0.5 block truncate text-[13px] text-muted">{facts}</span>}
@@ -531,13 +812,13 @@ function Fares({ answer, airport }: { answer: FaresAnswer; airport: Airport }) {
 
 function About({ board }: { board: AirportBoard | null }) {
   return (
-    <section aria-label="About this data" className="mt-14 grid gap-6 border-t-2 border-ink pt-5 lg:grid-cols-[minmax(0,1fr)_auto]">
-      <p className="max-w-[66ch] font-serif text-[16.5px] leading-[1.5] text-muted">
+    <section aria-label="About this data" className="mt-9 grid gap-x-6 gap-y-3 border-t-2 border-ink pt-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+      <p className="max-w-[66ch] text-[14px] leading-[1.5] text-muted">
         Aircraft broadcast their position, and volunteer receivers on the ground pick it up. This page shows what those receivers saw
         {board ? <>, as <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="text-ink underline underline-offset-2">{board.credit.name}</a> reported it</> : null}: real movements, not a timetable,
         so a flight that was not picked up is missing, and a destination is shown only when the data includes it.
       </p>
-      <div className="flex flex-col items-start gap-2 text-[14.5px]">
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-1.5 text-[14px] lg:flex-col">
         <TextLink to="/live">All live data</TextLink>
         {OFFERS && <Link to="/offers/flights" className="text-muted underline underline-offset-2 hover:text-ink">Advertiser flight offers</Link>}
       </div>

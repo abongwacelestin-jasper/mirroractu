@@ -15,6 +15,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Airport, AirportBoard, FaresAnswer } from './flightsApi'
 import { siteSocket } from './socket'
 import { api, apiOnline } from '@/lib/api'
+import { distanceKm } from '@/lib/place'
 
 export type { Aircraft, Airport, AirportBoard, Fare, FaresAnswer, FlightMovement } from './flightsApi'
 
@@ -166,11 +167,12 @@ export const localTime = (iso: string, tz: string) => {
   }
 }
 
-/** Great-circle distance in km. */
-export function distanceKm(aLat: number, aLon: number, bLat: number, bLon: number) {
-  const r = Math.PI / 180
-  const dLat = (bLat - aLat) * r
-  const dLon = (bLon - aLon) * r
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLon / 2) ** 2
-  return 12742 * Math.asin(Math.sqrt(h))
+/**
+ * The listed airport nearest a place: one in the same country within 250 km when there is one
+ * (a reader in a border town still gets their own country's airport), otherwise the nearest of all.
+ */
+export function nearestAirport(airports: Airport[], place: { lat: number; lon: number; country: string } | null): { airport: Airport; km: number } | null {
+  if (!place || !airports.length) return null
+  const ranked = airports.map((airport) => ({ airport, km: Math.round(distanceKm(place, airport)) })).sort((a, b) => a.km - b.km)
+  return ranked.find((r) => r.airport.country === place.country && r.km <= 250) ?? ranked[0]
 }

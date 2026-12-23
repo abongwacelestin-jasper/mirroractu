@@ -8,8 +8,8 @@
  * that part out. Fares appear only from a configured fare provider, never as placeholders.
  *
  *   GET /api/v1/flights/airport/:icao        e.g. HRYR (Kigali). The board for one airport.
- *   GET /api/v1/flights/airports             The airports the site knows (one per edition country,
- *                                            plus regional hubs), for the airport picker.
+ *   GET /api/v1/flights/airports             The airports the site knows (the commercial airports of
+ *                                            the edition countries, plus regional hubs), for the picker.
  *   GET /api/v1/flights/fares?from=KGL       Cheapest known fares from an airport (IATA), when a
  *                                            fare provider is configured; otherwise { configured: false }.
  * Pushes { t: 'flights', icao } on the site socket when an airport's board changes.
@@ -76,6 +76,13 @@ export type AirportBoard = {
   fetchedAt: string | null
   stale: boolean
   credit: Credit
+  /**
+   * Set only when tracking data has shown nothing here for a long time (receivers do not reach
+   * every airport): no aircraft nearby and no movement since `since` (null: never, since we began
+   * looking at `watchedSince`). `nearest` is the closest listed airport that does have data now,
+   * when there is one within reach. Absent or null otherwise.
+   */
+  quiet?: { since: string | null; watchedSince: string; nearest: (Airport & { km: number }) | null } | null
 }
 
 export type Fare = {

@@ -19,6 +19,12 @@
  *              retried later and later (2 minutes, doubling, up to 2 hours).
  *   Never out  A failed fetch never removes anything: the last good data is served with its age,
  *              marked stale when old.
+ *   Coverage   Receivers do not reach every airport. Each airport remembers when anything was last
+ *              seen; after 12 hours of good looks that saw nothing, its board says so (`quiet`) and
+ *              names the nearest airport that has had data in the last day. To learn that, the
+ *              three nearest airports are looked at a few times (positions only, 1 credit a look,
+ *              for 15 minutes, at most twice a day each, inside the same budgets). Nothing else is
+ *              ever fetched for an airport nobody opened.
  *
  * Only one API instance runs the engine (a database lock decides which). Readers never cause a
  * request to OpenSky: the site reads only what is stored (boardFor); opening a board only marks the
@@ -32,7 +38,7 @@ import { q } from '../db'
 import { LOCKS, tryLead as takeLead } from '../leader'
 import { log } from '../log'
 import { AIRPORTS, HOME, airlineFor, airportFor, editionsWithoutAirport, placeFor, publicAirport, type KnownAirport } from './airports'
-import { aggregateAirlines, aggregateRoutes, boxFor, deriveMovements, flightMovements, overhead, paceSeconds, type Movement } from './derive'
+import { aggregateAirlines, aggregateRoutes, boxFor, deriveMovements, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds, type Movement } from './derive'
 import { Bucket, CREDIT, RateLimited, Refused, State, authenticated, fetchFlights, fetchStates, remaining } from './opensky'
 
 const TICK_MS = 15000
@@ -41,6 +47,11 @@ const WANTED_H = 2
 const STALE_MS = 30 * 60000
 const OVERHEAD_MAX_MS = 60 * 60000
 const OTHERS_SHARE = 0.7
+/** Coverage: a neighbour of a quiet airport is looked at for this long, no more often than PROBE_EVERY_H; data counts for DATA_H. */
+const PROBE_MIN = 15
+const PROBE_EVERY_H = 12
+const PROBE_NEIGHBOURS = 3
+const DATA_H = 24
 /**
  * How far back /flights/* is asked: 20 hours with an account. Anonymous access refuses any window
  * reaching into an earlier UTC day ("You cannot access historical flights", tested December 2026),
@@ -161,11 +172,16 @@ async function fetchPositions(a: KnownAirport, active: number): Promise<boolean>
     const moves = deriveMovements(a, prev && Date.now() - prev.at < 30 * 60000 ? prev.states : null, states)
     lastSnapshot.set(a.icao, { at: Date.now(), states })
     const added = await store(a.icao, moves)
+    const near = overhead(a, states)
+    const seen = near.length > 0 || added > 0
     const next = paceSeconds(active, budget('states') * (a.icao === HOME ? 1 : OTHERS_SHARE), cost.states, 1, minInterval('states'))
     await q(
       `UPDATE flight_airports SET overhead = $2::jsonb, states_at = now(), fails = 0, last_error = NULL,
+         watched_since = coalesce(watched_since, now()),
+         seen_at = CASE WHEN $4::boolean THEN now() ELSE seen_at END,
+         empty_looks = CASE WHEN $4::boolean THEN 0 ELSE empty_looks + 1 END,
          states_next_at = now() + make_interval(secs => $3::int) WHERE icao = $1`,
-      [a.icao, JSON.stringify(overhead(a, states)), next + Math.round(Math.random() * 15)]
+      [a.icao, JSON.stringify(near), next + Math.round(Math.random() * 15), seen]
     )
     if (added) log.info(`Flights: ${a.icao} ${added} movement(s) seen from positions`)
     return true
@@ -189,6 +205,12 @@ async function fetchMovements(a: KnownAirport, active: number): Promise<boolean>
     const added = await store(a.icao, [...flightMovements(a.icao, 'departure', deps), ...flightMovements(a.icao, 'arrival', arrs)])
     const next = paceSeconds(active, budget('flights') * (a.icao === HOME ? 1 : OTHERS_SHARE), cost.flights, 2, minInterval('flights'))
     await q(`UPDATE flight_airports SET flights_at = now(), fails = 0, last_error = NULL, flights_next_at = now() + make_interval(secs => $2::int) WHERE icao = $1`, [a.icao, next])
+    // Flights OpenSky matched to this airport are data too: the airport is not silent.
+    await q(
+      `UPDATE flight_airports a SET seen_at = greatest(a.seen_at, m.latest), empty_looks = CASE WHEN m.latest > now() - interval '12 hours' THEN 0 ELSE a.empty_looks END
+       FROM (SELECT max(at) AS latest FROM flight_movements WHERE airport = $1 AND at <= now()) m WHERE a.icao = $1 AND m.latest IS NOT NULL`,
+      [a.icao]
+    )
     log.info(`Flights: ${a.icao} OpenSky flights: ${deps.length} departures, ${arrs.length} arrivals (${added} new); next in ${Math.round(next / 60)} min`)
     return true
   } catch (e) {
@@ -209,8 +231,9 @@ async function tick() {
   const activeCount = active.length
   const order = `ORDER BY (icao = $1) DESC, wanted_at DESC NULLS LAST`
   const dueStates = await q<Due>(
-    `SELECT icao FROM flight_airports WHERE states_next_at <= now() AND (icao = $1 OR wanted_at > now() - make_interval(hours => $2::int)) ${order} LIMIT 3`,
-    [HOME, WANTED_H]
+    `SELECT icao FROM flight_airports WHERE states_next_at <= now()
+       AND (icao = $1 OR wanted_at > now() - make_interval(hours => $2::int) OR probe_at > now() - make_interval(mins => $3::int)) ${order} LIMIT 3`,
+    [HOME, WANTED_H, PROBE_MIN]
   )
   const touched = new Set<string>()
   for (const [i, row] of dueStates.entries()) {
@@ -277,7 +300,32 @@ function want(icao: string) {
 
 /* ---------- What the site reads ---------- */
 
-type BoardRow = { overhead: Aircraft[] | null; states_at: Date | null; flights_at: Date | null }
+type BoardRow = { overhead: Aircraft[] | null; states_at: Date | null; flights_at: Date | null; watched_since: Date | null; seen_at: Date | null; empty_looks: number }
+
+/**
+ * For a quiet airport: the nearest listed airport that has had data in the last day, if any. And
+ * so that there is an answer next time, its nearest neighbours we know nothing recent about are
+ * looked at a few times (see Coverage above).
+ */
+async function nearestWithData(a: KnownAirport): Promise<(ReturnType<typeof publicAirport> & { km: number }) | null> {
+  const neighbours = nearestAirports(a, AIRPORTS)
+  if (!neighbours.length) return null
+  const live = new Set((await q<{ icao: string }>(`SELECT icao FROM flight_airports WHERE seen_at > now() - make_interval(hours => $1::int)`, [DATA_H])).map((r) => r.icao))
+  const found = neighbours.find((n) => live.has(n.icao))
+  if (config.flights.on) {
+    // Those nearer than the answer (or the nearest few, with no answer yet) may have data we have not looked for.
+    const unknown = neighbours.filter((n) => !live.has(n.icao) && (!found || n.km < found.km)).slice(0, PROBE_NEIGHBOURS).map((n) => n.icao)
+    if (unknown.length)
+      await q(
+        `UPDATE flight_airports SET probe_at = now(), states_next_at = least(states_next_at, now())
+         WHERE icao = ANY($1::text[]) AND (probe_at IS NULL OR probe_at < now() - make_interval(hours => $2::int))`,
+        [unknown, PROBE_EVERY_H]
+      ).catch(() => {})
+  }
+  if (!found) return null
+  const { km, elev: _e, edition: _d, ...airport } = found
+  return { ...airport, km }
+}
 type MoveRow = { kind: 'departure' | 'arrival'; icao24: string; callsign: string; other: string | null; at: Date }
 
 const movement = (r: MoveRow): FlightMovement => ({
@@ -295,7 +343,7 @@ export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
   if (!a) return null
   want(a.icao)
   return cached('flights', `board:${a.icao}`, 20, async () => {
-    const row = (await q<BoardRow>('SELECT overhead, states_at, flights_at FROM flight_airports WHERE icao = $1', [a.icao]))[0]
+    const row = (await q<BoardRow>('SELECT overhead, states_at, flights_at, watched_since, seen_at, empty_looks FROM flight_airports WHERE icao = $1', [a.icao]))[0]
     const recent = await q<MoveRow>(
       `SELECT kind, icao24, callsign, other, at FROM flight_movements
        WHERE airport = $1 AND at > now() - interval '12 hours' AND at <= now() + interval '10 minutes' ORDER BY at DESC LIMIT 300`,
@@ -309,6 +357,9 @@ export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
     const flightsAt = row?.flights_at ? new Date(row.flights_at) : null
     const fetchedAt = statesAt ?? flightsAt
     const age = fetchedAt ? Date.now() - fetchedAt.getTime() : Infinity
+    const watchedSince = row?.watched_since ? new Date(row.watched_since) : null
+    const seenAt = row?.seen_at ? new Date(row.seen_at) : null
+    const quiet = !recent.length && isQuiet({ watchedSince, seenAt, emptyLooks: row?.empty_looks ?? 0 })
     return {
       airport: publicAirport(a),
       departures: recent.filter((r) => r.kind === 'departure').slice(0, 80).map(movement),
@@ -320,6 +371,7 @@ export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
       fetchedAt: fetchedAt ? fetchedAt.toISOString() : null,
       stale: age > STALE_MS,
       credit: { ...CREDIT },
+      quiet: quiet ? { since: seenAt ? seenAt.toISOString() : null, watchedSince: watchedSince!.toISOString(), nearest: await nearestWithData(a) } : null,
     } satisfies AirportBoard
   })
 }

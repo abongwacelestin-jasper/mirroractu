@@ -196,3 +196,29 @@ export function aggregateRoutes(rows: Row[]): AirportBoard['routes'] {
 export function paceSeconds(active: number, budget: number, cost: number, calls: number, minS: number) {
   return Math.max(minS, Math.ceil((Math.max(1, active) * calls * Math.max(1, cost) * 86400) / Math.max(1, budget)))
 }
+
+/* ---------- Coverage ---------- */
+
+/** Nothing seen for this long (the board's own window), over at least this many good looks: the airport is quiet. */
+export const QUIET_MS = 12 * 3600000
+export const QUIET_LOOKS = 5
+/** A reader is not sent further than this for "the nearest airport with data". */
+export const NEAREST_MAX_KM = 1500
+
+/**
+ * Has tracking data shown nothing at this airport for a long time? Only after we have looked long
+ * enough to say so: a new airport, or one looked at once, is not called quiet.
+ */
+export function isQuiet(c: { watchedSince: Date | null; seenAt: Date | null; emptyLooks: number }, now = Date.now()) {
+  if (!c.watchedSince || now - c.watchedSince.getTime() < QUIET_MS || c.emptyLooks < QUIET_LOOKS) return false
+  return !c.seenAt || now - c.seenAt.getTime() >= QUIET_MS
+}
+
+/** The airports nearest `from`, nearest first, within `maxKm`, leaving out `from` itself. */
+export function nearestAirports<T extends { icao: string; lat: number; lon: number }>(from: { icao?: string; lat: number; lon: number }, list: T[], maxKm = NEAREST_MAX_KM): (T & { km: number })[] {
+  return list
+    .filter((a) => a.icao !== from.icao)
+    .map((a) => ({ ...a, km: Math.round(distanceKm(from, a)) }))
+    .filter((a) => a.km <= maxKm)
+    .sort((a, b) => a.km - b.km)
+}

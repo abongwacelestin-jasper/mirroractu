@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 
 import { AIRLINES, AIRPORTS, HOME, PLACES, airlineFor, airportByIata, airportFor, editionsWithoutAirport, placeFor, publicAirport } from './airports'
-import { aggregateAirlines, aggregateRoutes, boxArea, boxFor, deriveMovements, distanceKm, flightMovements, overhead, paceSeconds } from './derive'
+import { aggregateAirlines, aggregateRoutes, boxArea, boxFor, deriveMovements, distanceKm, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds } from './derive'
 import { mapTravelpayouts } from './fares'
 import { parseFlights, parseStates, type State } from './opensky'
 
@@ -167,5 +167,22 @@ assert.equal(new URL(fares[0].url).searchParams.get('marker'), 'm123')
 assert.equal(new URL(fares[0].url).searchParams.get('t'), 'KQ')
 assert.deepEqual(mapTravelpayouts({ success: false, data: [] }, names, '', 'usd', at), [])
 assert.deepEqual(mapTravelpayouts(null, names, '', 'usd', at), [])
+
+/* ---------- Coverage ---------- */
+
+const H = 3600000
+const t0 = Date.parse('2026-12-23T12:00:00Z')
+const ago = (h: number) => new Date(t0 - h * H)
+assert.equal(isQuiet({ watchedSince: null, seenAt: null, emptyLooks: 0 }, t0), false, 'never looked at: not called quiet')
+assert.equal(isQuiet({ watchedSince: ago(2), seenAt: null, emptyLooks: 20 }, t0), false, 'two hours is not a long time')
+assert.equal(isQuiet({ watchedSince: ago(30), seenAt: null, emptyLooks: 2 }, t0), false, 'two looks are not enough to say')
+assert.equal(isQuiet({ watchedSince: ago(30), seenAt: null, emptyLooks: 40 }, t0), true)
+assert.equal(isQuiet({ watchedSince: ago(90), seenAt: ago(1), emptyLooks: 9 }, t0), false, 'seen an hour ago')
+assert.equal(isQuiet({ watchedSince: ago(90), seenAt: ago(40), emptyLooks: 9 }, t0), true)
+const fromKigali = nearestAirports(kgl, AIRPORTS)
+assert.deepEqual(fromKigali.slice(0, 3).map((a) => a.icao), ['FZNA', 'HRZA', 'HBBA'], 'Goma, Kamembe and Bujumbura are nearest Kigali')
+assert.ok(!fromKigali.some((a) => a.icao === 'HRYR' || a.km > 1500))
+assert.equal(nearestAirports(kgl, AIRPORTS.filter((a) => ['HUEN', 'HKJK', 'EGLL'].includes(a.icao)))[0].icao, 'HUEN')
+assert.equal(new Set(AIRPORTS.map((a) => a.iata)).size, AIRPORTS.length, 'no IATA code twice')
 
 console.log(`Flights check passed: ${AIRPORTS.length} airports, ${PLACES.length} places, ${Object.keys(AIRLINES).length} airlines.`)

@@ -273,6 +273,7 @@ const LABELS: Record<string, string> = {
   'ma-visits': 'Number of visits, so offers wait until you have looked around',
   'ma-lang-pref': 'Language you chose',
   'ma-edition': 'Last edition loaded, for reading offline',
+  'ma-airport': 'Airport you chose on the Flights page',
 }
 
 const describe = (value: string) => {
