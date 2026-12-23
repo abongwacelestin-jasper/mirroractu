@@ -1,5 +1,5 @@
+import { headExtra } from '@/lib/head'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { RightRail } from '@/components/layout/Shell'
 import { safeHref } from '@/lib/url'
 import { ArrowUpRight, Lock } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -129,12 +129,13 @@ export function NewsPage() {
     }
   }, [data])
 
-  // The action bar is pinned once the marker above it passes under the masthead (58px on wide screens).
+  // The action bar is pinned once the marker above it passes under the masthead (58px on wide screens, the whole top block from 1280px).
   const ready = !!data
   useEffect(() => {
     const el = sentinel.current
     if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 60), { rootMargin: '-59px 0px 0px 0px' })
+    const top = 58 + headExtra()
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < top + 2), { rootMargin: `-${top + 1}px 0px 0px 0px` })
     io.observe(el)
     return () => io.disconnect()
   }, [ready])
@@ -197,9 +198,9 @@ export function NewsPage() {
             {!desk && !place && <span>{from.name}</span>}
           </nav>
 
-          <div className={item.image ? 'mt-4 grid gap-x-10 gap-y-5 lg:mt-5 lg:grid-cols-12 lg:items-start xl:grid-cols-1' : 'mt-4 lg:mt-5'}>
-            <div className={item.image ? 'min-w-0 lg:col-span-8 xl:col-span-1' : 'min-w-0'}>
-              <h1 className={twMerge('text-balance font-bold tracking-[-0.035em] text-white', item.image ? 'max-w-[30ch] text-[clamp(28px,3.1vw,46px)] leading-[1.04] xl:max-w-none xl:text-[34px] xl:leading-[1.08]' : 'max-w-[28ch] text-[clamp(30px,3.8vw,54px)] leading-[1.02] xl:max-w-none xl:text-[36px] xl:leading-[1.06]')} lang={item.lang ?? undefined}>
+          <div className={item.image ? 'mt-4 grid gap-x-10 gap-y-5 lg:mt-5 lg:grid-cols-12 lg:items-start' : 'mt-4 lg:mt-5'}>
+            <div className={item.image ? 'min-w-0 lg:col-span-8' : 'min-w-0'}>
+              <h1 className={twMerge('text-balance font-bold tracking-[-0.035em] text-white', item.image ? 'max-w-[30ch] text-[clamp(28px,3.1vw,46px)] leading-[1.04]' : 'max-w-[28ch] text-[clamp(30px,3.8vw,54px)] leading-[1.02]')} lang={item.lang ?? undefined}>
                 {item.title}
               </h1>
 
@@ -258,9 +259,9 @@ export function NewsPage() {
             </div>
 
             {item.image && (
-              <figure className="-mx-[18px] min-w-0 sm:mx-0 lg:col-span-4 xl:col-span-1">
+              <figure className="-mx-[18px] min-w-0 sm:mx-0 lg:col-span-4">
                 <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="group block" aria-label={`Picture from ${outlet}: open the original`}>
-                  <HeadlineImage h={item} ratio="aspect-[16/10] xl:aspect-[16/9]" dark eager credit={false} className="rounded-none sm:rounded-[var(--radius-media)]" />
+                  <HeadlineImage h={item} ratio="aspect-[16/10]" dark eager credit={false} className="rounded-none sm:rounded-[var(--radius-media)]" />
                 </a>
                 <figcaption className="mt-1.5 px-[18px] text-[12px] text-mirror sm:px-0">
                   Image: <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-signal decoration-2 underline-offset-[3px] hover:text-white">{outlet}</a>{` (shown from ${outlet}’s own site)`}
@@ -274,7 +275,7 @@ export function NewsPage() {
 
       {/* What a reader can do with it: pinned under the masthead on wide screens, with the headline once the top has scrolled away. */}
       <div ref={sentinel} aria-hidden="true" className="h-0" />
-      <div className={twMerge('z-20 border-b border-rule bg-white/95 backdrop-blur-sm lg:sticky lg:top-[58px]', stuck && 'lg:shadow-[0_8px_20px_-14px_rgba(14,20,36,.45)]')}>
+      <div className={twMerge('z-20 border-b border-rule bg-white/95 backdrop-blur-sm lg:sticky lg:top-[58px] xl:top-[calc(58px+var(--head-x))]', stuck && 'lg:shadow-[0_8px_20px_-14px_rgba(14,20,36,.45)]')}>
         <Container className="py-1.5">
           <NewsActionBar
             item={item}
@@ -299,7 +300,7 @@ export function NewsPage() {
 
       <Container className="pb-12 pt-6 lg:pb-16 lg:pt-7">
         <div className="grid gap-9 lg:grid-cols-12 lg:gap-x-10">
-          <div className="min-w-0 lg:col-span-8 xl:col-span-12">
+          <div className="min-w-0 lg:col-span-8">
             {/* Not ours, and what the outlet says: one block, the disclosure first. */}
             <section aria-labelledby="outlet-says" className="overflow-hidden rounded-[var(--radius-media)] border border-rule">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule bg-paper px-4 py-2 sm:px-5">
@@ -354,23 +355,24 @@ export function NewsPage() {
             {related.length > 0 && (
               <section aria-labelledby="related" data-reveal className="mt-8">
                 <SectionHead id="related" title={`More from ${desk ? desk.name : from.name}`} action={desk && <TextLink to={sectionPath(desk.id as CategoryId)} className="text-[13.5px]">All {desk.name}</TextLink>} />
-                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">{related.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
+                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8">{related.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
               </section>
             )}
 
             {fromCountry.length > 0 && place && (
               <section aria-labelledby="country" data-reveal className="mt-8">
                 <SectionHead id="country" title={`More from ${place.name}`} />
-                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">{fromCountry.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
+                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8">{fromCountry.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
               </section>
             )}
 
             <Credit list={{ credit: data.credit, fetchedAt: null, stale: false }} className="mt-6" />
           </div>
 
-          <RightRail defaults className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail offset={124} className="[&>*]:mb-8">{c}</StickyRail>}>
+          <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
             {/* Follows the scroll: sticks under the masthead and the action bar, or scrolls until its foot shows. */}
-              <AtAGlance facts={facts} note={glanceNote} footer={glanceFooter} className="max-lg:hidden xl:[&>*]:px-0 xl:[&>div:first-child]:pt-0 xl:[&>div:last-child:not(:first-child)]:bg-transparent xl:[&>div:last-child:not(:first-child)]:pb-0" />
+            <StickyRail offset={124} className="[&>*]:mb-8">
+              <AtAGlance facts={facts} note={glanceNote} footer={glanceFooter} className="max-lg:hidden" />
 
               <MostLiked exclude={item.id} />
               <MostDiscussed exclude={item.id} />
@@ -394,7 +396,8 @@ export function NewsPage() {
               <TrendingList max={5} />
 
               <AdSlot format="mpu" slot={2} placement="a headline page from another outlet, right-hand column" />
-          </RightRail>
+            </StickyRail>
+          </aside>
         </div>
       </Container>
 

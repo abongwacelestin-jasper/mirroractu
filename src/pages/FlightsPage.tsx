@@ -579,10 +579,10 @@ function describe(a: Aircraft, km: number) {
 
 function Board({ board }: { board: AirportBoard }) {
   return (
-    <section aria-label="Departures and arrivals" className="grid gap-x-8 gap-y-6 lg:grid-cols-2 xl:grid-cols-1">
+    <section aria-label="Departures and arrivals" className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
       {board.departures.length > 0 && <Movements kind="dep" list={board.departures} board={board} />}
       {board.arrivals.length > 0 && <Movements kind="arr" list={board.arrivals} board={board} />}
-      <p className="text-[12.5px] leading-snug text-muted lg:col-span-2 xl:col-span-1">
+      <p className="text-[12.5px] leading-snug text-muted lg:col-span-2">
         Times are when tracking data saw each aircraft take off or land, in {board.airport.city} time, not timetable times. Data from{' '}
         <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{board.credit.name}</a>, updated {ago(board.fetchedAt)}.
       </p>
@@ -726,7 +726,7 @@ function Airlines({ board, airport, first }: { board: AirportBoard | null; airpo
     <section id="airlines" aria-labelledby="airlines-title" className={`scroll-mt-40 ${first ? '' : 'mt-9'}`}>
       <h2 id="airlines-title" className={H2}>Airlines at {city}</h2>
       <p className="mt-0.5 max-w-[64ch] text-[14px] text-muted">For information, not advertising: these airlines have not paid to appear. Schedules change, so check times and fares with the airline.</p>
-      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2">
+      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((a) => {
           const n = seen.get(a.icao)
           const to = routesOf(a)

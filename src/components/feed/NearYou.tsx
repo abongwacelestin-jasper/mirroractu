@@ -11,7 +11,7 @@ import { useEdition } from '@/lib/edition'
 
 /**
  * Stories about the reader's country, then their region, as a grid of cards above the feed
- * (a strip that scrolls sideways only between 1024 and 1279px). Hidden for the international edition or when nothing is near.
+ * (a strip that scrolls sideways from 1024px). Hidden for the international edition or when nothing is near.
  */
 export function NearYou() {
   const [country] = useEdition()
@@ -33,9 +33,9 @@ export function NearYou() {
       </div>
       {near.scope === 'region' && <p className="-mt-1.5 mb-3 text-[13.5px] text-muted">Nothing filed from {country.name} today, so here is your region.</p>}
       {/* Phones and tablets: a grid of whole cards (four, then six), never a row cut off at the edge. */}
-      <ul className="no-scrollbar grid grid-cols-2 gap-x-4 gap-y-5 max-sm:[&>li:nth-child(n+5)]:hidden sm:grid-cols-3 max-lg:[&>li:nth-child(n+7)]:hidden lg:flex lg:snap-x lg:gap-y-0 lg:overflow-x-auto xl:grid xl:grid-cols-3 xl:gap-x-4 xl:gap-y-5 xl:overflow-visible xl:[&>li:nth-child(n+7)]:hidden">
+      <ul className="no-scrollbar grid grid-cols-2 gap-x-4 gap-y-5 max-sm:[&>li:nth-child(n+5)]:hidden sm:grid-cols-3 max-lg:[&>li:nth-child(n+7)]:hidden lg:flex lg:snap-x lg:gap-y-0 lg:overflow-x-auto">
         {near.stories.map((s) => (
-          <li key={s.id} className={near.stories.length < 3 ? 'min-w-0 flex-1' : 'min-w-0 snap-start lg:w-[calc((100%-3rem)/4)] lg:flex-none xl:w-auto'}>
+          <li key={s.id} className={near.stories.length < 3 ? 'min-w-0 flex-1' : 'min-w-0 snap-start lg:w-[250px] lg:flex-none'}>
             <Link to={storyPath(s.id)} className="group block">
               <StoryImage story={s} caption={false} ratio="aspect-[3/2]" />
               <p className="mt-2.5 flex items-baseline gap-2.5 text-[12.5px] font-semibold">

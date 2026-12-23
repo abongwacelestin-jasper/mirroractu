@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react'
-import { RightRail, useWide } from '@/components/layout/Shell'
 import { Link, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -41,7 +40,6 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   const [follows, toggleFollow] = useFollowedSections()
   const following = follows.includes(id)
   const toast = useToast()
-  const wide = useWide()
 
   const all = storiesIn(id)
   const topics = ['All', ...new Set(all.map((s) => s.sub))]
@@ -74,25 +72,25 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   // Our stories on this desk. `viz`: with their charts (only while they are current).
   const ours = (viz: boolean) => (
     <>
-          {lead && <StoryCard story={lead} size="xl" withViz={viz} row />}
+          {lead && <StoryCard story={lead} size="xl" withViz={viz} />}
           {second.length > 0 && (
-            <div className="mt-10 grid gap-8 border-t border-rule pt-9 sm:grid-cols-2 xl:mt-6 xl:grid-cols-1 xl:gap-0 xl:pt-0">
-              {second.map((s) => <div key={s.id} className="min-w-0 xl:border-b xl:border-rule xl:py-5"><StoryCard story={s} withViz={viz} row /></div>)}
+            <div className="mt-10 grid gap-8 border-t border-rule pt-9 sm:grid-cols-2">
+              {second.map((s) => <div key={s.id} className="min-w-0"><StoryCard story={s} withViz={viz} /></div>)}
             </div>
           )}
           {more.length > 0 && (
             <>
-              <h2 className="mt-[52px] border-b border-ink pb-3.5 text-[22px] xl:mt-9">More in {topic === 'All' ? cat.name : topic}</h2>
+              <h2 className="mt-[52px] border-b border-ink pb-3.5 text-[22px]">More in {topic === 'All' ? cat.name : topic}</h2>
               <ul>
                 {more.map((s, i) => (
                   <React.Fragment key={s.id}>
                   {i === 3 && <li className="border-b border-rule py-6"><AdSlot format="infeed" slot={3} placement={`the ${cat.name} story list`} /></li>}
                   <li data-reveal className="border-b border-rule">
-                    <Link to={storyPath(s.id)} className="group grid items-baseline gap-1.5 py-[22px] sm:grid-cols-[86px_1fr_auto] sm:gap-5 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-x-4 xl:gap-y-2 xl:py-5">
+                    <Link to={storyPath(s.id)} className="group grid items-baseline gap-1.5 py-[22px] sm:grid-cols-[86px_1fr_auto] sm:gap-5">
                       <MonoDate className="text-muted">{storyDate(s)}</MonoDate>
-                      <div className="xl:col-span-2 xl:row-start-2">
+                      <div>
                         <h3 className="text-[21px] leading-[1.2]"><Hl>{s.h}</Hl></h3>
-                        <p className="mt-1.5 max-w-[60ch] text-[15.5px] text-muted xl:max-w-none">{s.st}</p>
+                        <p className="mt-1.5 max-w-[60ch] text-[15.5px] text-muted">{s.st}</p>
                       </div>
                       <Chip>{s.sub}</Chip>
                     </Link>
@@ -142,7 +140,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       {id === 'sport' && <SportHub between={hasWeb ? <SportNews list={web!} /> : undefined} />}
 
       {/* Topic filters and order only when there are stories to filter. */}
-      {deskFresh && all.length > 0 && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] -mx-[18px] flex items-center justify-between gap-2 border-b border-rule bg-white px-[18px] py-2 sm:-mx-6 sm:px-6 lg:top-[58px] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
+      {deskFresh && all.length > 0 && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] -mx-[18px] flex items-center justify-between gap-2 border-b border-rule bg-white px-[18px] py-2 sm:-mx-6 sm:px-6 lg:top-[58px] xl:top-[calc(58px+var(--head-x))] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
         {/* Phones and tablets: the topics and the order are two menus side by side. */}
         <ChoiceMenu
           className="min-w-0 flex-1 sm:max-w-[320px] lg:hidden [&>span:first-child]:max-[389px]:hidden"
@@ -179,8 +177,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         </label>
       </div>}
 
-      <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11 xl:pb-8 xl:pt-5">
-        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
+      <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
+        <div className="min-w-0 lg:col-span-8">
           {!lead && !hasWeb && (
             <div className="border-t-2 border-ink pt-4">
               <h2 className="text-[24px]">No stories yet</h2>
@@ -189,14 +187,14 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
           {deskFresh && ours(true)}
           {/* What other outlets are reporting on this desk, newest first: each opens its own page here. */}
-          {hasWeb && id !== 'sport' && web!.items.length > 1 && <div id="desk-feed" className={twMerge('scroll-mt-28', deskFresh ? 'mt-16 xl:mt-10' : '')}><DeskFeed list={deskList!} deskName={cat.name} /></div>}
+          {hasWeb && id !== 'sport' && web!.items.length > 1 && <div id="desk-feed" className={twMerge('scroll-mt-28', deskFresh ? 'mt-16' : '')}><DeskFeed list={deskList!} deskName={cat.name} /></div>}
           {/* The live data that belongs to the desk (rates, weather), each with its source. */}
           {!all.length && <DeskLive desk={id} />}
           {!deskFresh && lead && (
-            <section aria-labelledby="earlier" className={hasWeb && id !== 'sport' ? 'mt-12 xl:mt-10' : ''}>
+            <section aria-labelledby="earlier" className={hasWeb && id !== 'sport' ? 'mt-12' : ''}>
               <div className="mb-6 rounded-[var(--radius-media)] bg-paper px-5 py-4 sm:px-6">
                 <p className="flex items-center gap-2 text-[13px] font-semibold text-ink"><OursMark label /> <span className="font-normal text-muted">Our own reporting</span></p>
-                <h2 id="earlier" className="mt-2 text-[clamp(24px,2.6vw,32px)] font-bold tracking-[-0.03em] xl:text-[28px]">Earlier from MirrorActu</h2>
+                <h2 id="earlier" className="mt-2 text-[clamp(24px,2.6vw,32px)] font-bold tracking-[-0.03em]">Earlier from MirrorActu</h2>
                 <p className="mt-1.5 max-w-[60ch] text-[14.5px] text-muted">Newest first. Our last {cat.name} story is from {longDate(all[0].d)}; each story is dated, and its facts and figures are as of that date.</p>
               </div>
               {ours(false)}
@@ -204,7 +202,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
         </div>
 
-        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>}>
+        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <StickyRail>
           {/* Stays in view beside the longer feed, so the column is never an empty strip. */}
           {agenda.length > 0 && (
             <SideBlock title={`Coming up in ${cat.name}`}>
@@ -254,8 +253,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
 
-          {/* In the shell the desk header's band already shows what is searched now, one glance up. */}
-          {id !== 'sport' && !wide && <TrendingList max={6} />}
+          {id !== 'sport' && <TrendingList max={6} />}
 
           {id !== 'sport' && <MostLiked max={5} className="mb-10" />}
 
@@ -283,9 +281,10 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </ul>
           </SideBlock>
           )}
-        </RightRail>
+          </StickyRail>
+        </aside>
       </div>
-      <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px] xl:mb-8" />
+      <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />
       </Container>
       {/* An empty desk also shows what is trending on the web for the reader's country (labelled, not our reporting). */}
       {!all.length && <WebTrends level={id === 'world' ? 'global' : id === 'africa' ? 'region' : 'country'} />}

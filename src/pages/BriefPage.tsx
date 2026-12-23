@@ -1,5 +1,4 @@
 import React from 'react'
-import { RightRail } from '@/components/layout/Shell'
 import { CountUp } from '@/components/ui/CountUp'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -71,11 +70,11 @@ export function BriefPage() {
         intro={webBrief ? `The latest from other outlets, in about two minutes. ${EDITION_DATE}.` : empty ? `The day’s most important stories, in about two minutes. ${EDITION_DATE}.` : `${stories.length} stories in about ${Math.max(1, Math.round(stories.length / 4))} minute${stories.length > 6 ? 's' : ''}. ${EDITION_DATE}.`}
         aside={
           webBrief ? (
-            <div className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14px] text-mirror-light xl:max-w-[62ch]">
+            <div className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14px] text-mirror-light">
               <b className="text-white">Not MirrorActu reporting.</b> We have too few stories of our own from the last two days for a brief, so this one is built from other outlets’ headlines{country.code === 'INT' ? '' : ` for ${country.name} and every desk`}.
               {web.fetchedAt && <span className="mt-1 block text-mirror">Updated <time dateTime={web.fetchedAt}>{ago(web.fetchedAt)}</time></span>}
             </div>
-          ) : empty ? undefined : <div className="w-full lg:w-[300px] xl:w-full">
+          ) : empty ? undefined : <div className="w-full lg:w-[300px]">
             <p className="text-[13px] text-mirror">Your progress</p>
             <p className="text-[26px] font-semibold tracking-[-0.02em] tabular-nums"><CountUp value={done} /> of {stories.length} read</p>
             <div role="progressbar" aria-valuemin={0} aria-valuemax={stories.length} aria-valuenow={done} aria-label="Brief stories read" className="mt-2 flex gap-1">
@@ -85,7 +84,7 @@ export function BriefPage() {
         }
       />
       <Container className="grid gap-x-10 gap-y-8 pb-12 pt-4 lg:grid-cols-12 lg:pb-14">
-        <ol className="min-w-0 lg:col-span-8 xl:col-span-12">
+        <ol className="min-w-0 lg:col-span-8">
           {webBrief && (
             <>
               <li className="pb-1 pt-3"><NotOurs /></li>
@@ -151,13 +150,15 @@ export function BriefPage() {
             )}
           </li>}
         </ol>
-        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>}>
+        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
           {/* Stays in view beside the list, and carries what is moving now, so the column is never an empty strip. */}
+          <StickyRail>
             <div className="mb-8 border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={4} /></div>
             <AdSlot format="mpu" slot={1} placement="The Brief, right-hand column" className="mb-8" />
             <TrendingList max={6} />
             <MostLiked max={4} className="mb-0" />
-        </RightRail>
+          </StickyRail>
+        </aside>
       </Container>
     </>
   )

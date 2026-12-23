@@ -1,4 +1,3 @@
-import { RightRail } from '@/components/layout/Shell'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, Loader2, Mic, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -294,7 +293,7 @@ export function SearchPage() {
               autoComplete="off"
               spellCheck={false}
               maxLength={100}
-              className="min-w-0 flex-1 bg-transparent py-1 text-[30px] font-bold leading-none tracking-[-0.035em] caret-signal outline-none placeholder:font-semibold placeholder:text-white/35 sm:text-[clamp(40px,4.6vw,64px)] xl:text-[40px] [&::-webkit-search-cancel-button]:hidden"
+              className="min-w-0 flex-1 bg-transparent py-1 text-[30px] font-bold leading-none tracking-[-0.035em] caret-signal outline-none placeholder:font-semibold placeholder:text-white/35 sm:text-[clamp(40px,4.6vw,64px)] [&::-webkit-search-cancel-button]:hidden"
             />
             {draft && (
               <HeroButton label="Clear search" onClick={() => { setDraft(''); setParams(writeAsk({ ...ask, q: '' }), { replace: true }); input.current?.focus() }}>
@@ -312,7 +311,7 @@ export function SearchPage() {
 
         {showFilters && (
           <Container className="max-w-[1180px] py-4">
-            <fieldset className="grid gap-4 text-[13.5px] lg:grid-cols-[auto_auto_1fr] lg:gap-8 xl:grid-cols-1 xl:gap-3">
+            <fieldset className="grid gap-4 text-[13.5px] lg:grid-cols-[auto_auto_1fr] lg:gap-8">
               <legend className="sr-only">Filters</legend>
               <FilterRow label="Desk">
                 <Chip on={!ask.desk} onClick={() => set({ desk: '' })}>All</Chip>
@@ -347,7 +346,7 @@ export function SearchPage() {
         </section>
       )}
 
-      <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6 xl:pt-3' : 'pt-8 sm:pt-10 xl:pt-5')}>
+      <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6' : 'pt-8 sm:pt-10')}>
         <p id="search-status" aria-live="polite" className="sr-only">
           {typed ? (live.loading ? 'Searching' : found ? `${countText(live.answer?.total ?? null, found, !!live.answer?.next)} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
         </p>
@@ -405,7 +404,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
   const moreCards = rest.slice(4)
 
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1">
+    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[14px] text-muted">
@@ -455,8 +454,8 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               <section aria-labelledby="meanwhile" className="mt-10">
                 <h2 id="meanwhile" className="text-[19px] font-bold tracking-[-0.02em]">In the news now</h2>
                 <NotOurs small className="mt-1" />
-                <ul className="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-3 xl:grid-cols-1 xl:gap-y-4">
-                  {pool.filter((h) => h.image).slice(0, 6).map((h, i) => <Rise key={h.id} i={i} className="xl:border-b xl:border-rule xl:pb-4 xl:last:border-b-0 xl:last:pb-0"><PicCard h={h} /></Rise>)}
+                <ul className="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-3">
+                  {pool.filter((h) => h.image).slice(0, 6).map((h, i) => <Rise key={h.id} i={i}><PicCard h={h} /></Rise>)}
                 </ul>
               </section>
             )}
@@ -494,13 +493,13 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               </Rise>
             </div>
             {firstCards.length > 0 && (
-              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9 xl:mt-6 xl:grid-cols-1 xl:gap-y-5 xl:pt-5 xl:[&>li:last-child>article]:border-b-0 xl:[&>li:last-child>article]:pb-0">
+              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
                 {firstCards.map((g, i) => <Rise key={g.lead.id} i={i + 1}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
               </ol>
             )}
             <PictureStrip items={pictures} onOpen={remember} />
             {moreCards.length > 0 && (
-              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9 xl:mt-6 xl:grid-cols-1 xl:gap-y-5 xl:pt-5 xl:[&>li:last-child>article]:border-b-0 xl:[&>li:last-child>article]:pb-0">
+              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
                 {moreCards.map((g, i) => <Rise key={g.lead.id} i={i}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
               </ol>
             )}
@@ -519,9 +518,9 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
         {readOn && <ReadOn related={readOn} go={go} onOpen={remember} pool={pool} className={twMerge(none ? 'mt-10' : 'mt-12', 'transition-opacity duration-200', live.loading && 'opacity-60')} />}
       </div>
 
-      <RightRail aria-label="More to search" className="min-w-0 lg:pt-1">
+      <aside aria-label="More to search" className="min-w-0 lg:pt-1">
         <Side go={go} pool={pool} short={!!readOn} />
-      </RightRail>
+      </aside>
     </div>
   )
 }
@@ -532,7 +531,7 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
   const tops = useDeskTops()
   const [country] = useEdition()
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1">
+    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
         {recent.length > 0 && (
           <section aria-labelledby="recent" className="mb-8">
@@ -550,7 +549,7 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
             <h2 id="by-desk" className="text-[22px] font-bold tracking-[-0.02em]">Browse a desk</h2>
             <p className="text-[13px] text-muted">Each desk’s newest headline from other outlets</p>
           </div>
-          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 xl:grid-cols-2">
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             {CATEGORIES.map((c, i) => {
               const list = tops?.desks[c.id]?.items ?? []
               const top = list.find((h) => h.image) ?? list[0]
@@ -566,15 +565,15 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
               <Link to="/live" className="text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">All live updates</Link>
             </div>
             <NotOurs small className="mt-1.5" />
-            <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0 xl:grid-cols-1 xl:gap-y-4">
-              {latest.slice(0, 9).map((h, i) => <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0 xl:border-b xl:pb-4 xl:last:border-b-0 xl:last:pb-0"><PicCard h={h} /></Rise>)}
+            <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0">
+              {latest.slice(0, 9).map((h, i) => <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0"><PicCard h={h} /></Rise>)}
             </ul>
           </section>
         )}
       </div>
-      <RightRail aria-label="What people search for" className="min-w-0">
+      <aside aria-label="What people search for" className="min-w-0">
         <Side go={go} pool={pool} />
-      </RightRail>
+      </aside>
     </div>
   )
 }
@@ -586,7 +585,7 @@ function Side({ go, pool, short = false }: { go: (q: string) => void; pool: Head
   const popular = usePopular()
   const google = useGoogleTrends()
   return (
-    <div className="rail-flat space-y-8 lg:sticky lg:top-28">
+    <div className="space-y-8 lg:sticky lg:top-28 xl:top-[calc(112px+var(--head-x))]">
       {popular.length > 0 && (
         <section aria-labelledby="popular">
           <h2 id="popular" className="flex items-center gap-2 text-[13px] font-semibold"><OursMark /> Searched on MirrorActu now</h2>

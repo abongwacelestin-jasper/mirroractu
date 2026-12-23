@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { RightRail, useWide } from '@/components/layout/Shell'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { TrendsRail } from '@/components/feed/WebTrends'
@@ -70,8 +69,7 @@ function Board({ blocks, className }: { blocks: Block[]; className?: string }) {
     return () => ro.disconnect()
   }, [keys])
   if (!blocks.length) return null
-  // In the shell's middle column (from xl) a panel gets the whole column, so no team name wraps.
-  const cols = blocks.length === 1 ? '' : blocks.length === 2 ? 'md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)]' : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1fr)]'
+  const cols = blocks.length === 1 ? '' : blocks.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-2 lg:grid-cols-3'
   return (
     <div ref={box} className={twMerge('grid grid-cols-[minmax(0,1fr)] gap-x-4', cols, className)} style={{ gridAutoRows: `${ROW}px` }}>
       {blocks.map((b) => (
@@ -112,7 +110,6 @@ export function LivePage() {
   const wire = useWire({ max: 1 })
   const wireStatus = useLiveStatus()
   const sportNow = useSportNow()
-  const wide = useWide()
 
   // When this page last received anything: the "Updated" in the header.
   const [arrived, setArrived] = useState(() => Date.now())
@@ -166,21 +163,19 @@ export function LivePage() {
           <>
             {sportNow.live && <Container className="mb-4">{sportBoard}</Container>}
             <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-8 lg:grid-cols-12">
-              <div className="min-w-0 lg:col-span-8 xl:col-span-12">{streamCard}</div>
-              <RightRail aria-label="Live figures" defaults className="min-w-0 lg:col-span-4" wrap={(c) => <StickyRail className="gap-4 md:columns-2 lg:columns-1 [&>*]:mb-4 [&>*]:break-inside-avoid lg:[&>*:last-child]:mb-0">{c}</StickyRail>}>
+              <div className="min-w-0 lg:col-span-8">{streamCard}</div>
+              <aside aria-label="Live figures" className="min-w-0 lg:col-span-4">
+                <StickyRail className="gap-4 md:columns-2 lg:columns-1 [&>*]:mb-4 [&>*]:break-inside-avoid lg:[&>*:last-child]:mb-0">
                   {figures.map((b) => <React.Fragment key={b.key}>{b.node}</React.Fragment>)}
-              </RightRail>
+                </StickyRail>
+              </aside>
             </Container>
             {!sportNow.live && sportBoard && <Container className="mt-8">{sportBoard}</Container>}
           </>
         ) : (
           <Container>
             {sportNow.live && sportBoard && <div className="mb-4">{sportBoard}</div>}
-            {/* In the shell the figures move to the right rail, as they do beside a long stream. */}
-            {/* In the shell the stream takes the whole column, sport follows it. */}
-            {wide && streamCard && <div className="mb-4">{streamCard}</div>}
-            <Board blocks={[...(streamCard && !wide ? [{ key: 'stream', node: streamCard }] : []), ...(sportNow.live ? [] : sportNow.panels), ...(wide ? [] : figures)]} />
-            {wide && <RightRail aria-label="Live figures" defaults>{figures.map((b) => <React.Fragment key={b.key}>{b.node}</React.Fragment>)}</RightRail>}
+            <Board blocks={[...(streamCard ? [{ key: 'stream', node: streamCard }] : []), ...(sportNow.live ? [] : sportNow.panels), ...figures]} />
           </Container>
         )}
         <Container>

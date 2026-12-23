@@ -5,8 +5,6 @@
  * and TERMS_VERSION on the server, whenever the rules change.
  */
 import React from 'react'
-import { RightRail } from '@/components/layout/Shell'
-import { OnThisPage } from '@/components/LegalPageToc'
 import { MessageSquare } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -57,7 +55,7 @@ function Talk() {
         <p className="flex items-center gap-1.5 text-[12.5px] text-muted"><OtherMark /> Today’s headlines from other outlets</p>
       </div>
       <p className="mt-1 max-w-[62ch] text-[15px] text-muted">Every headline has a discussion under it. Here are the newest: add what you know, or ask what is missing.</p>
-      <ol className="mt-3 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-1">
+      <ol className="mt-3 grid gap-x-8 sm:grid-cols-2">
         {items.map((h) => (
           <li key={h.id} className="border-b border-rule">
             <Link to={{ pathname: newsPath(h.id), hash: '#comments' }} className="group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 py-3.5">
@@ -84,8 +82,8 @@ export function CommunityPage() {
   return (
     <>
       <PageHeader title="Community guidelines" intro="Comments are for readers to add what they know, disagree, and ask. These are the rules, and how we apply them." />
-      <Container className="grid gap-x-10 gap-y-8 pb-12 pt-6 lg:grid-cols-12 lg:pt-8 xl:pt-4">
-        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
+      <Container className="grid gap-x-10 gap-y-8 pb-12 pt-6 lg:grid-cols-12 lg:pt-8">
+        <div className="min-w-0 lg:col-span-8">
           <Talk />
 
           <p className="border-l-[3px] border-signal bg-paper px-4 py-3 text-[16px]">
@@ -122,18 +120,29 @@ export function CommunityPage() {
           </ol>
         </div>
 
-        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>} defaults>
-          <OnThisPage items={[['who', 'Who can comment'], ['not-allowed', 'What is not allowed'], ['moderation', 'How moderation works']]} />
-          <section aria-labelledby="community-account">
-          <h2 id="community-account" className="border-t-2 border-ink pt-3 text-base tracking-normal xl:border-t-0 xl:pt-0">Your account</h2>
+        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <StickyRail>
+          <nav aria-label="On this page" className="mb-8 hidden lg:block">
+            <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">On this page</h2>
+            <ol className="mt-2 text-[15px]">
+              {[['who', 'Who can comment'], ['not-allowed', 'What is not allowed'], ['moderation', 'How moderation works']].map(([id, label]) => (
+                <li key={id}>
+                  <a href={`#${id}`} className="group flex items-center gap-2.5 border-l-2 border-rule py-1.5 pl-3.5 text-muted transition-colors duration-150 hover:border-signal hover:text-ink">
+                    <span className="motion-safe:transition-transform motion-safe:duration-200 group-hover:translate-x-0.5">{label}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Your account</h2>
           <ul className="mt-1 text-[15.5px]">
             <li className="border-b border-rule py-3"><TextLink to="/account">Open your account</TextLink><span className="mt-0.5 block text-sm text-muted">Display name, your comments, appeals.</span></li>
             <li className="border-b border-rule py-3"><TextLink to="/account">Download or delete your data</TextLink><span className="mt-0.5 block text-sm text-muted">Everything we hold about your account, at any time.</span></li>
             <li className="py-3"><TextLink to="/how-we-work">How we work</TextLink><span className="mt-0.5 block text-sm text-muted">Our own standards, sources and corrections.</span></li>
           </ul>
-          <p className="mt-6 text-[13.5px] text-muted xl:mt-2 xl:border-t xl:border-rule xl:pt-3">Version of {GUIDELINES_VERSION}.</p>
-          </section>
-        </RightRail>
+          <p className="mt-6 text-[13.5px] text-muted">Version of {GUIDELINES_VERSION}.</p>
+          </StickyRail>
+        </aside>
       </Container>
     </>
   )

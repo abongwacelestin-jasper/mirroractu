@@ -52,7 +52,7 @@ export function LiveHeader({ sources, arrived }: { sources: SourceState[]; arriv
   const live = sources.filter((s) => s.at && !s.stale).length
   return (
     <section className="relative bg-ink text-white">
-      <Container className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:py-5 xl:flex-col xl:items-stretch xl:justify-start xl:gap-3">
+      <Container className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:py-5">
         <div className="min-w-0">
           <div className="flex items-baseline gap-3">
             <h1 className="text-[34px] font-bold leading-none tracking-[-0.04em] lg:text-[40px]">Live</h1>
@@ -69,7 +69,7 @@ export function LiveHeader({ sources, arrived }: { sources: SourceState[]; arriv
             {simulated ? 'Sample data: the wire and figures are simulated in development. ' : ''}Everything happening now, newest first. Every figure names its provider and says how old it is.
           </p>
         </div>
-        <ul aria-label="Sources on this page" className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] sm:gap-x-5 lg:max-w-[560px] lg:justify-end lg:gap-y-1 xl:max-w-none xl:justify-start">
+        <ul aria-label="Sources on this page" className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] sm:gap-x-5 lg:max-w-[560px] lg:justify-end lg:gap-y-1">
           {sources.map((s) => (
             <li key={s.name} className="flex flex-none items-center gap-1.5 whitespace-nowrap">
               <span aria-hidden="true" className={twMerge('size-[7px] flex-none rounded-full', !s.at ? 'bg-transparent ring-1 ring-inset ring-mirror' : s.stale ? 'rotate-45 rounded-none bg-dew' : 'bg-signal')} />

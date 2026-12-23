@@ -87,8 +87,8 @@ export function Pulse() {
   if (!cells.length) return null
   return (
     <section aria-label="Live now" className="border-t border-rule-dark bg-ink-2/60">
-      <div className="mx-auto max-w-[1440px] lg:px-10 xl:px-7">
-        <ul className="no-scrollbar grid grid-cols-2 overflow-hidden [--pulse-sub:var(--color-mirror-light)] max-sm:[&>li:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:flex lg:snap-x lg:overflow-x-auto xl:grid xl:grid-cols-2 xl:overflow-visible xl:[&>li:last-child:nth-child(odd)]:col-span-2 xl:[&>li:nth-child(even)]:border-r-0 xl:[&>li:nth-child(even)>a]:pr-0 xl:[&>li:nth-child(n+3)]:border-t xl:[&>li:nth-child(odd)>a]:pl-0">{cells.map((c) => c.node)}</ul>
+      <div className="mx-auto max-w-[1440px] lg:px-10">
+        <ul className="no-scrollbar grid grid-cols-2 overflow-hidden [--pulse-sub:var(--color-mirror-light)] max-sm:[&>li:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:flex lg:snap-x lg:overflow-x-auto">{cells.map((c) => c.node)}</ul>
       </div>
     </section>
   )
@@ -177,7 +177,7 @@ function Cell({ to, label, note, live = false, children }: { to: string; label: 
     // Below 1024px the cells are a grid (two across on phones, three on tablets) with hairlines
     // between them: each cell draws its top and left line and the list clips the outer ones.
     <li className="-ml-px -mt-px min-w-0 border-l border-t border-rule-dark lg:m-0 lg:flex-1 lg:snap-start lg:border-l-0 lg:border-r lg:border-t-0 lg:last:border-r-0 lg:first:[&>a]:pl-0">
-      <Link to={to} className="group block h-full px-[18px] py-3 transition-colors duration-150 hover:bg-white/[0.04] sm:px-6 lg:min-w-[200px] lg:px-5 lg:py-3.5 xl:min-w-0">
+      <Link to={to} className="group block h-full px-[18px] py-3 transition-colors duration-150 hover:bg-white/[0.04] sm:px-6 lg:min-w-[200px] lg:px-5 lg:py-3.5">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-mirror">
           {live && <LiveDot />}
           <span className="truncate">{label}</span>

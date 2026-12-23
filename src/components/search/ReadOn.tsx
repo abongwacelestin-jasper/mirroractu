@@ -49,7 +49,7 @@ export function ReadOn({ related, go, onOpen, pool, className }: { related: Rela
             )}
           </div>
           {disclose()}
-          <ol className="mt-5 grid gap-x-7 gap-y-5 sm:grid-cols-2 sm:gap-y-9 xl:grid-cols-1 xl:gap-y-5 xl:[&>li:last-child>article]:border-b-0 xl:[&>li:last-child>article]:pb-0">
+          <ol className="mt-5 grid gap-x-7 gap-y-5 sm:grid-cols-2 sm:gap-y-9">
             {subject.map((h, i) => <Rise key={h.id} i={i}><GroupCard g={card(h)} desk={deskOf(h)} onOpen={onOpen} /></Rise>)}
           </ol>
         </section>
@@ -68,9 +68,9 @@ export function ReadOn({ related, go, onOpen, pool, className }: { related: Rela
             )}
           </div>
           {disclose()}
-          <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0 xl:grid-cols-1 xl:gap-y-4">
+          <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0">
             {rows.map((h, i) => (
-              <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0 xl:border-b xl:pb-4 xl:last:border-b-0 xl:last:pb-0">
+              <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0">
                 <PicCard h={h} />
               </Rise>
             ))}

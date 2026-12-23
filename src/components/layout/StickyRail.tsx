@@ -11,16 +11,16 @@ const GAP = 24
  * under the masthead; a taller one scrolls with the page until its last block is in view, then
  * stays there (its top goes negative), so nothing in it is ever out of reach. Phones and tablets
  * stack the columns and see no change. `offset` keeps more room above it, under a page's own
- * sticky bar.
+ * sticky bar. From 1280px the whole top block is fixed, so the rail sits lower by --head-x.
  */
 export function StickyRail({ children, className, offset = TOP }: { children: React.ReactNode; className?: string; offset?: number }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [top, setTop] = useState(offset)
+  const [room, setRoom] = useState(10000)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const measure = () => setTop(Math.min(offset, window.innerHeight - el.offsetHeight - GAP))
+    const measure = () => setRoom(window.innerHeight - el.offsetHeight - GAP)
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -32,7 +32,7 @@ export function StickyRail({ children, className, offset = TOP }: { children: Re
   }, [offset])
 
   return (
-    <div ref={ref} style={{ ['--rail-top' as string]: `${top}px` }} className={twMerge('lg:sticky lg:top-[var(--rail-top)]', className)}>
+    <div ref={ref} style={{ ['--rail-top' as string]: `min(calc(${offset}px + var(--head-x, 0px)), ${room}px)` }} className={twMerge('lg:sticky lg:top-[var(--rail-top)]', className)}>
       {children}
     </div>
   )

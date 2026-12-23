@@ -1,5 +1,4 @@
 import React from 'react'
-import { RightRail } from '@/components/layout/Shell'
 import { Link } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
@@ -36,8 +35,8 @@ export function AgendaPage() {
         title="Coming up"
         intro={agenda.length ? 'Dates worth knowing, taken from the stories we are following. Each links to the story behind it.' : 'Dates worth knowing appear here once our stories set them. Until then: what is on tonight and the latest from other outlets.'}
       />
-      <Container className="grid gap-x-10 gap-y-8 pb-10 pt-5 lg:grid-cols-12 xl:pt-4">
-        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
+      <Container className="grid gap-x-10 gap-y-8 pb-10 pt-5 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8">
         {/* No dates on our calendar: what is on tonight and the latest headlines instead of an empty list. */}
         {agenda.length === 0 && (
           <>
@@ -65,15 +64,17 @@ export function AgendaPage() {
           </div>
         )}
         </div>
-        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>}>
-          <div className="rail-flat space-y-8">
+        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <StickyRail>
+          <div className="space-y-8">
             {nextCard('hidden lg:block')}
             <div className="border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={3} /></div>
             <AdSlot format="mpu" slot={0} placement="the Coming up page, right-hand column" />
             <TrendingList max={6} />
             <MostLiked max={4} className="mb-0" />
           </div>
-        </RightRail>
+          </StickyRail>
+        </aside>
       </Container>
       <Container>
         <AdSlot format="leaderboard" slot={3} placement="the foot of the Coming up page" className="mb-12" />

@@ -1,6 +1,7 @@
 import { MostLiked } from '@/components/news/NewsSections'
 import { MostDiscussed } from '@/components/comments/Discussions'
 import React from 'react'
+import { CountUp } from '@/components/ui/CountUp'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -8,9 +9,14 @@ import { AdSlot } from '@/components/ads/AdSlot'
 import { useToast } from '@/components/overlays/Toast'
 import { Hl, MonoDate, TextLink } from '@/components/ui'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
-import { CATEGORIES, SEARCH_TOPICS, isFresh, searchStories, storyPath, upcomingAgenda } from '@/data'
+import { BRIEF_IDS, BRIEF_MIN, CATEGORIES, SEARCH_TOPICS, isFresh, searchStories, sectionPath, storiesIn, storyPath, upcomingAgenda } from '@/data'
 import { useSiteActions } from '@/lib/actions'
-import { useFollowedSections } from '@/lib/store'
+import { useFollowedSections, useReadStories, useSavedStories } from '@/lib/store'
+
+const greeting = () => {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+}
 
 function RailBlock({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
@@ -45,6 +51,70 @@ export function FollowButton({ id, name, small = false }: { id: string; name: st
   )
 }
 
+/** Left rail: the reader's own corner. What they follow, saved and read, and their Brief progress. */
+export function YourRail() {
+  const [follows] = useFollowedSections()
+  const [saved] = useSavedStories()
+  const [read] = useReadStories()
+  const { openWelcome } = useSiteActions()
+  const briefRead = BRIEF_IDS.filter((id) => read.includes(id)).length
+  const briefDone = briefRead === BRIEF_IDS.length
+
+  return (
+    <div className="space-y-8">
+      <section className="bg-ink p-5 text-white">
+        <p className="font-serif text-[28px] leading-none">{greeting()}.</p>
+        <p className="mt-2 text-[14px] text-mirror-light">
+          {follows.length ? 'This is your edition, built around the desks you follow.' : 'Follow a few desks and this becomes your edition.'}
+        </p>
+        <dl className="mt-4 grid grid-cols-3 border-t border-rule-dark pt-3 text-center">
+          {[
+            ['Following', follows.length, '#desks'],
+            ['Saved', saved.length, '/saved'],
+            ['Read', read.length, null],
+          ].map(([label, n, to]) => (
+            <div key={label as string}>
+              <dd className="text-[24px] font-extrabold tabular-nums leading-none"><CountUp value={n as number} /></dd>
+              <dt className="mt-1 text-[12px] text-mirror">
+                {to && (to as string).startsWith('/') ? <Link to={to as string} className="underline underline-offset-2 hover:text-white">{label}</Link> : label}
+              </dt>
+            </div>
+          ))}
+        </dl>
+        <button type="button" onClick={openWelcome} className="mt-4 w-full rounded-full border border-rule-dark py-1.5 text-[13.5px] font-semibold transition-colors duration-150 hover:border-white">
+          {follows.length ? 'Edit your desks' : 'Pick your desks'}
+        </button>
+      </section>
+
+      {BRIEF_IDS.length >= BRIEF_MIN && <RailBlock title="Today’s Brief">
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={BRIEF_IDS.length} aria-valuenow={briefRead} aria-label="Brief stories read" className="flex gap-1">
+          {BRIEF_IDS.map((id) => (
+            <i key={id} className={twMerge('block h-1.5 flex-1', read.includes(id) ? 'bg-signal' : 'bg-paper-2')} />
+          ))}
+        </div>
+        <p className="mt-2 text-[14px] text-muted">
+          {briefDone ? `All ${BRIEF_IDS.length} read. You are up to date.` : briefRead ? `${briefRead} of ${BRIEF_IDS.length} read. ${BRIEF_IDS.length - briefRead} to go.` : `${BRIEF_IDS.length} stories, about two minutes.`}
+        </p>
+        <p className="mt-2"><TextLink to="/brief" className="text-[14.5px]">{briefRead && !briefDone ? 'Finish The Brief' : 'Read The Brief'}</TextLink></p>
+      </RailBlock>}
+
+      <RailBlock title="Desks">
+        <ul id="desks">
+          {CATEGORIES.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 border-b border-rule py-2">
+              <Link to={sectionPath(c.id)} className="group min-w-0">
+                <span className="block text-[15.5px] font-semibold"><Hl>{c.name}</Hl></span>
+                <span className="block text-[12.5px] text-muted">{storiesIn(c.id).length ? `${storiesIn(c.id).length} ${storiesIn(c.id).length > 1 ? 'stories' : 'story'}` : 'Headlines from around the web'}</span>
+              </Link>
+              <FollowButton id={c.id} name={c.name} small />
+            </li>
+          ))}
+        </ul>
+      </RailBlock>
+    </div>
+  )
+}
+
 /** Right rail: what is being followed most closely now, what is coming, and one advert. */
 export function HappeningRail() {
   const { openSearch, openTrends } = useSiteActions()
@@ -56,7 +126,7 @@ export function HappeningRail() {
     .slice(0, 7)
 
   return (
-    <div className="rail-flat space-y-8">
+    <div className="space-y-8">
       {topics.length > 0 && <RailBlock title="Happening now">
         <ul>
           {topics.map(([label, q, n], i) => (

@@ -8,20 +8,20 @@ import { twMerge } from 'tailwind-merge'
  * the screen it scrolls with the page until its foot reaches the bottom of the screen and
  * rests there, so every part of it can be reached with the one page scrollbar.
  *
+ * From 1280px the whole top block is fixed, so "under the header" is lower by --head-x.
+ *
  * `from` is the width at which it starts sticking; below that it is an ordinary block.
  */
 export function StickyRail({ offset = 92, from = 0, className, children }: { offset?: number; from?: number; className?: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [top, setTop] = useState<number | null>(offset)
+  const [room, setRoom] = useState<number | null>(10000)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const place = () => {
-      if (window.innerWidth < from) return setTop(null)
-      const gap = 16
-      const tall = el.offsetHeight + offset + gap > window.innerHeight
-      setTop(tall ? window.innerHeight - el.offsetHeight - gap : offset)
+      if (window.innerWidth < from) return setRoom(null)
+      setRoom(window.innerHeight - el.offsetHeight - 16)
     }
     place()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null
@@ -34,7 +34,7 @@ export function StickyRail({ offset = 92, from = 0, className, children }: { off
   }, [offset, from])
 
   return (
-    <div ref={ref} className={twMerge(top !== null && 'sticky', className)} style={top !== null ? { top } : undefined}>
+    <div ref={ref} className={twMerge(room !== null && 'sticky', className)} style={room !== null ? { top: `min(calc(${offset}px + var(--head-x, 0px)), ${room}px)` } : undefined}>
       {children}
     </div>
   )
