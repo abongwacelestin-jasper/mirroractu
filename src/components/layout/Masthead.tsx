@@ -124,9 +124,9 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
       <div className="hidden border-b border-rule-dark bg-ink text-[13px] text-mirror lg:block">
         <Container className="flex justify-between gap-6 whitespace-nowrap py-[9px]">
           <span className="hidden min-w-0 items-center sm:flex">
-            {/* Between 1024 and 1279px the reader's links share this bar, so the date gives way. */}
-            <span className="hidden xl:inline">{EDITION_DATE}</span>
-            <button type="button" onClick={openEdition} className="font-semibold text-mirror-light hover:text-white xl:ml-4">
+            {/* Below 1440px the reader's links, the town and the weather share this bar, so the date gives way. */}
+            <span className="hidden min-[1440px]:inline">{EDITION_DATE}</span>
+            <button type="button" onClick={openEdition} className="font-semibold text-mirror-light hover:text-white min-[1440px]:ml-4">
               {country.name} edition ▾
             </button>
             <TownButton />
