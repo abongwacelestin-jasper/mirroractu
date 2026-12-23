@@ -200,7 +200,7 @@ export function TopResult({ g, desk, onOpen }: { g: Group<Hit>; desk?: string | 
         <Link data-result to={newsPath(h.id)} onClick={onOpen} lang={h.lang ?? undefined} className="group mt-2.5 block outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-4">
           <Marked text={h.titleHl} className="block text-[clamp(23px,1.9vw,28px)] font-bold leading-[1.1] tracking-[-0.025em] decoration-signal decoration-2 underline-offset-[6px] group-hover:underline" />
         </Link>
-        {snippet && <Marked text={snippet} className="mt-2.5 line-clamp-3 block font-serif text-[16.5px] leading-[1.45] text-muted" />}
+        {snippet && <Marked text={snippet} className="mt-2.5 line-clamp-3 font-serif text-[16.5px] leading-[1.45] text-muted" />}
         <Coverage g={g} open={open} setOpen={setOpen} />
         <Versions g={g} open={open} onOpen={onOpen} />
       </div>
@@ -223,7 +223,7 @@ export function GroupCard({ g, desk, onOpen }: { g: Group<Hit>; desk?: string | 
         <Link data-result to={newsPath(h.id)} onClick={onOpen} lang={h.lang ?? undefined} className="group mt-1.5 block outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-4">
           <Marked text={h.titleHl} className="block text-[17.5px] font-bold leading-[1.2] tracking-[-0.018em] decoration-signal decoration-2 underline-offset-4 group-hover:underline sm:text-[19px]" />
         </Link>
-        {snippet && <Marked text={snippet} className="mt-1.5 line-clamp-2 block font-serif text-[15.5px] leading-[1.45] text-muted max-sm:hidden" />}
+        {snippet && <Marked text={snippet} className="mt-1.5 line-clamp-2 font-serif text-[15.5px] leading-[1.45] text-muted max-sm:hidden" />}
       </div>
       <div className="order-3 col-span-2 min-w-0">
         <Coverage g={g} open={open} setOpen={setOpen} />

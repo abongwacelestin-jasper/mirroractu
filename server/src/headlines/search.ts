@@ -108,7 +108,15 @@ export type SearchAnswer = {
   /** How many of those are in each desk (first page only). */
   desks: { id: string; n: number }[]
   next: string | null
+  /**
+   * When a first page finds fewer than FEW results: other headlines to read on, never mixed with
+   * the results. First those on the same subjects (the names in what was found, or any one of the
+   * words searched for), then the newest on the desk closest to the search. Null otherwise.
+   */
+  related: Related | null
 }
+export type RelatedHit = HeadlineItem & { desks: string[]; why: 'subject' | 'desk' | 'latest' }
+export type Related = { subjects: string[]; desk: string | null; items: RelatedHit[] }
 
 let trgm: Promise<boolean> | null = null
 /** Is there a trigram index to look for close matches with? Asked once. */
@@ -162,16 +170,20 @@ export async function search(p: SearchParams): Promise<SearchAnswer> {
   const terms = searchTerms(norm)
   const offset = Math.min(MAX_OFFSET, Math.max(0, Number.parseInt(p.cursor ?? '0', 10) || 0))
   const sort = p.sort === 'newest' ? 'newest' : 'relevance'
-  const empty: SearchAnswer = { q: norm, configured: headlinesOn(), images: imagesOn(), fuzzy: false, stories: [], items: [], outlets: [], total: null, desks: [], next: null }
+  const empty: SearchAnswer = { q: norm, configured: headlinesOn(), images: imagesOn(), fuzzy: false, stories: [], items: [], outlets: [], total: null, desks: [], next: null, related: null }
   if (!terms.length) return empty
   const key = JSON.stringify([terms, p.desk ?? '', p.country ?? '', p.outlet ?? '', p.from ?? '', p.to ?? '', sort, offset, imagesOn()])
   return cached('headlines', `site-search:${createHash('sha1').update(key).digest('hex')}`, 30, async () => {
-    const first = await runSearch({ ...p, sort }, terms, offset, empty)
+    let answer = await runSearch({ ...p, sort }, terms, offset, empty)
     // Little in our own database for this: ask GNews once, keep what it finds, and search again.
-    if (offset === 0 && !p.outlet && !p.from && !p.to && first.items.length + first.stories.length < THIN && (await topUpSearch(terms)) > 0) {
-      return runSearch({ ...p, sort }, terms, offset, empty)
+    if (offset === 0 && !p.outlet && !p.from && !p.to && answer.items.length + answer.stories.length < THIN && (await topUpSearch(terms)) > 0) {
+      answer = await runSearch({ ...p, sort }, terms, offset, empty)
     }
-    return first
+    // Still only a few: headlines to read on, so a short answer is never a lone card.
+    if (offset === 0 && !p.outlet && answer.items.length + answer.stories.length < FEW) {
+      answer.related = await related(p, terms, answer).catch(() => null)
+    }
+    return answer
   })
 }
 
@@ -265,6 +277,120 @@ async function runSearch(p: SearchParams, terms: string[], offset: number, empty
       desks: (rows[0]?.desks ?? []) as { id: string; n: number }[],
       next: more ? String(offset + PAGE) : null,
     }
+  })
+}
+
+/* ---------- Related headlines, for short answers ---------- */
+
+/** Fewer results than this on a first page (ours and other outlets'), and related headlines follow them. */
+export const FEW = 6
+/** At most this many related headlines. */
+const RELATED_MAX = 10
+const NAME_STOP = new Set('the a an and or of to in on for at by with from as is are was were be it its this that after before over under says said new how why what who when where will would can could may more most first last top live update updates watch video photos breaking exclusive report news'.split(' '))
+
+/**
+ * The subjects of what was found: names in its titles, as runs of capitalised words ("South
+ * Africa", "Rwanda"), most frequent first. Words searched for are left out (they found nothing
+ * more already), and titles written In Title Case are skipped, since every word looks like a name.
+ */
+export function subjectsOf(titles: string[], terms: string[], max = 4): string[] {
+  const seen = new Map<string, { text: string; n: number; at: number }>()
+  const searched = new Set(terms.map((t) => t.toLowerCase()))
+  titles.forEach((title, ti) => {
+    const words = String(title ?? '').replace(/[⟦⟧]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []
+    const caps = words.filter((w) => /^\p{Lu}/u.test(w))
+    if (words.length >= 4 && caps.length / words.length > 0.6) return
+    let run: string[] = []
+    const flush = () => {
+      const name = run.join(' ').replace(/[’'.-]+$/, '')
+      run = []
+      const key = name.toLowerCase()
+      if (name.length < 3 || NAME_STOP.has(key) || key.split(/\s+/).every((w) => searched.has(w.replace(/[^\p{L}\p{N}]/gu, '')))) return
+      const got = seen.get(key)
+      if (got) got.n++
+      else seen.set(key, { text: name, n: 1, at: ti * 100 + seen.size })
+    }
+    words.forEach((w, i) => {
+      const clean = w.replace(/[’'.-]+$/, '')
+      // A capitalised word, not the first of the title (unless it is an acronym), not a stop word.
+      const name = /^\p{Lu}/u.test(clean) && (i > 0 || /^\p{Lu}{2,}$/u.test(clean)) && !NAME_STOP.has(clean.toLowerCase()) && clean.length >= 2
+      if (name && run.length < 3) run.push(clean)
+      else {
+        if (run.length) flush()
+        if (name) run.push(clean)
+      }
+    })
+    if (run.length) flush()
+  })
+  return [...seen.values()]
+    .filter((s) => s.text.length >= 3 || /^\p{Lu}{3,}$/u.test(s.text))
+    .sort((a, b) => b.n - a.n || a.at - b.at)
+    .slice(0, max)
+    .map((s) => s.text)
+}
+
+/** One subject as a tsquery phrase: 'south' <-> 'africa'. Letters and digits only. */
+const phrase = (name: string) => {
+  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0)
+  return words.length ? `(${words.map((w) => `'${w}'`).join(' <-> ')})` : ''
+}
+
+/** Related headlines for a short answer (see SearchAnswer.related). Database only. */
+async function related(p: SearchParams, terms: string[], answer: SearchAnswer): Promise<Related | null> {
+  const images = imagesOn()
+  const blocked = await blockedTerms()
+  const shown = answer.items.map((i) => i.id)
+  const subjects = subjectsOf([...answer.stories.map((s) => s.title), ...answer.items.map((i) => i.title)], terms)
+  // Any one of several words searched for is related too ("kenya election": Kenya, or elections).
+  const parts = [...subjects.map(phrase), ...(terms.length > 1 ? terms.map((t) => `'${t.replace(/['\\]/g, '')}'`) : [])].filter(Boolean)
+  const country = p.country && /^[A-Z]{2}$/.test(p.country) ? p.country : null
+  const deskCount = new Map<string, number>()
+  for (const d of answer.desks) if (DESKS.includes(d.id)) deskCount.set(d.id, d.n)
+  for (const s of answer.stories) if (s.cat && DESKS.includes(s.cat)) deskCount.set(s.cat, (deskCount.get(s.cat) ?? 0) + 2)
+  const desk = p.desk && DESKS.includes(p.desk) ? p.desk : ([...deskCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null)
+  const cols = 'h.id, h.url, h.title, h.description, h.image, h.source_name, h.source_url, h.published_at, h.lang, h.country, h.lists'
+
+  return bounded(async (run) => {
+    // Each subject in turn (the freshest best matches of each), so one common name does not crowd out the others.
+    const perSubject: any[][] = []
+    for (const part of parts.slice(0, 5)) {
+      perSubject.push(
+        await run(
+          `WITH x AS (SELECT to_tsquery('simple', ma_unaccent($1)) AS tq)
+           SELECT ${cols} FROM headline_items h, x
+           WHERE h.search_tsv @@ x.tq AND ${TIME} > now() - interval '21 days' AND NOT (h.id = ANY($2)) AND ($3::text IS NULL OR h.country = $3)
+             -- A country's name in a match report is not the same subject as a trade story: sport only for sport.
+             AND ($4::text IS NULL OR $4 = 'desk:sport' OR NOT ('desk:sport' = ANY(h.lists)))
+           ORDER BY ts_rank_cd(h.search_tsv, x.tq, 32) * (0.6 + 1.0 / (1 + greatest(0, extract(epoch FROM now() - ${TIME})) / 172800.0)) DESC, ${TIME} DESC
+           LIMIT 6`,
+          [part, shown, country, desk ? `desk:${desk}` : null]
+        )
+      )
+    }
+    const onSubject: any[] = []
+    for (let i = 0; i < 6; i++) for (const list of perSubject) if (list[i] && !onSubject.some((r) => r.id === list[i].id)) onSubject.push(list[i])
+    const taken = [...shown, ...onSubject.map((r) => r.id)]
+    // Then the newest on the closest desk; with no desk to go by, the newest of all (in the edition's country when one was asked for).
+    const newest = await run(
+      `SELECT ${cols} FROM headline_items h
+       WHERE ${TIME} > now() - interval '7 days' AND NOT (h.id = ANY($1)) AND ($2::text IS NULL OR $2 = ANY(h.lists)) AND ($3::text IS NULL OR h.country = $3)
+       ORDER BY ${TIME} DESC, h.id LIMIT 24`,
+      [taken, desk ? `desk:${desk}` : null, country]
+    )
+    const hit = (r: any, why: RelatedHit['why']): RelatedHit => ({
+      ...publicItem(
+        { id: r.id, title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url }, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, lang: r.lang, description: r.description, image: r.image, country: r.country },
+        images
+      ),
+      desks: deskOf(r.lists),
+      why,
+    })
+    // Pictures first among the newest, so the block reads as a page and not a list of links.
+    const fresh = newest.map((r) => hit(r, desk ? 'desk' : 'latest'))
+    const items = cleanItems([...onSubject.slice(0, 6).map((r) => hit(r, 'subject')), ...fresh.filter((h) => h.image), ...fresh.filter((h) => !h.image)], blocked, RELATED_MAX)
+    // Already in the results under another link (cleanItems keeps the first of near-same titles).
+    const out = items.filter((h) => !answer.items.some((i) => i.url === h.url))
+    return out.length ? { subjects: out.some((h) => h.why === 'subject') ? (subjects.length ? subjects : terms) : [], desk: out.some((h) => h.why === 'desk') ? desk : null, items: out } : null
   })
 }
 
