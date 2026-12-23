@@ -179,7 +179,7 @@ function Reading({ list }: { list: WebList }) {
   const items = list.items.slice(0, 10)
   const top = Math.max(1, ...items.map((x) => x.weight ?? 0))
   return (
-    <div className="min-w-0 rounded-[6px] bg-ink p-6 text-white sm:p-7 lg:sticky lg:top-[82px]">
+    <div className="min-w-0 rounded-[6px] bg-ink p-6 text-white sm:p-7 lg:sticky lg:top-[82px] [--stick-gap:24px]">
       <ListHead list={list} dark />
       <ol className="mt-4">
         {items.map((item, i) => (

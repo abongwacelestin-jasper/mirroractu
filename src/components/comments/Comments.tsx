@@ -518,7 +518,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
 
           {/* New top comments wait here, so what is being read does not move */}
           {incoming && (
-            <div className="sticky top-[68px] z-10 mt-3 flex justify-center lg:top-[124px]">
+            <div className="sticky top-[68px] [--stick-gap:16px] z-10 mt-3 flex justify-center lg:top-[124px]">
               <button type="button" onClick={showIncoming} className="inline-flex items-center gap-2 rounded-full bg-ink py-2 pl-3.5 pr-4 text-[13.5px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(14,20,36,.6)] hover:bg-ink-2">
                 <span className="size-2 rounded-full bg-signal" aria-hidden="true" />
                 {(() => {

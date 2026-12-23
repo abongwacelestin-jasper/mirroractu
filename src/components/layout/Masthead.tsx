@@ -153,7 +153,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           }
         }}
       >
-        <Container className={twMerge('flex flex-wrap items-center gap-x-4 pt-1.5 transition-[height] duration-200 ease-out lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9', scrolled ? 'lg:h-[58px]' : 'lg:h-[68px]')}>
+        <Container className={twMerge('flex flex-wrap items-center gap-x-4 pt-1.5 transition-[height] duration-200 ease-out lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9', scrolled ? 'lg:h-[58px]' : 'lg:h-[68px]', 'xl:h-[68px]')}>
           <Link to="/" aria-label="MirrorActu, home" onMouseEnter={() => hover(null)} className="mr-auto flex items-center gap-2 sm:gap-2.5 lg:mr-0">
             <Logo className="size-7 sm:size-8" />
             <span aria-hidden="true" className="whitespace-nowrap text-[21px] font-extrabold leading-[0.9] tracking-[-0.035em] sm:text-[26px]">

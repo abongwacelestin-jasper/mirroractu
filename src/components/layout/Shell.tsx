@@ -82,11 +82,11 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
   return (
     <ShellContext.Provider value={value}>
       <Container className="grid grid-cols-[200px_minmax(0,1fr)_300px] items-start gap-x-8 pb-14 pt-5 min-[1440px]:grid-cols-[212px_minmax(0,1fr)_300px] min-[1440px]:gap-x-10">
-        <div className="rail-scroll sticky top-[calc(var(--safe-top)+74px)] max-h-[calc(100dvh-var(--safe-top)-82px)] overflow-y-auto overscroll-contain">
+        <div className="rail-scroll sticky top-[calc(var(--safe-top)+var(--head-h,58px)+20px)] max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-32px)] overflow-y-auto overscroll-contain">
           <SiteNav />
         </div>
         <div className="shell-main min-w-0">{children}</div>
-        <aside aria-label="Alongside this page" className="rail-scroll sticky top-[calc(var(--safe-top)+74px)] max-h-[calc(100dvh-var(--safe-top)-90px)] overflow-y-auto">
+        <aside aria-label="Alongside this page" className="rail-scroll sticky top-[calc(var(--safe-top)+var(--head-h,58px)+20px)] max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-32px)] overflow-y-auto">
           <div ref={setSlot} className="shell-right flex flex-col gap-3" />
           {!loading && claims === 0 && slot && createPortal(<RailDefaults />, slot)}
         </aside>

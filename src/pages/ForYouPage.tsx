@@ -271,7 +271,7 @@ function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) 
 function NewPosts({ count, onShow }: { count: number; onShow: () => void }) {
   if (!count) return null
   return (
-    <div className="pointer-events-none sticky top-[152px] z-30 lg:top-[120px] flex justify-center">
+    <div className="pointer-events-none sticky top-[152px] z-30 lg:top-[120px] [--stick-gap:62px] flex justify-center">
       <button type="button" onClick={onShow} className="pop pointer-events-auto mt-2 inline-flex items-center gap-2 rounded-full bg-signal px-4 py-2 text-[14px] font-bold text-ink shadow-[0_6px_20px_rgb(14_20_36/0.25)] hover:bg-signal-hover">
         <ArrowUp className="size-4" aria-hidden="true" /> {count} new {count === 1 ? 'post' : 'posts'}
       </button>

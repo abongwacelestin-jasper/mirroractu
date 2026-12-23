@@ -469,3 +469,12 @@ body {
   letter-spacing: -0.01em !important;
   line-height: 1.3 !important;
 }
+
+/* Wide screens: the top block is fixed (Layout publishes its height as --head-h), so every bar
+   in a page that sticks under the header sticks under the whole block. A bar that should sit
+   lower sets --stick-gap. */
+@media (min-width: 1280px) {
+  .shell-main .sticky[class*='top-['] {
+    top: calc(var(--safe-top) + var(--head-h, 58px) + var(--stick-gap, 0px)) !important;
+  }
+}

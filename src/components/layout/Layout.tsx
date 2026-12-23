@@ -184,6 +184,17 @@ export function Layout() {
   /** Bottom sheets on screen: the anchored advert steps aside for them. */
   const sheets = useOtherSheets('alert')
 
+  const headRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = headRef.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--head-h', `${Math.round(el.getBoundingClientRect().height)}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   return (
     <ToastProvider>
       <SiteActionsContext.Provider value={actions}>
@@ -194,11 +205,16 @@ export function Layout() {
           <a href="#content" className="absolute -left-[999px] top-0 z-[99] bg-signal px-3.5 py-2.5 text-ink focus:left-2 focus:top-2">
             Skip to content
           </a>
-          <Masthead onSearch={() => actions.openSearch()} onSubscribe={actions.openNewsletter} />
-          <AppStatusBars />
-          <LiveBar />
-          <EditionNotice />
-          <TranslationBar />
+          {/* On wide screens the whole top block stays put: the date bar, the masthead, the live bar and
+              any notice. Its height is published as --head-h, which the rails and every sticky bar in
+              a page sit under (styles/index.css). Below xl the masthead alone sticks, as before. */}
+          <div ref={headRef} className="contents xl:block xl:bg-white xl:sticky xl:top-[var(--safe-top)] xl:z-30 xl:shadow-[0_10px_30px_-14px_rgba(14,20,36,.4)]">
+            <Masthead onSearch={() => actions.openSearch()} onSubscribe={actions.openNewsletter} />
+            <AppStatusBars />
+            <LiveBar />
+            <EditionNotice />
+            <TranslationBar />
+          </div>
           <SearchDialog
             open={search.open}
             query={search.query}
