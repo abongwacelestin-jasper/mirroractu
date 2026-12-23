@@ -80,7 +80,7 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
   return (
     <ShellContext.Provider value={value}>
       <Container className="grid grid-cols-[200px_minmax(0,1fr)_300px] items-start gap-x-8 pb-14 pt-5 min-[1440px]:grid-cols-[212px_minmax(0,1fr)_300px] min-[1440px]:gap-x-10">
-        <div className="rail-scroll sticky top-[calc(var(--safe-top)+74px)] max-h-[calc(100dvh-var(--safe-top)-90px)] overflow-y-auto">
+        <div className="rail-scroll sticky top-[calc(var(--safe-top)+74px)] max-h-[calc(100dvh-var(--safe-top)-82px)] overflow-y-auto overscroll-contain">
           <SiteNav />
         </div>
         <div className="shell-main min-w-0">{children}</div>
@@ -95,7 +95,7 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
 
 /* ---------- The left rail ---------- */
 
-const row = 'group relative flex h-8 items-center gap-2.5 rounded-full px-2.5 text-[14px] font-semibold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-signal'
+const row = 'group relative flex h-[30px] items-center gap-2.5 rounded-full px-2.5 text-[14px] [@media(max-height:760px)]:h-7 [@media(max-height:760px)]:text-[13.5px] font-semibold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-signal'
 const rowState = ({ isActive }: { isActive: boolean }) => twMerge(row, isActive ? 'bg-ink text-white' : 'text-ink-3 hover:bg-paper hover:text-ink')
 const icon = 'size-[17px] flex-none'
 
@@ -162,7 +162,7 @@ function SiteNav() {
         })}
       </ul>
 
-      <h2 className="mb-1 mt-5 pl-[37px] text-[12.5px] font-semibold text-faint">Desks</h2>
+      <h2 className="mb-1 mt-3 border-t border-rule pl-2.5 pt-3 text-[12.5px] font-semibold text-faint [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">Desks</h2>
       <ul className="space-y-px">
         {CATEGORIES.map((c) => {
           const followed = follows.includes(c.id)
@@ -172,14 +172,12 @@ function SiteNav() {
               <NavLink to={sectionPath(c.id)} className={rowState}>
                 {({ isActive }) => (
                   <>
-                    {/* The icon column: a signal dot while the desk has headlines from the last hour. */}
-                    <span aria-hidden="true" className="flex size-[17px] flex-none items-center justify-center">
-                      {fresh > 0 && <span className="size-1.5 rounded-full bg-signal" />}
-                    </span>
                     <span className={twMerge(followed && !isActive && 'text-ink')}>{c.name}</span>
                     {followed && <span className="sr-only">{` (following)`}</span>}
                     {fresh > 0 && (
                       <span className={twMerge('ml-auto flex items-center gap-1.5 text-[11.5px] font-semibold tabular-nums', isActive ? 'text-mirror-light' : 'text-muted')} title={`${fresh} new in the last hour`}>
+                        {/* A signal dot while the desk has headlines from the last hour. */}
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />
                         {fresh}
                         <span className="sr-only">{` new in the last hour`}</span>
                       </span>
@@ -192,7 +190,7 @@ function SiteNav() {
         })}
       </ul>
 
-      <div className="mt-5 border-t border-rule pt-3">
+      <div className="mt-3 border-t border-rule pt-3 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2">
         <NavLink to="/account" className={rowState}>
           {({ isActive }) => (
             <>
