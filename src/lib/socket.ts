@@ -8,7 +8,9 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
-export type LiveMessage = { t: string; d?: any }
+/** 'poll' (the For you timeline's polls) also carries the poll's id at the top: { t: 'poll', id, d: { id } }. */
+export type PollMessage = { t: 'poll'; id: number; d: { id: number } }
+export type LiveMessage = { t: string; d?: any; id?: number } | PollMessage
 export type SocketStatus = 'connecting' | 'live' | 'offline'
 
 export function createSocket(path: string, hello?: () => unknown) {

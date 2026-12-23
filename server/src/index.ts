@@ -49,6 +49,8 @@ import { startLeads } from './leads/engine'
 // Headlines from around the web (public, from GNews)
 import { headlinesRoutes } from './headlines/routes'
 import { startHeadlines } from './headlines/engine'
+import { timelineRoutes } from './timeline/routes'
+import { startPolls } from './polls/service'
 import { startMorningEdition } from './mail/schedule'
 import { pruneOld } from './prune'
 
@@ -222,6 +224,8 @@ await app.register(async (api) => {
   await api.register(leadsRoutes)
   // Headlines from around the web (server/src/headlines): GET /headlines, and its status for staff.
   await api.register(headlinesRoutes)
+  // The For you timeline and reader polls (server/src/timeline, server/src/polls)
+  await api.register(timelineRoutes)
   // Readiness through the websites (for an outside monitor): the answer only, nothing internal.
   api.get('/ready', async (_req, reply) => {
     const ok = !stopping && (await databaseAnswers())
@@ -251,6 +255,8 @@ await startTv()
 await startLeads()
 // Headlines from around the web (server/src/headlines)
 await startHeadlines()
+// The daily pulse poll (server/src/polls/service.ts)
+startPolls()
 
 // The morning email, sent on its own each day when MORNING_EDITION=true (server/src/mail/schedule.ts)
 startMorningEdition(app.log)

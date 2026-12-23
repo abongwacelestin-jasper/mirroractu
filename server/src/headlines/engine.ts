@@ -353,9 +353,9 @@ export async function deskTops(per = 3): Promise<{ configured: boolean; images: 
 
 /* ---------- One headline's own page ---------- */
 
-type ItemRow = { id: string; url: string; title: string; description: string | null; image: string | null; source_name: string | null; source_url: string | null; published_at: Date | null; lang: string | null; country: string | null; lists: string[]; first_seen: Date; last_seen: Date }
+export type ItemRow = { id: string; url: string; title: string; description: string | null; image: string | null; source_name: string | null; source_url: string | null; published_at: Date | null; lang: string | null; country: string | null; lists: string[]; first_seen: Date; last_seen: Date }
 
-const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
+export const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
   publicItem({ id: r.id, title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url }, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, lang: r.lang, description: r.description, image: r.image, country: r.country }, images)
 
 /**

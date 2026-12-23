@@ -16,6 +16,7 @@ import { WebTrendsAdmin } from './webtrends'
 import { useLive, useLiveStatus as useDashboardLive, usePresenceKeeper } from './live'
 import { AccountMenu, GoItem, GoTo, Menu as DropMenu } from './navbar'
 import { Lightbulb } from 'lucide-react' // News leads
+import { Vote } from 'lucide-react' // Reader polls
 
 // The Engagement page carries the map outlines, so it is loaded only when opened.
 const Visits = React.lazy(() => import('./visits').then((m) => ({ default: m.Visits })))
@@ -24,6 +25,8 @@ const Engagement = React.lazy(() => import('./engagement').then((m) => ({ defaul
 const Moderation = React.lazy(() => import('./moderation').then((m) => ({ default: m.Moderation })))
 // News leads (staff only), loaded when opened.
 const Leads = React.lazy(() => import('./leads').then((m) => ({ default: m.Leads })))
+// Reader polls for the For you timeline.
+const Polls = React.lazy(() => import('./polls').then((m) => ({ default: m.Polls })))
 import { Account, Audit, InboxView, Overview, Staff, Stories, Subscribers, Wire } from './views'
 import { Edition } from './edition'
 
@@ -58,12 +61,13 @@ export const useAdmin = () => useContext(AdminContext)
 type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | 'stories' | 'edition' | 'wire' | 'inbox' | 'subscribers' | 'email' | 'staff' | 'audit' | 'account' | 'comments'
   // News leads
   | 'leads'
+  | 'polls'
 type NavItem = { id: TabId; label: string; Icon: typeof BarChart3 }
 /** News leads: placed in the Newsroom group, after Web trends (see NAV below). */
 const LEADS_ITEM: NavItem = { id: 'leads', label: 'Leads', Icon: Lightbulb }
 const NAV: { group: string; admin?: boolean; items: NavItem[] }[] = [
   { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, LEADS_ITEM, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
-  { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'comments', label: 'Comments', Icon: MessageSquare }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
+  { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'comments', label: 'Comments', Icon: MessageSquare }, { id: 'polls', label: 'Polls', Icon: Vote }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
   { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
   { group: 'You', items: [{ id: 'account', label: 'Your account', Icon: KeyRound }] },
 ]
@@ -84,6 +88,7 @@ const TITLES: Record<TabId, [string, string]> = {
   audit: ['Audit log', 'Who changed what, and when'],
   account: ['Your account', 'Password and session'],
   // News leads
+  polls: ['Polls', 'Questions for readers in the For you timeline'],
   leads: ['Leads', 'What other outlets report, for editors to check and report themselves'],
 }
 
@@ -290,6 +295,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               {current.id === 'audit' && <Audit />}
               {current.id === 'account' && <Account onSignOut={signOut} />}
               {/* News leads */}
+              {current.id === 'polls' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Polls /></React.Suspense>}
               {current.id === 'leads' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Leads /></React.Suspense>}
             </main>
 

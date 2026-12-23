@@ -67,6 +67,8 @@ COPY server/ ./
 COPY src/data /app/src/data
 # Citation formats, shared with the website (server/src/seo.ts). It imports nothing else.
 COPY src/lib/cite.ts /app/src/lib/cite.ts
+# The For you timeline's API contract, shared with the website (types only).
+COPY src/live/timelineApi.ts /app/src/live/timelineApi.ts
 RUN npm run typecheck && npm run build && npm prune --omit=dev
 
 # ---------- 3. The image that runs ----------

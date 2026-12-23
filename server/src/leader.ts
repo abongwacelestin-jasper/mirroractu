@@ -22,6 +22,7 @@ export const LOCKS = {
   headlines: 778214,
   weather: 778303,
   housekeeping: 778400,
+  polls: 778401,
 } as const
 
 let client: pg.Client | null = null

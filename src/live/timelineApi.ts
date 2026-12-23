@@ -32,6 +32,10 @@ export type TimelineHeadline = {
   country: string | null
   /** Desks whose lists it appeared in ('africa', 'business'…), first first. Empty for edition-only. */
   desks: string[]
+  /** Published comments on its discussion (/news/:id), 0 when none. */
+  comments: number
+  /** Like/dislike counts, as GET /headlines/reactions gives them. */
+  reactions: { up: number; down: number }
 }
 
 export type TimelinePage = {
