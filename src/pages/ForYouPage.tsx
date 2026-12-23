@@ -123,12 +123,17 @@ export function ForYouPage() {
   }, [headlines, polls, ours, sportNow.length, !!trend, talk?.length, mode])
 
   const note = (kind: SignalKind, h: TimelineHeadline) => aff.note(kind, h.desks, h.source.name)
+  // The pulse line: how much has come in over the last hour, from how many outlets. Real counts only.
+  const all = tl.pages.flat()
+  const hourAgo = Date.now() - 3600_000
+  const lastHour = all.filter((h) => h.publishedAt && Date.parse(h.publishedAt) > hourAgo).length
+  const outlets = new Set(all.map((h) => h.source.name).filter(Boolean)).size
 
   return (
     <div className="bg-paper">
-      <Container className="grid gap-x-12 pb-16 pt-6 sm:pt-9 lg:grid-cols-[minmax(0,660px)_minmax(0,300px)] lg:justify-center">
+      <Container className="grid gap-x-12 pb-16 pt-5 sm:pt-7 lg:grid-cols-[minmax(0,640px)_minmax(0,300px)] lg:justify-center">
         <div className="min-w-0">
-          <Header streak={streak.days} newSince={newSince} firstVisit={!since.current} country={country.name} />
+          <Header streak={streak.days} newSince={newSince} firstVisit={!since.current} country={country.name} lastHour={lastHour} outlets={outlets} />
           <ModeBar mode={mode} setMode={setMode} />
           <NewPosts count={tl.waiting.length} onShow={() => {
             tl.showWaiting()
@@ -174,7 +179,7 @@ export function ForYouPage() {
         </div>
 
         <aside className="hidden lg:block" aria-label="Your timeline">
-          <div className="sticky top-[82px] space-y-6 pt-[124px]">
+          <div className="sticky top-[82px] space-y-5">
             <StreakCard days={streak.days} best={streak.best} />
             <InterestsCard aff={aff} />
           </div>
@@ -186,20 +191,27 @@ export function ForYouPage() {
 
 /* ---------- Top of the page ---------- */
 
-function Header({ streak, newSince, firstVisit, country }: { streak: number; newSince: number; firstVisit: boolean; country: string }) {
+function Header({ streak, newSince, firstVisit, country, lastHour, outlets }: { streak: number; newSince: number; firstVisit: boolean; country: string; lastHour: number; outlets: number }) {
+  const line = firstVisit
+    ? `The newest from the ${country} edition and every desk. It leans towards what you read.`
+    : newSince > 0
+      ? `${newSince} new ${newSince === 1 ? 'post' : 'posts'} since your last visit. Your place is marked.`
+      : 'You are up to date. New posts appear at the top as they come in.'
   return (
     <header className="sm:pl-[64px]">
-      <h1 className="font-display text-[clamp(40px,7vw,64px)] font-extrabold leading-[0.95] tracking-[-0.045em] text-ink">For you</h1>
-      <p className="mt-3 max-w-[52ch] font-serif text-[18px] leading-[1.45] text-muted">
-        {firstVisit
-          ? `Everything happening now, newest first, from the ${country} edition and every desk. The more you read, the more it leans towards what you follow.`
-          : newSince > 0
-            ? `${newSince} new ${newSince === 1 ? 'post' : 'posts'} since your last visit. Your place is marked below.`
-            : 'Nothing new since your last visit yet. Here is what is current.'}
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <h1 className="font-display text-[clamp(34px,5vw,46px)] font-extrabold leading-none tracking-[-0.045em] text-ink">For you</h1>
+        {lastHour > 0 && (
+          <p className="flex items-center gap-2 pb-1 text-[13.5px] font-semibold text-ink">
+            <LiveDot />
+            {`${lastHour} in the last hour${outlets > 1 ? `, from ${outlets} outlets` : ''}`}
+          </p>
+        )}
+      </div>
+      <p className="mt-2 max-w-[56ch] text-[15px] leading-snug text-muted">{line}</p>
       {streak > 1 && (
         <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-signal-wash px-3 py-1 text-[13.5px] font-semibold text-signal-deep lg:hidden">
-          <Flame className="size-4" aria-hidden="true" /> {streak} days in a row
+          <Flame className="size-4" aria-hidden="true" /> {`${streak} days in a row`}
         </p>
       )}
     </header>
@@ -214,8 +226,8 @@ const MODES: { id: Mode; label: string }[] = [
 
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-6 bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
-      <div role="tablist" aria-label="Show" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-rule py-1.5 sm:py-2.5 sm:pl-[64px]">
+    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
+      <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 sm:scroll-pl-[64px] [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)] sm:pl-[64px]">
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -227,9 +239,9 @@ function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) 
               window.scrollTo({ top: 0 })
             }}
             className={twMerge(
-              'flex min-h-10 flex-none items-center rounded-full px-3.5 text-[14px] font-semibold transition-colors sm:min-h-0 sm:py-1.5 duration-150',
+              'flex min-h-10 flex-none snap-start items-center rounded-full px-3.5 text-[14px] font-semibold transition-colors sm:min-h-9 duration-150',
               mode === m.id ? 'bg-ink text-white' : 'text-muted hover:bg-paper-2 hover:text-ink',
-              m.id === 'latest' && 'mr-2'
+              m.id === 'latest' && 'relative mr-3 after:absolute after:-right-2 after:top-1/2 after:h-4 after:w-px after:-translate-y-1/2 after:bg-rule-strong after:content-[""]'
             )}
           >
             {m.label}
@@ -290,7 +302,7 @@ function HeadlinePost({ h, images, note }: { h: TimelineHeadline; images: boolea
   const desk = h.desks.map((d) => getCategory(d)).find(Boolean)
   const pic = images && !!h.image && !noPic
   return (
-    <Row stamp={<Stamp at={h.publishedAt} />} className="border-b border-rule">
+    <Row stamp={<Stamp at={h.publishedAt} />} className="border-b border-rule py-4 sm:py-5">
       <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
         <OutletIcon h={h} size={20} />
         <span className="truncate font-semibold text-ink" translate="no">{h.source.name ?? 'Another outlet'}</span>
@@ -307,10 +319,10 @@ function HeadlinePost({ h, images, note }: { h: TimelineHeadline; images: boolea
           <span className="sr-only"> (from {h.source.name ?? 'another outlet'})</span>
         </Link>
       </h2>
-      {h.description && <p className="mt-1.5 line-clamp-3 font-serif text-[16.5px] leading-[1.5] text-muted" lang={h.lang ?? undefined}>{h.description}</p>}
+      {h.description && <p className="mt-1.5 line-clamp-2 font-serif text-[16.5px] leading-[1.5] text-muted" lang={h.lang ?? undefined}>{h.description}</p>}
       {pic && (
-        <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={() => note('open', h)} className="mt-3 block">
-          <HeadlineImage h={h} ratio="aspect-[16/9]" onFail={() => setNoPic(true)} />
+        <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={() => note('open', h)} className="mt-3 block overflow-hidden rounded-[10px]">
+          <HeadlineImage h={h} ratio="aspect-[2/1]" onFail={() => setNoPic(true)} />
         </Link>
       )}
       <div className="mt-3 flex items-center gap-x-0.5 sm:gap-x-1">
@@ -573,51 +585,79 @@ function Notice({ title, body, children }: { title: string; body: string; childr
 
 function StreakCard({ days, best }: { days: number; best: number }) {
   // The last seven days, today last: lit for each day of the current run.
-  const week = Array.from({ length: 7 }, (_, i) => 6 - i < days)
+  const today = new Date()
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today)
+    d.setDate(today.getDate() - (6 - i))
+    return { on: 6 - i < days, today: i === 6, label: new Intl.DateTimeFormat('en', { weekday: 'narrow' }).format(d) }
+  })
   return (
-    <section aria-labelledby="ft-streak" className="rounded-[6px] bg-ink p-5 text-white">
-      <h2 id="ft-streak" className="flex items-baseline gap-2">
-        <span className="font-display text-[44px] font-extrabold leading-none tracking-[-0.04em] tabular-nums">{days}</span>
-        <span className="text-[15px] font-semibold text-mirror-light">{days === 1 ? 'day' : 'days in a row'}</span>
-      </h2>
-      <div className="mt-3 flex gap-1.5" aria-hidden="true">
-        {week.map((on, i) => <span key={i} className={twMerge('h-2 flex-1 rounded-full', on ? 'bg-signal' : 'bg-white/12')} />)}
+    <section aria-labelledby="ft-streak" className="rounded-[10px] bg-ink p-5 text-white">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="ft-streak" className="flex items-baseline gap-2">
+          <Flame className="size-5 self-center text-signal" aria-hidden="true" />
+          <span className="font-display text-[34px] font-extrabold leading-none tracking-[-0.04em] tabular-nums">{days}</span>
+          <span className="text-[14.5px] font-semibold text-mirror-light">{days === 1 ? 'day reading' : 'days in a row'}</span>
+        </h2>
+        {best > days && <span className="text-[12.5px] text-mirror">{`Best ${best}`}</span>}
       </div>
-      <p className="mt-3 text-[13.5px] leading-snug text-mirror">{days <= 1 ? 'Come back tomorrow to start a run.' : `Your best is ${best} ${best === 1 ? 'day' : 'days'}. Open For you tomorrow to keep it going.`}</p>
+      <ol className="mt-4 grid grid-cols-7 gap-1.5" aria-label="This week">
+        {week.map((d, i) => (
+          <li key={i} className="flex flex-col items-center gap-1.5">
+            <span className={twMerge('h-2 w-full rounded-full', d.on ? 'bg-signal' : 'bg-white/12', d.today && !d.on && 'ring-1 ring-signal')} />
+            <span className={twMerge('text-[11.5px] font-semibold', d.today ? 'text-white' : 'text-mirror')}>{d.label}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-[13.5px] leading-snug text-mirror-light">{days <= 1 ? 'Read again tomorrow and this becomes a run.' : 'Open For you tomorrow to keep it going.'}</p>
     </section>
   )
 }
 
+/**
+ * The reader's say over the mix. Each desk is a chip: tap once for more of it, again for less,
+ * again to leave it to what they read. What the timeline has learned shows as the chip's fill.
+ */
 function InterestsCard({ aff }: { aff: ReturnType<typeof useAffinity> }) {
   const level = (d: string) => aff.scores.desk[d] ?? 0
-  const sorted = [...CATEGORIES].sort((a, b) => level(b.id) - level(a.id))
+  const leaning = CATEGORIES.filter((c) => level(c.id) >= 2).sort((a, b) => level(b.id) - level(a.id)).slice(0, 2)
+  const cycle = (id: string, v: number) => aff.setDesk(id, v >= 2 ? -6 : v <= -2 ? 0 : 6)
   return (
-    <section aria-labelledby="ft-interests">
-      <h2 id="ft-interests" className="text-[17px] font-bold text-ink">What you see more of</h2>
-      <p className="mt-1 text-[13.5px] leading-snug text-muted">Learned from what you open, like and discuss, kept in this browser only. Adjust it here.</p>
-      <ul className="mt-3 divide-y divide-rule border-y border-rule">
-        {sorted.map((c) => {
+    <section aria-labelledby="ft-interests" className="rounded-[10px] bg-white p-5 ring-1 ring-rule">
+      <h2 id="ft-interests" className="text-[16.5px] font-bold tracking-[-0.01em] text-ink">Tune your timeline</h2>
+      <p className="mt-1 text-[13.5px] leading-snug text-muted">
+        {leaning.length ? `Leaning towards ${leaning.map((c) => c.name).join(' and ')}. Tap a desk to change it.` : 'Tap a desk for more of it, twice for less.'}
+      </p>
+      <ul className="mt-3.5 flex flex-wrap gap-1.5">
+        {CATEGORIES.map((c) => {
           const v = level(c.id)
-          const w = Math.round(((Math.max(-10, Math.min(10, v)) + 10) / 20) * 100)
+          const state = v >= 2 ? 'more' : v <= -2 ? 'less' : 'auto'
           return (
-            <li key={c.id} className="flex items-center gap-2 py-2">
-              <span className="w-[72px] flex-none text-[14px] font-semibold text-ink">{c.name}</span>
-              <span aria-hidden="true" className="relative h-1.5 flex-1 rounded-full bg-paper-2">
-                <span className="absolute inset-y-0 left-1/2 w-px bg-rule-strong" />
-                <span className={twMerge('absolute inset-y-0 rounded-full', v >= 0 ? 'left-1/2 bg-ink' : 'right-1/2 bg-faint')} style={{ width: `${Math.abs(w - 50)}%` }} />
-              </span>
-              <button type="button" onClick={() => aff.setDesk(c.id, v - 3)} className="rounded-full p-1 text-muted hover:bg-paper-2 hover:text-ink" aria-label={`Less ${c.name}`}><Minus className="size-3.5" /></button>
-              <button type="button" onClick={() => aff.setDesk(c.id, v + 3)} className="rounded-full p-1 text-muted hover:bg-paper-2 hover:text-ink" aria-label={`More ${c.name}`}><Plus className="size-3.5" /></button>
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => cycle(c.id, v)}
+                aria-label={`${c.name}: ${state === 'more' ? 'more of it' : state === 'less' ? 'less of it' : 'as you read'}`}
+                className={twMerge(
+                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors duration-150',
+                  state === 'more' && 'bg-ink text-white hover:bg-ink-3',
+                  state === 'less' && 'bg-paper text-faint line-through decoration-faint hover:text-muted',
+                  state === 'auto' && 'text-ink ring-1 ring-rule-strong hover:ring-ink'
+                )}
+              >
+                {state === 'more' ? <Plus className="size-3.5" aria-hidden="true" /> : state === 'less' ? <Minus className="size-3.5" aria-hidden="true" /> : null}
+                {c.name}
+              </button>
             </li>
           )
         })}
       </ul>
       {aff.learned && (
-        <button type="button" onClick={aff.reset} className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted hover:text-ink">
+        <button type="button" onClick={aff.reset} className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted hover:text-ink">
           <RotateCcw className="size-3.5" aria-hidden="true" /> Start again
         </button>
       )}
-      <div className="mt-5"><NotOurs small /></div>
+      <div className="mt-4 border-t border-rule pt-3.5"><NotOurs small /></div>
     </section>
   )
 }
