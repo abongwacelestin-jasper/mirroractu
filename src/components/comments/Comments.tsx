@@ -533,7 +533,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
 
           {!page && !error && <div className="shimmer mt-6 h-40 rounded-[10px] bg-paper-2" />}
           {page && forest.length === 0 && open && (
-            <div className="mt-6 flex gap-4 rounded-[12px] border border-dashed border-rule-strong px-5 py-5">
+            <div className="mt-6 flex gap-3 rounded-[12px] border border-dashed border-rule-strong px-4 py-4 sm:gap-4 sm:px-5 sm:py-5">
               <MessageSquare className="mt-0.5 size-6 flex-none text-signal" aria-hidden="true" />
               <div>
                 <p className="text-[18px] font-semibold tracking-[-0.01em]">Start the discussion</p>
@@ -877,7 +877,7 @@ function SignedOut({ prompt, onSignIn }: { prompt: string; onSignIn: () => void 
           {prompt}
         </button>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule bg-paper/60 px-3.5 py-2.5">
-          <p className="min-w-0 flex-1 text-[13px] text-muted">Sign in to join. We email you a link: no password.</p>
+          <p className="min-w-[11rem] flex-1 text-[13.5px] leading-snug text-muted">Sign in to join. We email you a link: no password.</p>
           <Button size="sm" variant="ink" onClick={onSignIn}>Sign in to comment</Button>
         </div>
       </div>

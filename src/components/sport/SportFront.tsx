@@ -128,7 +128,9 @@ function MatchHero({ pick, sample }: { pick: Pick; sample: boolean }) {
     const form = formOf(team)
     return (
       <div className={twMerge('flex min-w-0 flex-col gap-2.5', align === 'end' ? 'items-end text-right' : 'items-start')}>
-        <TeamBadge team={team} logo={logo ?? crestOf(c, team)} size={76} plate className="max-sm:!size-14" />
+        {/* Two sizes, not one scaled by CSS: the lettered badge sizes its letters from `size`. */}
+        <TeamBadge team={team} logo={logo ?? crestOf(c, team)} size={76} plate className="max-sm:!hidden" />
+        <TeamBadge team={team} logo={logo ?? crestOf(c, team)} size={56} plate className="sm:!hidden" />
         <p className="max-w-full text-[clamp(18px,1.9vw,26px)] font-bold leading-[1.05] tracking-[-0.03em]">{team}</p>
         {row && (
           <p className="text-[12.5px] tabular-nums text-mirror-light">
@@ -283,7 +285,7 @@ export function MatchStrip() {
           <span className="flex items-center gap-2">{live.length > 0 && <LiveDot />}{live.length ? 'Live now' : 'Today and next'}</span>
           <span className="text-[12px] font-normal text-mirror">{live.length ? `${live.length} in play` : `${rows.length} matches`}</span>
         </h2>
-        <ul className="no-scrollbar -mx-[18px] flex min-w-0 flex-1 snap-x overflow-x-auto px-[18px] sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]">
+        <ul className="no-scrollbar -mx-[18px] flex min-w-0 flex-1 snap-x scroll-px-[18px] overflow-x-auto px-[18px] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]">
           {rows.map(({ c, m }) => {
             const scored = hasScore(m) && m.status !== 'scheduled'
             const homeWon = m.status === 'ft' && scored && m.hs! > m.as!
