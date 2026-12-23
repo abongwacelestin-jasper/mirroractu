@@ -10,7 +10,7 @@
 import pg from 'pg'
 
 import { config } from './config'
-import { q } from './db'
+import { pgSsl, q } from './db'
 
 export type BusMessage = { t: string; d?: unknown }
 const handlers = new Set<(m: BusMessage) => void>()
@@ -27,15 +27,19 @@ export function onBus(fn: (m: BusMessage) => void) {
   return () => handlers.delete(fn)
 }
 
+let busConnected = false
+export const busListening = () => busConnected
+
 /** Keep one connection listening, reconnecting if it drops. */
 export async function listenToBus() {
-  const client = new pg.Client({ connectionString: config.databaseUrl, ssl: /sslmode=require|\.proxy\.rlwy\.net/.test(config.databaseUrl) ? { rejectUnauthorized: false } : undefined })
+  const client = new pg.Client({ connectionString: config.databaseUrl, ssl: pgSsl, keepAlive: true })
   let retried = false
   const retry = () => {
     if (retried) return
     retried = true
+    busConnected = false
     client.end().catch(() => {})
-    setTimeout(() => listenToBus().catch(() => {}), 3000)
+    setTimeout(() => listenToBus().catch(() => {}), 3000).unref()
   }
   client.on('error', retry)
   client.on('end', retry)
@@ -50,6 +54,7 @@ export async function listenToBus() {
   try {
     await client.connect()
     await client.query('LISTEN ma_live')
+    busConnected = true
   } catch {
     retry()
   }

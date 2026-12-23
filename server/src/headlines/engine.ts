@@ -22,13 +22,14 @@
  * knows is in the database (headline_lists, and leads_state / leads_usage under
  * "gnews:headlines"), so a restart carries on where it left off.
  */
-import type pg from 'pg'
 import { createHash } from 'node:crypto'
 
 import { bump, cached } from '../cache'
 import { publish } from '../bus'
 import { config } from '../config'
-import { one, pool, q } from '../db'
+import { one, q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
 import { DayLimit, KeyRefused, RateLimited } from '../leads/common'
 import { fetchGNews } from '../leads/gnews'
 import { accountUsedToday, budgetLeft, countUsage, usageToday } from '../leads/usage'
@@ -38,7 +39,6 @@ import { AFRICAN_EDITIONS, CREDIT, DESKS, HeadlineItem, ListDef, allLists, byNew
 export const CALLER = 'gnews:headlines'
 const TICK_MS = 5000
 const GAP_MS = 3000
-const LOCK_KEY = 778214
 const HOUR = 3600
 /** Lists readers look at. */
 export const WANTED_S = 1800
@@ -52,7 +52,6 @@ const DESCRIPTION_READ = 1000
 export const KEEP_S = 36 * HOUR
 /** Older than this, a list is shown marked as stale. */
 export const STALE_S = 3 * HOUR
-let leader: pg.PoolClient | null = null
 let lastRequest = 0
 
 export const headlinesOn = () => config.headlines.on && !!config.leads.gnews.apiKey
@@ -100,7 +99,7 @@ async function ensureRows() {
            WHERE jsonb_array_length(items) > 0
              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(items) e WHERE coalesce(e->>'description', e->>'image') IS NOT NULL)) o
      WHERE h.key = o.key`
-  ).catch((e) => console.warn('Headlines: could not bring older lists forward', e?.message ?? e))
+  ).catch((e) => log.warn('Headlines: could not bring older lists forward', e?.message ?? e))
 }
 
 /**
@@ -138,25 +137,7 @@ export async function storeItems(key: string, items: HeadlineItem[], seen = true
   )
 }
 
-async function tryLead() {
-  if (leader) return true
-  const client = await pool.connect()
-  try {
-    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])
-    if (r.rows[0].ok) {
-      leader = client
-      client.on('error', () => {
-        leader = null
-      })
-      console.log('Headlines: this instance is fetching')
-      return true
-    }
-  } catch {
-    /* fall through */
-  }
-  client.release()
-  return false
-}
+const tryLead = () => takeLead(LOCKS.headlines, 'Headlines')
 
 /* ---------- One fetch ---------- */
 
@@ -190,18 +171,18 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
       q('UPDATE leads_state SET last_error = $2, last_error_at = now(), paused_until = now() + make_interval(secs => $3::int), pause_s = $3::int WHERE provider = $1', [CALLER, text, pauseS])
     if (e instanceof DayLimit) {
       await pauseAll(secondsToMidnightUtc() + 120, `Today's quota is used up (${message}). Paused until 00:00 UTC.`)
-      console.warn("Headlines: GNews says today's quota is used up. Paused until 00:00 UTC.")
+      log.warn("Headlines: GNews says today's quota is used up. Paused until 00:00 UTC.")
     } else if (e instanceof RateLimited) {
       const prev = (await one<{ pause_s: number }>('SELECT pause_s FROM leads_state WHERE provider = $1', [CALLER]))?.pause_s ?? 0
       const pause = Math.min(HOUR, Math.max(e.retryAfterS ?? 0, prev ? prev * 2 : 300))
       await pauseAll(pause, `Asked to slow down (${message}). Paused ${Math.round(pause / 60)} min.`)
-      console.warn(`Headlines: GNews asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
+      log.warn(`Headlines: GNews asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
     } else if (e instanceof KeyRefused) {
       await pauseAll(6 * HOUR, `The key was refused (${message}). Check GNEWS_API_KEY.`)
-      console.warn('Headlines: GNews refused the key. Check GNEWS_API_KEY. Trying again in 6 hours.')
+      log.warn('Headlines: GNews refused the key. Check GNEWS_API_KEY. Trying again in 6 hours.')
     } else {
       await q('UPDATE leads_state SET last_error = $2, last_error_at = now() WHERE provider = $1', [CALLER, `${def.key}: ${message}`])
-      if (config.logLevel === 'debug') console.warn(`Headlines: ${def.key} failed: ${message}`)
+      log.warn(`Headlines: ${def.key} failed: ${message}`)
     }
     // This list waits its turn again: ten minutes, then twenty, forty… up to six hours.
     const fails = row.fails + 1
@@ -237,20 +218,20 @@ async function tick() {
 }
 
 export async function startHeadlines() {
-  if (!config.headlines.on) return console.log('Headlines: off (HEADLINES=off)')
-  if (!config.leads.gnews.apiKey) return console.log('Headlines: not connected (GNEWS_API_KEY is not set). Nothing is fetched and the panel is hidden.')
+  if (!config.headlines.on) return log.info('Headlines: off (HEADLINES=off)')
+  if (!config.leads.gnews.apiKey) return log.info('Headlines: not connected (GNEWS_API_KEY is not set). Nothing is fetched and the panel is hidden.')
   await ensureRows()
   let busy = false
   setInterval(() => {
     if (busy) return
     busy = true
     tick()
-      .catch((e) => console.warn('Headlines: tick failed', e?.message ?? e))
+      .catch((e) => log.warn('Headlines: tick failed', e?.message ?? e))
       .finally(() => {
         busy = false
       })
   }, TICK_MS).unref()
-  console.log(`Headlines: engine started (GNews, ${allLists().length} lists, ${config.headlines.budget} requests a day at most)`)
+  log.info(`Headlines: engine started (GNews, ${allLists().length} lists, ${config.headlines.budget} requests a day at most)`)
 }
 
 /* ---------- Demand ---------- */
@@ -504,7 +485,7 @@ export async function topUpSearch(terms: string[]): Promise<number> {
     })
   } catch (e: any) {
     await countUsage(SEARCH_CALLER, 'errors').catch(() => {})
-    if (config.logLevel === 'debug') console.warn('Search top-up failed:', e?.message ?? e)
+    log.warn('Search top-up failed:', e?.message ?? e)
     return 0
   }
 }

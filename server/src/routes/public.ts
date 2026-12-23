@@ -38,6 +38,13 @@ export async function content() {
   return Object.fromEntries(rows.map((r) => [r.key, r.data]))
 }
 
+/** Live wire streams that are open now, so a shutdown can end them instead of waiting on them. */
+const openWireStreams = new Set<import('node:http').ServerResponse>()
+export function closeWireStreams() {
+  for (const res of openWireStreams) res.end()
+  openWireStreams.clear()
+}
+
 export async function publicRoutes(app: FastifyInstance) {
   app.get('/health', async () => ({ ok: true, at: new Date().toISOString(), cache: cacheBackend() }))
 
@@ -173,11 +180,13 @@ export async function publicRoutes(app: FastifyInstance) {
     reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     const send = (event: string, data: unknown) => reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     send('backfill', backfill)
+    openWireStreams.add(reply.raw)
     const off = onWire((item) => send('item', item))
     const beat = setInterval(() => reply.raw.write(': keep-alive\n\n'), 25000)
     req.raw.on('close', () => {
       clearInterval(beat)
       off()
+      openWireStreams.delete(reply.raw)
       streams.all--
       const n = (streams.by.get(ip) ?? 1) - 1
       if (n > 0) streams.by.set(ip, n)

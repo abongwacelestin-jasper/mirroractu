@@ -24,20 +24,19 @@
  * instances does not multiply the requests. Everything it knows is in the database, so a
  * restart carries on where it left off.
  */
-import type pg from 'pg'
 
 import { COUNTRIES, getCountry } from '../../../src/data/geo'
 import { bump, cached } from '../cache'
 import { publish } from '../bus'
 import { config } from '../config'
-import { one, pool, q } from '../db'
+import { one, q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
 import { RateLimited, SOURCES, Source, WebTrend, clusterArticles, sourceById } from './sources'
 
 const TICK_MS = 3000
-const LOCK_KEY = 778201
 const enabledSources = () => SOURCES.filter((s) => config.webTrendsSources.includes(s.id))
 const lastRequest = new Map<string, number>()
-let leader: pg.PoolClient | null = null
 
 /* ---------- Words that must never appear ---------- */
 
@@ -71,25 +70,7 @@ async function ensureRows() {
 }
 
 /** Become the one instance that fetches, if nobody else is. Holds a database lock while it runs. */
-async function tryLead() {
-  if (leader) return true
-  const client = await pool.connect()
-  try {
-    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])
-    if (r.rows[0].ok) {
-      leader = client
-      client.on('error', () => {
-        leader = null
-      })
-      console.log('Web trends: this instance is fetching')
-      return true
-    }
-  } catch {
-    /* fall through */
-  }
-  client.release()
-  return false
-}
+const tryLead = () => takeLead(LOCKS.webTrends, 'Web trends')
 
 /* ---------- One fetch ---------- */
 
@@ -158,11 +139,11 @@ async function fetchOne(source: Source, feed: Feed, slow: number) {
       await q('UPDATE web_trend_sources SET cooldown_s = $2::int, cooldown_until = now() + make_interval(secs => $2::int), gap_ms = $3 WHERE source = $1', [source.id, pause, gap])
       // This feed simply waits its turn again once the pause is over.
       await q('UPDATE web_trend_feeds SET last_error = $3, next_at = now() + make_interval(secs => $4::int) WHERE source = $1 AND country = $2', [source.id, feed.country, `Asked to slow down (${e.message})`, pause + Math.round(Math.random() * 120)])
-      console.warn(`Web trends: ${source.id} asked us to slow down. Pausing ${Math.round(pause / 60)} min, gap now ${Math.round(gap / 1000)}s`)
+      log.warn(`Web trends: ${source.id} asked us to slow down. Pausing ${Math.round(pause / 60)} min, gap now ${Math.round(gap / 1000)}s`)
       return
     }
     await count(source.id, 'errors')
-    if (config.logLevel === 'debug') console.warn(`Web trends: ${source.id} ${feed.country || 'world'} failed:`, e?.cause?.message ?? e?.message ?? e)
+    log.warn(`Web trends: ${source.id} ${feed.country || 'world'} failed:`, e?.cause?.message ?? e?.message ?? e)
     const fails = feed.fails + 1
     // Ten minutes, then twenty, forty… up to six hours. Most failures are a passing network fault.
     const wait = jitter(Math.min(6 * 3600, 600 * 2 ** Math.min(fails - 1, 6)))
@@ -196,7 +177,7 @@ async function tick() {
 
 export async function startWebTrends() {
   if (!config.webTrends) {
-    console.log('Web trends: off (WEB_TRENDS=off)')
+    log.info('Web trends: off (WEB_TRENDS=off)')
     return
   }
   await ensureRows()
@@ -205,12 +186,12 @@ export async function startWebTrends() {
     if (busy) return
     busy = true
     tick()
-      .catch((e) => console.warn('Web trends: tick failed', e?.message ?? e))
+      .catch((e) => log.warn('Web trends: tick failed', e?.message ?? e))
       .finally(() => {
         busy = false
       })
   }, TICK_MS).unref()
-  console.log(`Web trends: engine started (${enabledSources().map((s) => s.id).join(', ')})`)
+  log.info(`Web trends: engine started (${enabledSources().map((s) => s.id).join(', ')})`)
 }
 
 /* ---------- Demand ---------- */

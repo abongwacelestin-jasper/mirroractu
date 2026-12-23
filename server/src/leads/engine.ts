@@ -32,11 +32,12 @@
  * Only one API instance runs the engine at a time (a database lock decides which). The
  * dashboard's Leads page is told whenever something changes (live topic "leads", staff only).
  */
-import type pg from 'pg'
 
 import { publish } from '../bus'
 import { config } from '../config'
-import { one, pool, q } from '../db'
+import { one, q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
 import { DayLimit, KeyRefused, RateLimited } from './common'
 import { Lead } from './newsdata'
 import { PROVIDERS, Provider, allQueries, leadCountries } from './providers'
@@ -45,11 +46,9 @@ import { accountUsedToday, budgetLeft, countUsage, usageToday, usedToday } from 
 export { allQueries, leadCountries }
 
 const TICK_MS = 60000
-const LOCK_KEY = 778212
 const GAP_MS = 4000
 const MAX_PER_ROUND = 6
 const HOUR = 3600
-let leader: pg.PoolClient | null = null
 let lastPurge = 0
 
 export const secondsToMidnightUtc = (now = new Date()) => Math.max(60, Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000))
@@ -75,25 +74,7 @@ async function leftToday(p: Provider) {
 
 /* ---------- Start-up ---------- */
 
-async function tryLead() {
-  if (leader) return true
-  const client = await pool.connect()
-  try {
-    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])
-    if (r.rows[0].ok) {
-      leader = client
-      client.on('error', () => {
-        leader = null
-      })
-      console.log('Leads: this instance is fetching')
-      return true
-    }
-  } catch {
-    /* fall through */
-  }
-  client.release()
-  return false
-}
+const tryLead = () => takeLead(LOCKS.leads, 'Leads')
 
 /* ---------- Storing ---------- */
 
@@ -148,23 +129,23 @@ async function fetchOne(p: Provider, query: unknown) {
       )
     if (e instanceof DayLimit) {
       await fail(secondsToMidnightUtc() + 120, `Today's credits are used up (${message}). Paused until 00:00 UTC.`)
-      console.warn(`Leads: ${p.name} says today's credits are used up. Paused until 00:00 UTC.`)
+      log.warn(`Leads: ${p.name} says today's credits are used up. Paused until 00:00 UTC.`)
       return false
     }
     if (e instanceof RateLimited) {
       const prev = (await one<{ pause_s: number }>('SELECT pause_s FROM leads_state WHERE provider = $1', [p.id]))?.pause_s ?? 0
       const pause = Math.min(HOUR, Math.max(e.retryAfterS ?? 0, prev ? prev * 2 : 300))
       await fail(pause, `Asked to slow down (${message}). Paused ${Math.round(pause / 60)} min.`)
-      console.warn(`Leads: ${p.name} asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
+      log.warn(`Leads: ${p.name} asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
       return false
     }
     if (e instanceof KeyRefused) {
       await fail(6 * HOUR, `The key was refused (${message}). Check ${p.keyVar}.`)
-      console.warn(`Leads: ${p.name} refused the key. Check ${p.keyVar}. Trying again in 6 hours.`)
+      log.warn(`Leads: ${p.name} refused the key. Check ${p.keyVar}. Trying again in 6 hours.`)
       return false
     }
     await fail(null, message)
-    if (config.logLevel === 'debug') console.warn(`Leads: ${p.name} query ${p.describe(query)} failed: ${message}`)
+    log.warn(`Leads: ${p.name} query ${p.describe(query)} failed: ${message}`)
     return true
   }
 }
@@ -202,7 +183,7 @@ async function tick() {
   // Providers run side by side: one being slow or paused never holds up the other.
   const results = await Promise.allSettled(live().map((p) => round(p)))
   results.forEach((r, i) => {
-    if (r.status === 'rejected') console.warn(`Leads: ${live()[i]?.name ?? 'a provider'} round failed`, r.reason?.message ?? r.reason)
+    if (r.status === 'rejected') log.warn(`Leads: ${live()[i]?.name ?? 'a provider'} round failed`, r.reason?.message ?? r.reason)
   })
 }
 
@@ -211,22 +192,22 @@ export const leadsTick = () => tick()
 
 export async function startLeads() {
   const on = live()
-  if (!on.length) return console.log(`Leads: not connected (${PROVIDERS.map((p) => p.keyVar).join(' and ')} are not set). Nothing is fetched.`)
+  if (!on.length) return log.info(`Leads: not connected (${PROVIDERS.map((p) => p.keyVar).join(' and ')} are not set). Nothing is fetched.`)
   for (const p of on) await q('INSERT INTO leads_state (provider) VALUES ($1) ON CONFLICT DO NOTHING', [p.id])
   let busy = false
   const run = () => {
     if (busy) return
     busy = true
     tick()
-      .catch((e) => console.warn('Leads: tick failed', e?.message ?? e))
+      .catch((e) => log.warn('Leads: tick failed', e?.message ?? e))
       .finally(() => {
         busy = false
       })
   }
   setInterval(run, TICK_MS).unref()
   setTimeout(run, 5000).unref()
-  for (const p of on) console.log(`Leads: engine started (${p.name}, ${p.queries().length} queries, ${p.budget()} requests a day at most)`)
-  for (const p of PROVIDERS.filter((x) => !x.connected())) console.log(`Leads: ${p.name} not connected (${p.keyVar} is not set).`)
+  for (const p of on) log.info(`Leads: engine started (${p.name}, ${p.queries().length} queries, ${p.budget()} requests a day at most)`)
+  for (const p of PROVIDERS.filter((x) => !x.connected())) log.info(`Leads: ${p.name} not connected (${p.keyVar} is not set).`)
 }
 
 /* ---------- For the dashboard ---------- */

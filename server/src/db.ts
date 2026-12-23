@@ -5,12 +5,20 @@ import pg from 'pg'
 
 import { config } from './config'
 
+// Managed Postgres (Railway and others) needs TLS from outside its private network.
+export const pgSsl = /sslmode=require|\.proxy\.rlwy\.net/.test(config.databaseUrl) ? { rejectUnauthorized: false } : undefined
+
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
-  max: 10,
-  // Managed Postgres (Railway and others) needs TLS from outside its private network.
-  ssl: /sslmode=require|\.proxy\.rlwy\.net/.test(config.databaseUrl) ? { rejectUnauthorized: false } : undefined,
+  // Connections for queries only: the engines' leader locks and the LISTEN connections have their own.
+  max: Math.max(2, Number(process.env.PG_POOL_MAX) || 20),
+  // A request waits at most this long for a free connection, then fails instead of hanging.
+  connectionTimeoutMillis: 5000,
+  idleTimeoutMillis: 30000,
+  ssl: pgSsl,
 })
+// An idle connection that drops (database restart, network) must not take the process down.
+pool.on('error', (e) => console.warn('Database: an idle connection failed', e?.message ?? e))
 
 /** Run a query. Values are always passed as parameters, never built into the SQL text. */
 export async function q<T extends pg.QueryResultRow = any>(text: string, params: unknown[] = []): Promise<T[]> {

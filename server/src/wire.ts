@@ -5,7 +5,8 @@
 import pg from 'pg'
 
 import { config } from './config'
-import { one, q } from './db'
+import { one, pgSsl, q } from './db'
+import { log } from './log'
 
 export type WireItem = { id: number; at: string; time: string; desk: string; cat: string; text: string; storyId?: string; kind: string }
 
@@ -28,18 +29,34 @@ export function onWire(fn: (item: WireItem) => void) {
   return () => listeners.delete(fn)
 }
 
-/** Keep one connection listening for new wire items, reconnecting if it drops. */
+let wireConnected = false
+export const wireListening = () => wireConnected
+
+/** Keep one connection listening for new wire items, reconnecting if it drops (once per drop). */
 export async function listenForWire() {
-  const client = new pg.Client({ connectionString: config.databaseUrl, ssl: /sslmode=require|\.proxy\.rlwy\.net/.test(config.databaseUrl) ? { rejectUnauthorized: false } : undefined })
-  const retry = () => setTimeout(() => listenForWire().catch(() => {}), 3000)
+  const client = new pg.Client({ connectionString: config.databaseUrl, ssl: pgSsl, keepAlive: true })
+  let retried = false
+  const retry = () => {
+    if (retried) return
+    retried = true
+    wireConnected = false
+    client.end().catch(() => {})
+    setTimeout(() => listenForWire().catch(() => {}), 3000).unref()
+  }
   client.on('error', retry)
+  client.on('end', retry)
   client.on('notification', async (msg) => {
-    const row = await one('SELECT * FROM wire_items WHERE id = $1', [Number(msg.payload)])
-    if (row) listeners.forEach((fn) => fn(out(row)))
+    try {
+      const row = await one('SELECT * FROM wire_items WHERE id = $1', [Number(msg.payload)])
+      if (row) listeners.forEach((fn) => fn(out(row)))
+    } catch (e: any) {
+      log.warn('Wire: could not read a new item', e?.message ?? e)
+    }
   })
   try {
     await client.connect()
     await client.query('LISTEN wire')
+    wireConnected = true
   } catch {
     retry()
   }

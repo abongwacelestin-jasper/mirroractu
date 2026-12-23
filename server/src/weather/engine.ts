@@ -15,16 +15,16 @@
  * Only one API instance runs the engine at a time (a database lock decides which). Readers
  * never cause a request: the site reads only what is in weather_locations (weatherFor).
  */
-import type pg from 'pg'
 
 import { bump, cached } from '../cache'
 import { config } from '../config'
-import { pool, q } from '../db'
+import { q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
 import { editionsWithoutCity, LOCATIONS, locationFor } from './locations'
 import { CREDIT, Day, Forecast, Now, RateLimited, Refused, fetchForecast, summarise } from './met'
 
 const TICK_MS = 20000
-const LOCK_KEY = 778303
 const PER_TICK = 4
 const GAP_MS = 500
 const MIN_INTERVAL_S = 30 * 60
@@ -32,7 +32,6 @@ const HOUR = 3600
 /** Older than this, the forecast is marked stale. MET updates every hour or so. */
 const STALE_MS = 3 * HOUR * 1000
 
-let leader: pg.PoolClient | null = null
 let pausedUntil = 0
 let pauseS = 0
 
@@ -60,30 +59,12 @@ async function ensureRows() {
   }
 }
 
-async function tryLead() {
-  if (leader) return true
-  const client = await pool.connect()
-  try {
-    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])
-    if (r.rows[0].ok) {
-      leader = client
-      client.on('error', () => {
-        leader = null
-      })
-      console.log('Weather: this instance is fetching')
-      return true
-    }
-  } catch {
-    /* fall through */
-  }
-  client.release()
-  return false
-}
+const tryLead = () => takeLead(LOCKS.weather, 'Weather')
 
 function pause(seconds: number, why: string) {
   pauseS = seconds
   pausedUntil = Date.now() + seconds * 1000
-  console.warn(`Weather: ${why}. Pausing ${Math.round(seconds / 60)} min.`)
+  log.warn(`Weather: ${why}. Pausing ${Math.round(seconds / 60)} min.`)
 }
 
 /** Next ask: after Expires, and at least 30 minutes after this answer. */
@@ -102,7 +83,7 @@ async function fetchOne(row: Row): Promise<boolean> {
       )
       return row.status !== 'ok'
     }
-    if (got.deprecated) console.warn('Weather: MET Norway says this product version is deprecated (203). See api.met.no for its replacement.')
+    if (got.deprecated) log.warn('Weather: MET Norway says this product version is deprecated (203). See api.met.no for its replacement.')
     const changed = shown(got.forecast, loc.tz) !== shown(row.data, loc.tz)
     await q(
       `UPDATE weather_locations SET data = $2::jsonb, status = 'ok', fails = 0, last_error = NULL, fetched_at = now(),
@@ -129,7 +110,7 @@ async function fetchOne(row: Row): Promise<boolean> {
          next_at = greatest(coalesce(expires_at, now()), now() + make_interval(secs => $4::int)) WHERE country = $1`,
       [row.country, fails, message, delay]
     )
-    if (config.logLevel === 'debug' || fails === 3) console.warn(`Weather: ${row.city} failed ${fails} times in a row: ${message}`)
+    log.warn(`Weather: ${row.city} failed ${fails} times in a row: ${message}`)
     return row.status === 'new'
   }
 }
@@ -154,27 +135,27 @@ async function tick() {
 export const weatherTick = () => tick()
 
 export async function startWeather() {
-  if (!config.weather.on) return console.log('Weather: off (WEATHER=off)')
+  if (!config.weather.on) return log.info('Weather: off (WEATHER=off)')
   if (!config.weather.userAgent) {
-    return console.warn('Weather: WEATHER_USER_AGENT is not set. Nothing is fetched and no weather is shown. MET Norway requires a name and contact, e.g. "MirrorActu/1.0 https://mirroractu.net".')
+    return log.warn('Weather: WEATHER_USER_AGENT is not set. Nothing is fetched and no weather is shown. MET Norway requires a name and contact, e.g. "MirrorActu/1.0 https://mirroractu.net".')
   }
-  if (!/https?:\/\/|@/.test(config.weather.userAgent)) console.warn(`Weather: WEATHER_USER_AGENT ("${config.weather.userAgent}") has no web address or email. MET Norway may block it.`)
+  if (!/https?:\/\/|@/.test(config.weather.userAgent)) log.warn(`Weather: WEATHER_USER_AGENT ("${config.weather.userAgent}") has no web address or email. MET Norway may block it.`)
   const missing = editionsWithoutCity()
-  if (missing.length) console.warn(`Weather: no city set for the ${missing.join(', ')} edition(s). Add them to server/src/weather/locations.ts.`)
+  if (missing.length) log.warn(`Weather: no city set for the ${missing.join(', ')} edition(s). Add them to server/src/weather/locations.ts.`)
   await ensureRows()
   let busy = false
   const run = () => {
     if (busy) return
     busy = true
     tick()
-      .catch((e) => console.warn('Weather: tick failed', e?.message ?? e))
+      .catch((e) => log.warn('Weather: tick failed', e?.message ?? e))
       .finally(() => {
         busy = false
       })
   }
   setInterval(run, TICK_MS).unref()
   setTimeout(run, 4000).unref()
-  console.log(`Weather: engine started (MET Norway, ${LOCATIONS.length} cities, as "${config.weather.userAgent}")`)
+  log.info(`Weather: engine started (MET Norway, ${LOCATIONS.length} cities, as "${config.weather.userAgent}")`)
 }
 
 /* ---------- What the site reads ---------- */

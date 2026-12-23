@@ -16,20 +16,19 @@
  * Only one API instance runs the engine at a time (a database lock decides which). Readers never
  * cause a request: the site reads only what is in tv_listings (see routes.ts).
  */
-import type pg from 'pg'
 
 import { bump } from '../cache'
 import { config } from '../config'
-import { pool, q } from '../db'
+import { q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
 import { EDITIONS, Kind, Listing, RateLimited, ZONE, fetchSchedule, zoneDay } from './tvmaze'
 
 const TICK_MS = 2000
 const GAP_MS = 1500
-const LOCK_KEY = 778211
 const HOUR = 3600
 const KINDS: Kind[] = ['broadcast', 'web']
 
-let leader: pg.PoolClient | null = null
 let lastRequest = 0
 let pausedUntil = 0
 let pauseS = 0
@@ -56,25 +55,7 @@ async function ensureRows() {
   }
 }
 
-async function tryLead() {
-  if (leader) return true
-  const client = await pool.connect()
-  try {
-    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])
-    if (r.rows[0].ok) {
-      leader = client
-      client.on('error', () => {
-        leader = null
-      })
-      console.log('TV: this instance is fetching')
-      return true
-    }
-  } catch {
-    /* fall through */
-  }
-  client.release()
-  return false
-}
+const tryLead = () => takeLead(LOCKS.tv, 'TV')
 
 async function fetchOne(row: Row) {
   lastRequest = Date.now()
@@ -100,7 +81,7 @@ async function fetchOne(row: Row) {
     if (e instanceof RateLimited) {
       pauseS = Math.min(HOUR, pauseS ? pauseS * 2 : 60)
       pausedUntil = Date.now() + pauseS * 1000
-      console.warn(`TV: TVmaze asked us to slow down. Pausing ${Math.round(pauseS / 60)} min.`)
+      log.warn(`TV: TVmaze asked us to slow down. Pausing ${Math.round(pauseS / 60)} min.`)
       return
     }
     const fails = row.fails + 1
@@ -111,7 +92,7 @@ async function fetchOne(row: Row) {
       message,
       wait,
     ])
-    if (config.logLevel === 'debug') console.warn(`TV: ${row.country} ${row.day} ${row.kind} failed: ${message}`)
+    log.warn(`TV: ${row.country} ${row.day} ${row.kind} failed: ${message}`)
   }
 }
 
@@ -135,20 +116,20 @@ async function tick() {
 export const tvTick = () => tick()
 
 export async function startTv() {
-  if (!config.tv.on) return console.log('TV listings: off (set TV_LISTINGS=on once TVmaze\'s terms for commercial use are confirmed). No listings are shown.')
+  if (!config.tv.on) return log.info('TV listings: off (set TV_LISTINGS=on once TVmaze\'s terms for commercial use are confirmed). No listings are shown.')
   const countries = tvCountries()
-  if (!countries.length) return console.log('TV listings: no known editions in TV_COUNTRIES. No listings are shown.')
+  if (!countries.length) return log.info('TV listings: no known editions in TV_COUNTRIES. No listings are shown.')
   let busy = false
   const run = () => {
     if (busy) return
     busy = true
     tick()
-      .catch((e) => console.warn('TV: tick failed', e?.message ?? e))
+      .catch((e) => log.warn('TV: tick failed', e?.message ?? e))
       .finally(() => {
         busy = false
       })
   }
   setInterval(run, TICK_MS).unref()
   setTimeout(run, 3000).unref()
-  console.log(`TV listings: engine started (TVmaze, ${countries.length} editions)`)
+  log.info(`TV listings: engine started (TVmaze, ${countries.length} editions)`)
 }

@@ -25,11 +25,13 @@ import { notifyStories } from './indexnow'
 import { checkConfig, config } from './config'
 import { migrate, pool, q, waitForDb } from './db'
 import { adminRoutes } from './routes/admin'
-import { publicRoutes } from './routes/public'
+import { closeWireStreams, publicRoutes } from './routes/public'
 import { REMOVED_SAMPLE_SLUGS, backfillCountries, seed } from './seed'
-import { listenForWire } from './wire'
+import { listenForWire, wireListening } from './wire'
 import { startWebTrends } from './webtrends/engine'
-import { listenToBus } from './bus'
+import { busListening, listenToBus } from './bus'
+import { LOCKS, leaderStatus, releaseLeader, tryLead } from './leader'
+import { setLogger } from './log'
 import { liveRoutes, startLive } from './live'
 import { sportRoutes } from './sport/routes'
 import { startSport } from './sport/engine'
@@ -106,7 +108,31 @@ const app = Fastify({
   bodyLimit: 64 * 1024,
   // Slow or stalled callers are cut off rather than holding a connection open.
   requestTimeout: 30_000,
+  // On shutdown, open connections (live streams, keep-alive) are closed rather than waited for.
+  forceCloseConnections: true,
 })
+// The engines and listeners write to the same log as the requests.
+setLogger({ info: (m) => app.log.info(m), warn: (m) => app.log.warn(m), error: (m) => app.log.error(m) })
+
+/* ---------- Shutdown ---------- */
+// Registered first, so a deploy that stops the API while it is still starting stops it cleanly too.
+const timers: NodeJS.Timeout[] = []
+let stopping = false
+async function shutdown(signal: string) {
+  if (stopping) return
+  stopping = true
+  app.log.info(`${signal}: shutting down`)
+  // Whatever happens below, the process is gone within ten seconds.
+  setTimeout(() => process.exit(1), 10_000).unref()
+  timers.forEach(clearTimeout)
+  closeWireStreams()
+  // Frees the engines' locks at once, so another instance can take over the fetching.
+  await releaseLeader()
+  await app.close().catch((e) => app.log.warn(`Shutdown: ${e?.message ?? e}`))
+  await pool.end().catch(() => {})
+  process.exit(0)
+}
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void shutdown(signal))
 
 await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, crossOriginResourcePolicy: { policy: 'same-site' } })
 await app.register(cookie)
@@ -141,7 +167,43 @@ app.setErrorHandler((err: any, req, reply) => {
 })
 
 // The same health path as the two websites, so one health check setting fits every service.
+// Liveness only: the process answers. /readyz says whether it can serve.
 app.get('/healthz', async () => 'ok\n')
+
+/** Whether the database answers within two seconds. */
+async function databaseAnswers() {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([pool.query('SELECT 1'), new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 2000)))])
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+// Readiness, for the private network only (the websites pass on /api/ alone): the database, the
+// query pool, the listeners, which engine locks this instance holds, and each engine's last good fetch.
+app.get('/readyz', { config: { rateLimit: false } }, async (_req, reply) => {
+  const db = !stopping && (await databaseAnswers())
+  const engines = db
+    ? await q(
+        `SELECT (SELECT max(last_ok_at) FROM leads_state WHERE provider <> 'gnews:headlines') AS leads,
+                (SELECT last_ok_at FROM leads_state WHERE provider = 'gnews:headlines') AS headlines,
+                (SELECT max(fetched_at) FROM web_trend_feeds) AS web_trends,
+                (SELECT max(fetched_at) FROM sport_feeds) AS sport,
+                (SELECT max(fetched_at) FROM weather_locations) AS weather,
+                (SELECT max(fetched_at) FROM tv_listings) AS tv`
+      ).then((r) => r[0], () => null)
+    : null
+  return reply.code(db ? 200 : 503).send({
+    ok: db,
+    pool: { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
+    listeners: { bus: busListening(), wire: wireListening() },
+    leader: leaderStatus(),
+    engines,
+  })
+})
 
 await app.register(async (api) => {
   await api.register(liveRoutes)
@@ -158,6 +220,11 @@ await app.register(async (api) => {
   await api.register(leadsRoutes)
   // Headlines from around the web (server/src/headlines): GET /headlines, and its status for staff.
   await api.register(headlinesRoutes)
+  // Readiness through the websites (for an outside monitor): the answer only, nothing internal.
+  api.get('/ready', async (_req, reply) => {
+    const ok = !stopping && (await databaseAnswers())
+    return reply.code(ok ? 200 : 503).send({ ok })
+  })
 }, { prefix: '/api/v1' })
 
 await waitForDb()
@@ -183,26 +250,25 @@ await startLeads()
 // Headlines from around the web (server/src/headlines)
 await startHeadlines()
 
-// Housekeeping: drop expired sessions hourly, and readership events after 90 days.
-setInterval(() => {
-  q('DELETE FROM sessions WHERE expires_at < now()').catch(() => {})
-  q('DELETE FROM events WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]).catch(() => {})
-  q("DELETE FROM web_trend_usage WHERE day < current_date - 30").catch(() => {})
-  q("DELETE FROM sport_usage WHERE day < current_date - 30").catch(() => {})
-  q('DELETE FROM emails WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]).catch(() => {})
-  // A confirmation email nobody answered within 30 days: forget the address.
-  q("DELETE FROM subscribers WHERE status = 'pending' AND confirm_sent_at < now() - interval '30 days'").catch(() => {})
-}, 3600_000).unref()
+// Housekeeping: drop expired sessions, and readership events after 90 days. A minute after
+// start, then hourly, on one instance only.
+async function housekeeping() {
+  if (!(await tryLead(LOCKS.housekeeping, 'Housekeeping'))) return
+  const jobs: [string, string, unknown[]][] = [
+    ['expired sessions', 'DELETE FROM sessions WHERE expires_at < now()', []],
+    ['old events', 'DELETE FROM events WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]],
+    ['old web trend usage', 'DELETE FROM web_trend_usage WHERE day < current_date - 30', []],
+    ['old sport usage', 'DELETE FROM sport_usage WHERE day < current_date - 30', []],
+    ['old emails', 'DELETE FROM emails WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]],
+    // A confirmation email nobody answered within 30 days: forget the address.
+    ['unconfirmed subscribers', "DELETE FROM subscribers WHERE status = 'pending' AND confirm_sent_at < now() - interval '30 days'", []],
+  ]
+  for (const [what, sql, params] of jobs) await q(sql, params).catch((e) => app.log.warn(`Housekeeping: could not remove ${what}: ${e?.message ?? e}`))
+}
+const runHousekeeping = () => void housekeeping().catch((e) => app.log.warn(`Housekeeping failed: ${e?.message ?? e}`))
+timers.push(setTimeout(runHousekeeping, 60_000).unref(), setInterval(runHousekeeping, 3600_000).unref())
 
 // '::' accepts both IPv4 and IPv6. Private networks on some hosts (Railway) are IPv6 only.
 await app.listen({ port: config.port, host: '::' })
 console.log(`MirrorActu API listening on :${config.port}`)
 console.log(config.resendApiKey ? `Email: Resend connected, sending as ${config.mailFrom}` : 'Email: not connected (RESEND_API_KEY is not set). Nothing will be sent.')
-
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(signal, async () => {
-    await app.close()
-    await pool.end()
-    process.exit(0)
-  })
-}

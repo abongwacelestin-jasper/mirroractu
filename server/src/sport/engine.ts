@@ -30,21 +30,20 @@
  * Only one API instance runs the engine at a time (a database lock decides which). Readers
  * never cause a request: the site reads only what is in sport_feeds (see board.ts).
  */
-import type pg from 'pg'
 
 import { publish } from '../bus'
 import { bump } from '../cache'
 import { config } from '../config'
-import { one, pool, q } from '../db'
+import { one, q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
 import { diffMatches } from './changes'
 import { detailPass } from './details'
 import { DayLimit, FeedDef, Got, Kind, Match, PROVIDERS, Provider, ProviderId, RateLimited, Standing, Unsupported, remaining, wantedFeeds } from './providers'
 import { snapshotTable, storeResults } from './store'
 
 const TICK_MS = 15000
-const LOCK_KEY = 778202
 const lastRequest = new Map<string, number>()
-let leader: pg.PoolClient | null = null
 
 const MIN = 60
 const HOUR = 3600
@@ -76,25 +75,7 @@ async function ensureRows() {
 }
 
 /** Become the one instance that fetches, if nobody else is. Holds a database lock while it runs. */
-async function tryLead() {
-  if (leader) return true
-  const client = await pool.connect()
-  try {
-    const r = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_KEY])
-    if (r.rows[0].ok) {
-      leader = client
-      client.on('error', () => {
-        leader = null
-      })
-      console.log('Sport: this instance is fetching')
-      return true
-    }
-  } catch {
-    /* fall through */
-  }
-  client.release()
-  return false
-}
+const tryLead = () => takeLead(LOCKS.sport, 'Sport')
 
 /* ---------- When matches are on ---------- */
 
@@ -189,7 +170,7 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
       await afterLive(provider, feed, old as Match[], items as Match[])
     }
     // Kept for the analytics, from this same answer. A failure here must not fail the fetch.
-    await keepForAnalytics(provider, feed, got, old, changed).catch((e) => console.warn(`Sport: could not keep ${feed.kind} ${feed.competition} for the analytics (${e?.message ?? e})`))
+    await keepForAnalytics(provider, feed, got, old, changed).catch((e) => log.warn(`Sport: could not keep ${feed.kind} ${feed.competition} for the analytics (${e?.message ?? e})`))
     if (changed || merged || status !== row.status) await bump('sport')
     // A clean answer lifts any slow-down.
     await q('UPDATE sport_providers SET pause_s = 0 WHERE provider = $1 AND pause_s > 0 AND (paused_until IS NULL OR paused_until < now())', [provider.id])
@@ -200,7 +181,7 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
       await count(provider.id, 'limited')
       // Until a couple of minutes past 00:00 UTC, when the allowance starts again.
       await q('UPDATE sport_providers SET paused_until = now() + make_interval(secs => $2::int), reason = $3 WHERE provider = $1', [provider.id, secondsToMidnightUtc() + 120, message])
-      console.warn(`Sport: ${provider.label} says today's requests are used up. Paused until 00:00 UTC.`)
+      log.warn(`Sport: ${provider.label} says today's requests are used up. Paused until 00:00 UTC.`)
       return true
     }
     if (e instanceof RateLimited) {
@@ -208,13 +189,13 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
       const prev = (await one<{ pause_s: number }>('SELECT pause_s FROM sport_providers WHERE provider = $1', [provider.id]))?.pause_s ?? 0
       const pause = Math.min(HOUR, Math.max(e.retryAfterS ?? 0, prev ? prev * 2 : 60))
       await q('UPDATE sport_providers SET pause_s = $2::int, paused_until = now() + make_interval(secs => $2::int), reason = $3 WHERE provider = $1', [provider.id, pause, message])
-      console.warn(`Sport: ${provider.label} asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
+      log.warn(`Sport: ${provider.label} asked us to slow down. Pausing ${Math.round(pause / 60)} min.`)
       return true
     }
     if (e instanceof Unsupported) {
       await q(`UPDATE sport_feeds SET status = 'unsupported', fails = 0, last_error = $4, next_at = now() + interval '1 day' WHERE ${where}`, [...key, message])
       if (row.status !== 'unsupported') await bump('sport')
-      console.warn(`Sport: ${provider.label} ${feed.kind} ${feed.competition} is not covered by the plan (${message})`)
+      log.warn(`Sport: ${provider.label} ${feed.kind} ${feed.competition} is not covered by the plan (${message})`)
       return false
     }
     await count(provider.id, 'errors')
@@ -222,7 +203,7 @@ async function fetchOne(provider: Provider, feed: FeedDef, row: Row, liveEvery: 
     // Five minutes, then ten, twenty… up to six hours. Most failures are a passing network fault.
     const wait = jitter(Math.min(6 * HOUR, 300 * 2 ** Math.min(fails - 1, 7)))
     await q(`UPDATE sport_feeds SET status = CASE WHEN jsonb_array_length(data) > 0 THEN status ELSE 'error' END, fails = $4, last_error = $5, next_at = now() + make_interval(secs => $6::int) WHERE ${where}`, [...key, fails, message, wait])
-    if (config.logLevel === 'debug') console.warn(`Sport: ${provider.label} ${feed.kind} ${feed.competition} failed: ${message}`)
+    log.warn(`Sport: ${provider.label} ${feed.kind} ${feed.competition} failed: ${message}`)
     return false
   } finally {
     const left = remaining.get(provider.id)
@@ -339,7 +320,7 @@ async function tick() {
     })
   )
   // Match detail (TheSportsDB v2) for matches in play or just over, with what the minute leaves.
-  if (feeds.some((f) => f.provider === 'thesportsdb') && !paused.has('thesportsdb')) await detailPass().catch((e) => console.warn('Sport: match detail pass failed', e?.message ?? e))
+  if (feeds.some((f) => f.provider === 'thesportsdb') && !paused.has('thesportsdb')) await detailPass().catch((e) => log.warn('Sport: match detail pass failed', e?.message ?? e))
 }
 
 /** One pass of the loop, for checks. The running engine calls it every 15 seconds. */
@@ -347,24 +328,24 @@ export const sportTick = () => tick()
 
 export async function startSport() {
   const feeds = wantedFeeds()
-  if (!config.sport.on) return console.log('Sport: off (SPORT=off)')
-  if (!feeds.length) return console.log('Sport: not connected (no APISPORTS_KEY, FOOTBALL_DATA_TOKEN or THESPORTSDB_KEY). No sport data is shown.')
+  if (!config.sport.on) return log.info('Sport: off (SPORT=off)')
+  if (!feeds.length) return log.info('Sport: not connected (no APISPORTS_KEY, FOOTBALL_DATA_TOKEN or THESPORTSDB_KEY). No sport data is shown.')
   if (config.production && config.sport.thesportsdbKey === '123' && feeds.some((f) => f.provider === 'thesportsdb'))
-    console.warn('Sport: THESPORTSDB_KEY is the public test key, which is for development only. The live site needs a Small Business key.')
+    log.warn('Sport: THESPORTSDB_KEY is the public test key, which is for development only. The live site needs a Small Business key.')
   await ensureRows()
   let busy = false
   const run = () => {
     if (busy) return
     busy = true
     tick()
-      .catch((e) => console.warn('Sport: tick failed', e?.message ?? e))
+      .catch((e) => log.warn('Sport: tick failed', e?.message ?? e))
       .finally(() => {
         busy = false
       })
   }
   setInterval(run, TICK_MS).unref()
   setTimeout(run, 3000).unref()
-  console.log(`Sport: engine started (${[...new Set(feeds.map((f) => PROVIDERS[f.provider].label))].join(', ')})`)
+  log.info(`Sport: engine started (${[...new Set(feeds.map((f) => PROVIDERS[f.provider].label))].join(', ')})`)
 }
 
 /* ---------- For the dashboard ---------- */
