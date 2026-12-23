@@ -70,6 +70,11 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'Fares, stays, events and services from MirrorActu’s advertisers, with prices in your currency. Advertising, clearly labelled and kept apart from the newsroom.',
     keywords: ['flight deals', 'cheap flights from Kigali', 'Kigali to Nairobi flights', 'East Africa flights', 'hotel deals', 'lodge stays', 'events in Kigali', 'business banking', 'travel offers', 'airline fares'],
   },
+  '/flights': {
+    title: 'Flights live: departures, arrivals and planes overhead',
+    description: 'Flights seen leaving and arriving at Kigali and other African airports, the aircraft overhead now, and the airlines and routes flown this week. Observed data, with its source and age.',
+    keywords: ['Kigali airport flights', 'Kigali departures', 'Kigali arrivals', 'flights today', 'flight tracker', 'planes overhead', 'RwandAir flights', 'Nairobi airport flights', 'East Africa flights', 'live flight data'],
+  },
   '/search': {
     title: 'Search MirrorActu: stories, videos, photos and dates',
     description: 'Search MirrorActu stories, videos, photos, topics and dates.',

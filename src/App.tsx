@@ -41,6 +41,7 @@ const ForYouPage = page(() => import('@/pages/ForYouPage'), 'ForYouPage')
 const StandardsPage = page(() => import('@/pages/StandardsPage'), 'StandardsPage')
 const OffersPage = page(() => import('@/pages/OffersPage'), 'OffersPage')
 const OfferPage = page(() => import('@/pages/OffersPage'), 'OfferPage')
+const FlightsPage = page(() => import('@/pages/FlightsPage'), 'FlightsPage')
 const TrendsPage = page(() => import('@/pages/TrendsPage'), 'TrendsPage')
 const SearchPage = page(() => import('@/pages/SearchPage'), 'SearchPage')
 // Other outlets' headlines, each on a page of its own (not our reporting).
@@ -62,7 +63,7 @@ function pageFor(path: string) {
   if (!first) return HomePage
   const fixed: Record<string, { preload: () => Promise<unknown> }> = {
     story: StoryPage, news: NewsPage, search: SearchPage, live: LivePage, trends: TrendsPage, brief: BriefPage,
-    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, account: AccountPage, community: CommunityPage,
+    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, flights: FlightsPage, account: AccountPage, community: CommunityPage,
   }
   if (fixed[first]) return fixed[first]
   if (first === 'newsletter' && second) return NewsletterPage
@@ -142,6 +143,8 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="account/:action" element={<AccountPage />} />
           <Route path="community" element={<CommunityPage />} />
           {/* Advertiser offers only when switched on (VITE_HOUSE_ADS, see lib/features.ts). */}
+          {/* Live flight data, not advertising: on whether or not the offers pages are. */}
+          <Route path="flights" element={<FlightsPage />} />
           {OFFERS && <Route path="offers" element={<OffersPage />} />}
           {OFFERS && <Route path="offers/:category" element={<OffersPage />} />}
           {OFFERS && <Route path="offers/:category/:offerId" element={<OfferPage />} />}

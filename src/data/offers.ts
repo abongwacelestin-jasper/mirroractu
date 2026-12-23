@@ -296,6 +296,8 @@ export const findOffer = (category: string | undefined, offerId: string | undefi
 
 export type Airline = {
   id: string
+  /** ICAO airline code, as callsigns begin (RWD464), to match live flight data */
+  icao: string
   name: string
   /** One factual line about the airline */
   about: string
@@ -308,6 +310,7 @@ export type Airline = {
 export const AIRLINES: Airline[] = [
   {
     id: 'rwandair',
+    icao: 'RWD',
     name: 'RwandAir',
     about: 'Rwanda’s national airline, based at Kigali International Airport.',
     hub: 'Kigali (KGL)',
@@ -316,6 +319,7 @@ export const AIRLINES: Airline[] = [
   },
   {
     id: 'kenya-airways',
+    icao: 'KQA',
     name: 'Kenya Airways',
     about: 'Kenya’s national airline. It links Kigali with its hub in Nairobi.',
     hub: 'Nairobi (NBO)',
@@ -324,6 +328,7 @@ export const AIRLINES: Airline[] = [
   },
   {
     id: 'ethiopian-airlines',
+    icao: 'ETH',
     name: 'Ethiopian Airlines',
     about: 'Ethiopia’s national airline. It flies to Kigali from Addis Ababa, with onward connections across Africa.',
     hub: 'Addis Ababa (ADD)',

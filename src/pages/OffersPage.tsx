@@ -6,9 +6,9 @@ import { twMerge } from 'tailwind-merge'
 
 import { AdTag } from '@/components/ads/AdSlot'
 import { EmailField } from '@/components/layout/Footer'
-import { Container, Hl, PageHeader, TextLink } from '@/components/ui'
+import { Container, Hl, LiveDot, PageHeader, TextLink } from '@/components/ui'
 import type { Media } from '@/data/media'
-import { ADVERTISERS, AIRLINES, Advertiser, FLIGHT_GALLERY, OFFER_CATEGORIES, Offer, OfferCategoryId, airlinesOn, findOffer, offerPath, offersPath } from '@/data/offers'
+import { ADVERTISERS, Advertiser, OFFER_CATEGORIES, Offer, OfferCategoryId, airlinesOn, findOffer, offerPath, offersPath } from '@/data/offers'
 import { api } from '@/lib/api'
 import { useMoney } from '@/lib/money'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -180,7 +180,7 @@ export function OffersPage() {
                 <HowItWorks advertiser={a} />
               </React.Fragment>
             ))}
-            {current.id === 'flights' && <Airlines />}
+            {current.id === 'flights' && <LiveFlightsLink />}
             <OtherCategories except={current.id} />
           </>
         ) : (
@@ -198,6 +198,7 @@ export function OffersPage() {
                     <TextLink to={offersPath(c.id)} className="-mb-2 whitespace-nowrap py-2 text-[14.5px]">All {c.name.toLowerCase()}</TextLink>
                   </div>
                   <div className="space-y-8">{list.map((a) => <AdvertiserBlock key={a.id} advertiser={a} />)}</div>
+                  {c.id === 'flights' && <LiveFlightsLink />}
                 </section>
               )
             })}
@@ -210,42 +211,19 @@ export function OffersPage() {
 }
 
 /**
- * Reference, not advertising: the real airlines that fly from Kigali, with their aircraft.
- * They have not paid to appear and the placeholder fares on this page are not theirs.
+ * Not advertising: a way across to the live Flights page (/flights), which shows what real
+ * airlines were seen flying, with its source and age. Kept apart from the advertiser offers.
  */
-function Airlines() {
+function LiveFlightsLink() {
   return (
-    <section id="airlines" aria-label="Airlines flying from Kigali" className="mt-14 scroll-mt-40">
-      <div className="border-t-2 border-ink pt-4">
-        <h2 className="text-[26px] font-extrabold tracking-[-0.03em]">Airlines flying from Kigali</h2>
-        <p className="mt-1.5 max-w-[80ch] text-[14.5px] text-muted">
-          <span className="mr-2 inline-block bg-paper-2 px-1.5 py-[3px] font-mono text-[10.5px] uppercase leading-none tracking-[0.14em] text-ink">Reference</span>
-          For information, not an advert. These airlines have not paid to appear and the fares above are not theirs. Routes and timetables change, so check with the airline.
-        </p>
-      </div>
-      <ul className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {AIRLINES.map((a) => (
-          <li key={a.id} data-reveal className="group flex flex-col border border-rule bg-white">
-            <Photo image={a.image} ratio="aspect-[16/9]" />
-            <div className="flex flex-1 flex-col p-4">
-              <h3 className="text-[22px] leading-tight">{a.name}</h3>
-              <p className="mt-1 text-[14.5px] text-muted">{a.about}</p>
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-rule pt-3 text-[13.5px]">
-                <dt className="text-muted">Hub</dt><dd>{a.hub}</dd>
-                <dt className="text-muted">From Kigali</dt>
-                <dd>{a.routes.length ? ADVERTISERS.flatMap((x) => x.offers).filter((o) => a.routes.includes(o.id)).map((o) => o.title.replace('Kigali to ', '')).join(', ') : a.hub.split(' (')[0]}</dd>
-              </dl>
-              <p className="mt-auto pt-3 text-[11.5px] leading-snug text-muted">
-                File photo: {a.image.alt}. <a href={a.image.page} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{a.image.credit}, {a.image.licence}</a>
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
-        {FLIGHT_GALLERY.map((m) => <Photo key={m.src} image={m} ratio="aspect-[2/1]" credit className="group" />)}
-      </div>
-    </section>
+    <Link to="/flights" className="group mt-14 flex flex-wrap items-center justify-between gap-4 bg-ink p-5 text-white sm:p-6">
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 text-[13px] text-mirror-light"><LiveDot /> Live data, not advertising</span>
+        <span className="mt-1.5 block text-[24px] font-bold leading-tight tracking-[-0.03em] sm:text-[28px]"><Hl>Flights seen at Kigali today</Hl></span>
+        <span className="mt-1 block max-w-[60ch] text-[14.5px] text-mirror-light">Departures and arrivals observed by tracking data, the aircraft overhead now, and the airlines and routes flown this week.</span>
+      </span>
+      <span className="flex items-center gap-1.5 text-[15px] font-semibold text-signal">Open Flights live <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" /></span>
+    </Link>
   )
 }
 
@@ -438,7 +416,7 @@ export function OfferPage() {
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2"><TextLink to="/offers/flights#airlines" className="text-[13.5px]">All airlines at Kigali</TextLink></p>
+                  <p className="mt-2"><TextLink to="/flights#airlines" className="text-[13.5px]">Airlines seen at Kigali, live</TextLink></p>
                 </section>
               )}
 

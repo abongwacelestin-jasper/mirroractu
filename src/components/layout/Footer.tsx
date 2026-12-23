@@ -78,6 +78,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
               <li><FootLink to="/brief">The Brief</FootLink></li>
               <li><FootLink to="/coming-up">Coming up</FootLink></li>
               <li><FootLink to="/live">Live data</FootLink></li>
+              <li><FootLink to="/flights">Flights live</FootLink></li>
               <li><FootLink to="/community">Community</FootLink></li>
               <li><FootLink to="/saved">Saved stories</FootLink></li>
               {OFFERS && <li><FootLink to="/offers">Offers (advertising)</FootLink></li>}
