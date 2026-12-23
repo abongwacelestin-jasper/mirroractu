@@ -134,13 +134,12 @@ export function ForYouPage() {
 
   return (
     <div className="bg-paper">
-      <Container className="grid gap-x-10 pb-16 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[232px_minmax(0,1fr)_320px]">
+      <Container className="grid gap-x-10 pb-16 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[208px_minmax(0,1fr)_300px]">
         {/* Left: where to look, and how the timeline is moving. Wide screens only. */}
         <aside className="hidden xl:block" aria-label="Desks">
-          <div className="sticky top-[82px] space-y-5">
-            <DeskNav mode={mode} setMode={setMode} />
+          <div className="sticky top-[82px] space-y-4">
+            <DeskNav mode={mode} setMode={setMode} aff={aff} />
             <Pulse items={all} />
-            <StreakCard days={streak.days} best={streak.best} />
           </div>
         </aside>
 
@@ -199,10 +198,11 @@ export function ForYouPage() {
 
         {/* Right: what is moving on the web, and the reader's say over the mix. */}
         <aside className="hidden lg:block" aria-label="Your timeline">
-          <div className="sticky top-[82px] space-y-5">
-            <div className="xl:hidden"><StreakCard days={streak.days} best={streak.best} /></div>
-            <TrendsRail max={6} className="rounded-[10px] bg-white p-5 ring-1 ring-rule" />
-            <InterestsCard aff={aff} />
+          <div className="sticky top-[82px] space-y-4">
+            <StreakCard days={streak.days} best={streak.best} />
+            <TrendsRail max={5} className="rounded-[10px] bg-white p-4 ring-1 ring-rule" />
+            <div className="xl:hidden"><InterestsCard aff={aff} /></div>
+            <div className="hidden xl:block"><NotOurs small /></div>
           </div>
         </aside>
       </Container>
@@ -600,15 +600,22 @@ function Notice({ title, body, children }: { title: string; body: string; childr
 
 /* ---------- The side columns ---------- */
 
-/** The desks as a list, for wide screens: all of them in view, no scrolling. */
-function DeskNav({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
+/**
+ * The desks as a list, for wide screens: all in view, no scrolling. Each desk also carries the
+ * reader's say over the mix (more of it, less of it, or as they read), so there is one list, not two.
+ */
+function DeskNav({ mode, setMode, aff }: { mode: Mode; setMode: (m: Mode) => void; aff: ReturnType<typeof useAffinity> }) {
+  const level = (d: string) => aff.scores.desk[d] ?? 0
   return (
     <nav aria-label="Show">
-      <ul role="tablist" className="space-y-0.5">
+      <ul role="tablist" className="space-y-px">
         {MODES.map((m) => {
           const on = mode === m.id
+          const desk = m.id !== 'for-you' && m.id !== 'latest'
+          const v = desk ? level(m.id) : 0
+          const tune = v >= 2 ? 'more' : v <= -2 ? 'less' : 'auto'
           return (
-            <li key={m.id} className={m.id === 'latest' ? 'mb-2 border-b border-rule pb-2' : undefined}>
+            <li key={m.id} className={twMerge('group relative flex items-center', m.id === 'latest' && 'mb-1.5 border-b border-rule pb-1.5')}>
               <button
                 type="button"
                 role="tab"
@@ -618,16 +625,38 @@ function DeskNav({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) 
                   window.scrollTo({ top: 0 })
                 }}
                 className={twMerge(
-                  'relative flex w-full items-center rounded-full px-3 py-2 text-left text-[15px] font-semibold transition-colors duration-150',
-                  on ? 'bg-ink text-white' : 'text-muted hover:bg-paper-2 hover:text-ink'
+                  'flex h-8 w-full items-center rounded-full px-3 text-left text-[14px] font-semibold transition-colors duration-150',
+                  on ? 'bg-ink text-white' : 'text-muted hover:bg-paper-2 hover:text-ink',
+                  tune === 'less' && !on && 'text-faint'
                 )}
               >
                 {m.label}
               </button>
+              {desk && (
+                <button
+                  type="button"
+                  onClick={() => aff.setDesk(m.id, tune === 'more' ? -6 : tune === 'less' ? 0 : 6)}
+                  title={tune === 'more' ? `Showing more ${m.label}. Tap for less.` : tune === 'less' ? `Showing less ${m.label}. Tap to reset.` : `More ${m.label}`}
+                  aria-label={`${m.label}: ${tune === 'more' ? 'more of it' : tune === 'less' ? 'less of it' : 'as you read'}. Change`}
+                  className={twMerge(
+                    'absolute right-1 flex size-6 items-center justify-center rounded-full text-[12px] transition-[opacity,background-color] duration-150',
+                    tune === 'auto' ? 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100' : 'opacity-100',
+                    tune === 'more' ? 'bg-signal text-ink' : on ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-paper-2 text-muted hover:bg-ink hover:text-white'
+                  )}
+                >
+                  {tune === 'less' ? <Minus className="size-3.5" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />}
+                </button>
+              )}
             </li>
           )
         })}
       </ul>
+      <p className="mt-2 px-3 text-[12px] leading-snug text-faint">Use + on a desk to see more of it.</p>
+      {aff.learned && (
+        <button type="button" onClick={aff.reset} className="mt-1 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-muted hover:text-ink">
+          <RotateCcw className="size-3" aria-hidden="true" /> Start again
+        </button>
+      )}
     </nav>
   )
 }
@@ -649,9 +678,9 @@ function Pulse({ items }: { items: TimelineHeadline[] }) {
   if (total < 3) return null
   const top = Math.max(...hours)
   return (
-    <section aria-labelledby="ft-pulse" className="rounded-[10px] bg-white p-4 ring-1 ring-rule">
-      <h2 id="ft-pulse" className="flex items-center gap-2 text-[14px] font-bold text-ink"><LiveDot /> {hours[11] ? `${hours[11]} in the last hour` : `${total} in the last 12 hours`}</h2>
-      <div className="mt-3 flex h-14 items-end gap-[3px]" role="img" aria-label={`Posts per hour over the last 12 hours: ${hours.join(', ')}`}>
+    <section aria-labelledby="ft-pulse" className="rounded-[10px] bg-white p-3.5 ring-1 ring-rule">
+      <h2 id="ft-pulse" className="flex items-center gap-2 text-[13.5px] font-bold text-ink"><LiveDot /> {hours[11] ? `${hours[11]} in the last hour` : `${total} in the last 12 hours`}</h2>
+      <div className="mt-2.5 flex h-10 items-end gap-[3px]" role="img" aria-label={`Posts per hour over the last 12 hours: ${hours.join(', ')}`}>
         {hours.map((n, i) => (
           <span key={i} className={twMerge('flex-1 rounded-t-[2px] transition-[height] duration-500', i === 11 ? 'bg-signal' : 'bg-ink/15')} style={{ height: `${Math.max(6, (n / top) * 100)}%` }} />
         ))}
@@ -672,16 +701,16 @@ function StreakCard({ days, best }: { days: number; best: number }) {
     return { on: 6 - i < days, today: i === 6, label: new Intl.DateTimeFormat('en', { weekday: 'narrow' }).format(d) }
   })
   return (
-    <section aria-labelledby="ft-streak" className="rounded-[10px] bg-ink p-5 text-white">
+    <section aria-labelledby="ft-streak" className="rounded-[10px] bg-ink p-4 text-white">
       <div className="flex items-center justify-between gap-3">
         <h2 id="ft-streak" className="flex items-baseline gap-2">
           <Flame className="size-5 self-center text-signal" aria-hidden="true" />
-          <span className="font-display text-[34px] font-extrabold leading-none tracking-[-0.04em] tabular-nums">{days}</span>
+          <span className="font-display text-[28px] font-extrabold leading-none tracking-[-0.04em] tabular-nums">{days}</span>
           <span className="text-[14.5px] font-semibold text-mirror-light">{days === 1 ? 'day reading' : 'days in a row'}</span>
         </h2>
         {best > days && <span className="text-[12.5px] text-mirror">{`Best ${best}`}</span>}
       </div>
-      <ol className="mt-4 grid grid-cols-7 gap-1.5" aria-label="This week">
+      <ol className="mt-3 grid grid-cols-7 gap-1.5" aria-label="This week">
         {week.map((d, i) => (
           <li key={i} className="flex flex-col items-center gap-1.5">
             <span className={twMerge('h-2 w-full rounded-full', d.on ? 'bg-signal' : 'bg-white/12', d.today && !d.on && 'ring-1 ring-signal')} />
@@ -689,7 +718,7 @@ function StreakCard({ days, best }: { days: number; best: number }) {
           </li>
         ))}
       </ol>
-      <p className="mt-3 text-[13.5px] leading-snug text-mirror-light">{days <= 1 ? 'Read again tomorrow and this becomes a run.' : 'Open For you tomorrow to keep it going.'}</p>
+      <p className="mt-2.5 text-[13px] leading-snug text-mirror-light">{days <= 1 ? 'Read again tomorrow and this becomes a run.' : 'Open For you tomorrow to keep it going.'}</p>
     </section>
   )
 }
@@ -703,12 +732,12 @@ function InterestsCard({ aff }: { aff: ReturnType<typeof useAffinity> }) {
   const leaning = CATEGORIES.filter((c) => level(c.id) >= 2).sort((a, b) => level(b.id) - level(a.id)).slice(0, 2)
   const cycle = (id: string, v: number) => aff.setDesk(id, v >= 2 ? -6 : v <= -2 ? 0 : 6)
   return (
-    <section aria-labelledby="ft-interests" className="rounded-[10px] bg-white p-5 ring-1 ring-rule">
+    <section aria-labelledby="ft-interests" className="rounded-[10px] bg-white p-4 ring-1 ring-rule">
       <h2 id="ft-interests" className="text-[16.5px] font-bold tracking-[-0.01em] text-ink">Tune your timeline</h2>
       <p className="mt-1 text-[13.5px] leading-snug text-muted">
         {leaning.length ? `Leaning towards ${leaning.map((c) => c.name).join(' and ')}. Tap a desk to change it.` : 'Tap a desk for more of it, twice for less.'}
       </p>
-      <ul className="mt-3.5 flex flex-wrap gap-1.5">
+      <ul className="mt-3 flex flex-wrap gap-1.5">
         {CATEGORIES.map((c) => {
           const v = level(c.id)
           const state = v >= 2 ? 'more' : v <= -2 ? 'less' : 'auto'
@@ -719,7 +748,7 @@ function InterestsCard({ aff }: { aff: ReturnType<typeof useAffinity> }) {
                 onClick={() => cycle(c.id, v)}
                 aria-label={`${c.name}: ${state === 'more' ? 'more of it' : state === 'less' ? 'less of it' : 'as you read'}`}
                 className={twMerge(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors duration-150',
+                  'inline-flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-semibold transition-colors duration-150',
                   state === 'more' && 'bg-ink text-white hover:bg-ink-3',
                   state === 'less' && 'bg-paper text-faint line-through decoration-faint hover:text-muted',
                   state === 'auto' && 'text-ink ring-1 ring-rule-strong hover:ring-ink'
