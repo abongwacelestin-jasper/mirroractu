@@ -264,13 +264,13 @@ function Compare({ advertiser }: { advertiser: Advertiser }) {
     <section aria-label={`Compare ${advertiser.name} offers`} data-reveal className="mt-14">
       <h2 className="border-t-2 border-ink pt-4 text-[26px] font-extrabold tracking-[-0.03em]">Compare at a glance</h2>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-[14.5px]">
+        <table className="w-full min-w-[720px] border-collapse text-[14.5px] xl:min-w-0 xl:table-fixed xl:text-[13.5px]">
           <thead>
             <tr className="align-bottom">
-              <th className="w-[130px] pb-2 text-left text-[13px] font-medium text-muted"><span className="sr-only">Detail</span></th>
+              <th className="w-[130px] xl:w-[92px] pb-2 text-left text-[13px] font-medium text-muted"><span className="sr-only">Detail</span></th>
               {advertiser.offers.map((o) => (
-                <th key={o.id} className="pb-2 pl-4 text-left">
-                  <Link to={offerPath(advertiser, o)} className="group block text-[16px] font-semibold leading-tight"><Hl>{o.title}</Hl></Link>
+                <th key={o.id} className="pb-2 pl-4 xl:pl-3 text-left">
+                  <Link to={offerPath(advertiser, o)} className="group block text-[16px] xl:text-[14.5px] font-semibold leading-tight"><Hl>{o.title}</Hl></Link>
                 </th>
               ))}
             </tr>
@@ -279,18 +279,18 @@ function Compare({ advertiser }: { advertiser: Advertiser }) {
             <tr className="border-t border-ink bg-paper/60">
               <th className="py-2.5 pl-2 text-left text-[13px] font-medium text-muted">Price</th>
               {advertiser.offers.map((o) => (
-                <td key={o.id} className="py-2.5 pl-4"><b className="text-[18px] font-extrabold tabular-nums"><CountUp value={money.price(o.price)} /></b><span className="block text-[12px] text-muted">{o.priceNote}{money.from(o.price) && <span translate="no"> · {money.from(o.price)}</span>}</span></td>
+                <td key={o.id} className="py-2.5 pl-4 xl:pl-3"><b className="text-[18px] xl:text-[15px] font-extrabold tabular-nums"><CountUp value={money.price(o.price)} /></b><span className="block text-[12px] text-muted">{o.priceNote}{money.from(o.price) && <span translate="no"> · {money.from(o.price)}</span>}</span></td>
               ))}
             </tr>
             {labels.map((label) => (
               <tr key={label} className="border-t border-rule align-top">
                 <th className="py-2.5 pl-2 text-left text-[13px] font-medium text-muted">{label}</th>
-                {advertiser.offers.map((o) => <td key={o.id} className="py-2.5 pl-4">{o.facts.find((f) => f[0] === label)?.[1] ?? '—'}</td>)}
+                {advertiser.offers.map((o) => <td key={o.id} className="py-2.5 pl-4 xl:pl-3">{o.facts.find((f) => f[0] === label)?.[1] ?? '—'}</td>)}
               </tr>
             ))}
             <tr className="border-t border-rule align-top">
               <th className="py-2.5 pl-2 text-left text-[13px] font-medium text-muted">Conditions</th>
-              {advertiser.offers.map((o) => <td key={o.id} className="py-2.5 pl-4 text-[13.5px] text-muted">{o.terms}</td>)}
+              {advertiser.offers.map((o) => <td key={o.id} className="py-2.5 pl-4 xl:pl-3 text-[13.5px] text-muted">{o.terms}</td>)}
             </tr>
           </tbody>
         </table>

@@ -34,7 +34,7 @@ export function NearYou() {
       {near.scope === 'region' && <p className="-mt-1.5 mb-3 text-[13.5px] text-muted">Nothing filed from {country.name} today, so here is your region.</p>}
       <ul className="no-scrollbar -mx-[18px] flex snap-x scroll-px-[18px] gap-4 overflow-x-auto px-[18px] sm:mx-0 sm:scroll-px-0 sm:px-0">
         {near.stories.map((s) => (
-          <li key={s.id} className={near.stories.length < 3 ? 'min-w-0 flex-1' : 'w-[230px] flex-none snap-start sm:w-[250px]'}>
+          <li key={s.id} className={near.stories.length < 3 ? 'min-w-0 flex-1' : 'w-[230px] flex-none snap-start sm:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] xl:w-[calc((100%-2rem)/3)]'}>
             <Link to={storyPath(s.id)} className="group block">
               <StoryImage story={s} caption={false} ratio="aspect-[3/2]" />
               <p className="mt-2.5 flex items-baseline gap-2.5 text-[12.5px] font-semibold">
