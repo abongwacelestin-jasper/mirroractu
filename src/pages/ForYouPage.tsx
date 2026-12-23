@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 import { ArrowUp, Bookmark, Flame, MessageCircle, Minus, Plus, RotateCcw, Share2, TrendingDown, TrendingUp } from 'lucide-react'
 
+import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
+import { TrendsRail } from '@/components/feed/WebTrends'
 import { HeadlineImage, NotOurs, OutLink, OutletIcon, isNew, shortAgo } from '@/components/feed/Headlines'
 import { Reactions, useSaveHeadline } from '@/components/news/NewsActions'
 import { useDiscussions } from '@/components/comments/Discussions'
@@ -124,14 +126,24 @@ export function ForYouPage() {
 
   const note = (kind: SignalKind, h: TimelineHeadline) => aff.note(kind, h.desks, h.source.name)
   // The pulse line: how much has come in over the last hour, from how many outlets. Real counts only.
-  const all = tl.pages.flat()
+  const all = useMemo(() => tl.pages.flat(), [tl.pages])
+  const reduce = useReducedMotion()
   const hourAgo = Date.now() - 3600_000
   const lastHour = all.filter((h) => h.publishedAt && Date.parse(h.publishedAt) > hourAgo).length
   const outlets = new Set(all.map((h) => h.source.name).filter(Boolean)).size
 
   return (
     <div className="bg-paper">
-      <Container className="grid gap-x-12 pb-16 pt-5 sm:pt-7 lg:grid-cols-[minmax(0,640px)_minmax(0,300px)] lg:justify-center">
+      <Container className="grid gap-x-10 pb-16 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[232px_minmax(0,1fr)_320px]">
+        {/* Left: where to look, and how the timeline is moving. Wide screens only. */}
+        <aside className="hidden xl:block" aria-label="Desks">
+          <div className="sticky top-[82px] space-y-5">
+            <DeskNav mode={mode} setMode={setMode} />
+            <Pulse items={all} />
+            <StreakCard days={streak.days} best={streak.best} />
+          </div>
+        </aside>
+
         <div className="min-w-0">
           <Header streak={streak.days} newSince={newSince} firstVisit={!since.current} country={country.name} lastHour={lastHour} outlets={outlets} />
           <ModeBar mode={mode} setMode={setMode} />
@@ -154,33 +166,42 @@ export function ForYouPage() {
 
           {tl.status === 'ready' && (
             <>
-              <ol className="relative mt-2" aria-label="Timeline">
-                {/* The spine. */}
-                <span aria-hidden="true" className="absolute bottom-0 left-[21px] top-0 w-px bg-rule-strong sm:left-[27px]" />
-                {posts.map((p) => (
-                  <li key={p.key} className="relative">
-                    {p.kind === 'headline' && <HeadlinePost h={p.h} images={tl.images} note={note} />}
-                    {p.kind === 'story' && <StoryPost s={p.s} />}
-                    {p.kind === 'poll' && <PollPost poll={p.poll} onVoted={replacePoll} />}
-                    {p.kind === 'scores' && <ScoresPost matches={sportNow} />}
-                    {p.kind === 'trends' && trend && <TrendsPost name={trend.name} trends={trend.trends.slice(0, 4)} />}
-                    {p.kind === 'talk' && talk && <TalkPost list={talk} />}
-                    {p.kind === 'caught-up' && <CaughtUp since={p.since} />}
-                  </li>
-                ))}
+              <ol className="relative" aria-label="Timeline">
+                <AnimatePresence initial={false}>
+                  {posts.map((p) => (
+                    <motion.li
+                      key={p.key}
+                      layout={reduce ? false : 'position'}
+                      initial={reduce ? false : { opacity: 0, y: -12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                      className="relative"
+                    >
+                      {p.kind === 'headline' && <HeadlinePost h={p.h} images={tl.images} note={note} />}
+                      {p.kind === 'story' && <StoryPost s={p.s} />}
+                      {p.kind === 'poll' && <PollPost poll={p.poll} onVoted={replacePoll} />}
+                      {p.kind === 'scores' && <ScoresPost matches={sportNow} />}
+                      {p.kind === 'trends' && trend && <TrendsPost name={trend.name} trends={trend.trends.slice(0, 4)} />}
+                      {p.kind === 'talk' && talk && <TalkPost list={talk} />}
+                      {p.kind === 'caught-up' && <CaughtUp since={p.since} />}
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
               </ol>
               {!headlines.length && (
                 <Notice title={`Nothing in ${mode === 'for-you' || mode === 'latest' ? 'the timeline' : categoryName(mode as CategoryId)} yet`} body="Headlines arrive through the day. Try another desk, or come back in a few minutes." />
               )}
               <More more={tl.more} loading={tl.loadingMore} onMore={tl.loadMore} />
-              {tl.credit && <p className="mt-6 pl-[52px] text-[12.5px] text-muted sm:pl-[64px]">Headlines from other outlets via <a href={tl.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{tl.credit.name}</a>. Each links to its original.</p>}
+              {tl.credit && <p className="mt-6 text-[12.5px] text-muted">Headlines from other outlets via <a href={tl.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{tl.credit.name}</a>. Each links to its original.</p>}
             </>
           )}
         </div>
 
+        {/* Right: what is moving on the web, and the reader's say over the mix. */}
         <aside className="hidden lg:block" aria-label="Your timeline">
           <div className="sticky top-[82px] space-y-5">
-            <StreakCard days={streak.days} best={streak.best} />
+            <div className="xl:hidden"><StreakCard days={streak.days} best={streak.best} /></div>
+            <TrendsRail max={6} className="rounded-[10px] bg-white p-5 ring-1 ring-rule" />
             <InterestsCard aff={aff} />
           </div>
         </aside>
@@ -198,11 +219,11 @@ function Header({ streak, newSince, firstVisit, country, lastHour, outlets }: { 
       ? `${newSince} new ${newSince === 1 ? 'post' : 'posts'} since your last visit. Your place is marked.`
       : 'You are up to date. New posts appear at the top as they come in.'
   return (
-    <header className="sm:pl-[64px]">
+    <header>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <h1 className="font-display text-[clamp(34px,5vw,46px)] font-extrabold leading-none tracking-[-0.045em] text-ink">For you</h1>
         {lastHour > 0 && (
-          <p className="flex items-center gap-2 pb-1 text-[13.5px] font-semibold text-ink">
+          <p className="flex items-center gap-2 pb-1 text-[13.5px] font-semibold text-ink xl:hidden">
             <LiveDot />
             {`${lastHour} in the last hour${outlets > 1 ? `, from ${outlets} outlets` : ''}`}
           </p>
@@ -226,8 +247,8 @@ const MODES: { id: Mode; label: string }[] = [
 
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
-      <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 sm:scroll-pl-[64px] [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)] sm:pl-[64px]">
+    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule xl:hidden bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
+      <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)]">
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -265,34 +286,30 @@ function NewPosts({ count, onShow }: { count: number; onShow: () => void }) {
 
 /* ---------- Posts ---------- */
 
-/** The left column of every post: its time on the spine, and a dot whose colour says how fresh. */
-function Stamp({ at, tone = 'default' }: { at: string | null; tone?: 'default' | 'ours' | 'live' | 'quiet' }) {
+/** A post's age: orange while it is new, and kept current while the page is open. */
+function Stamp({ at }: { at: string | null }) {
+  useMinute()
+  if (!at) return null
   const fresh = isNew(at)
   return (
-    <div className="flex w-[44px] flex-none flex-col items-center pt-[3px] sm:w-[56px]">
-      {tone === 'ours' ? (
-        <span className="relative z-[1] flex size-[22px] items-center justify-center rounded-full bg-ink ring-4 ring-paper"><OursMark dark /></span>
-      ) : tone === 'live' ? (
-        <span className="relative z-[1] flex size-[14px] items-center justify-center rounded-full bg-paper ring-4 ring-paper"><LiveDot /></span>
-      ) : (
-        <span className={twMerge('relative z-[1] size-[11px] rounded-full ring-4 ring-paper', tone === 'quiet' ? 'border-2 border-rule-strong bg-paper' : fresh ? 'bg-signal' : 'bg-ink')} />
-      )}
-      {at && (
-        <time dateTime={at} className={twMerge('mt-1.5 text-[12px] font-semibold tabular-nums', fresh ? 'text-signal-deep' : 'text-muted')}>
-          {shortAgo(at)}
-        </time>
-      )}
-    </div>
+    <time dateTime={at} className={twMerge('inline-flex flex-none items-center gap-1.5 text-[13px] font-semibold tabular-nums', fresh ? 'text-signal-deep' : 'text-muted')}>
+      {fresh && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal motion-safe:animate-pulse" />}
+      {shortAgo(at)}
+    </time>
   )
 }
 
-function Row({ stamp, children, className }: { stamp: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return (
-    <article className={twMerge('flex gap-2 py-5 sm:gap-2', className)}>
-      {stamp}
-      <div className="min-w-0 flex-1">{children}</div>
-    </article>
-  )
+/** Re-render once a minute, so ages stay true. */
+function useMinute() {
+  const [, set] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => set((n) => n + 1), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
+}
+
+function Row({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <article className={twMerge('py-5', className)}>{children}</article>
 }
 
 function HeadlinePost({ h, images, note }: { h: TimelineHeadline; images: boolean; note: (k: SignalKind, h: TimelineHeadline) => void }) {
@@ -302,7 +319,7 @@ function HeadlinePost({ h, images, note }: { h: TimelineHeadline; images: boolea
   const desk = h.desks.map((d) => getCategory(d)).find(Boolean)
   const pic = images && !!h.image && !noPic
   return (
-    <Row stamp={<Stamp at={h.publishedAt} />} className="border-b border-rule py-4 sm:py-5">
+    <Row className="border-b border-rule py-4 sm:py-5">
       <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
         <OutletIcon h={h} size={20} />
         <span className="truncate font-semibold text-ink" translate="no">{h.source.name ?? 'Another outlet'}</span>
@@ -312,6 +329,7 @@ function HeadlinePost({ h, images, note }: { h: TimelineHeadline; images: boolea
             <Link to={`/${desk.id}`} className="flex-none text-muted hover:text-ink hover:underline">{desk.name}</Link>
           </>
         )}
+        <span className="ml-auto pl-2"><Stamp at={h.publishedAt} /></span>
       </div>
       <h2 className="mt-2 text-[20px] font-bold leading-[1.2] tracking-[-0.018em] text-ink sm:text-[22px]">
         <Link to={newsPath(h.id)} onClick={() => note('open', h)} data-track="foryou:open" lang={h.lang ?? undefined} className="hover:underline hover:decoration-signal hover:decoration-2 hover:underline-offset-4">
@@ -350,7 +368,7 @@ const actionClass = 'inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 te
 /** Our own reporting: set apart on ink, with the MirrorActu mark on the spine. */
 function StoryPost({ s }: { s: Story }) {
   return (
-    <Row stamp={<Stamp at={null} tone="ours" />} className="border-b border-rule">
+    <Row className="border-b border-rule">
       <Link to={storyPath(s.id)} data-track="foryou:story" className="group block overflow-hidden rounded-[6px] bg-ink text-white">
         <StoryMedia story={s} vizTone="dark" ratio="aspect-[16/9]" className="rounded-none" />
         <div className="p-5 sm:p-6">
@@ -381,7 +399,7 @@ function PollPost({ poll, onVoted }: { poll: Poll; onVoted: (p: Poll) => void })
   const pct = (n: number) => (poll.total ? Math.round((n / poll.total) * 100) : 0)
   const leading = Math.max(...poll.counts)
   return (
-    <Row stamp={<Stamp at={null} tone="quiet" />} className="border-b border-rule">
+    <Row className="border-b border-rule">
       <section aria-labelledby={`poll-${poll.id}`} className="rounded-[6px] border-2 border-ink bg-white p-5 sm:p-6">
         <p className="text-[13px] font-semibold text-muted">{poll.kind === 'pulse' ? 'Readers’ pulse' : 'Poll'}{poll.about && <> on <Link to={poll.about.path} className="text-ink underline decoration-rule-strong underline-offset-2 hover:decoration-ink">{clipTitle(poll.about.title)}</Link></>}</p>
         <h2 id={`poll-${poll.id}`} className="mt-2 font-serif text-[25px] leading-[1.18] tracking-[-0.01em] text-ink">{poll.question}</h2>
@@ -435,7 +453,7 @@ function sportMoments(comps: { name: string; matches: { rows: Match[] } }[]): (M
 function ScoresPost({ matches }: { matches: (Match & { compName: string })[] }) {
   const live = matches.some(inPlay)
   return (
-    <Row stamp={<Stamp at={null} tone={live ? 'live' : 'quiet'} />} className="border-b border-rule">
+    <Row className="border-b border-rule">
       <section aria-label={live ? 'Live scores' : 'Scores'} className="rounded-[6px] bg-ink p-5 text-white sm:p-6">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-[17px] font-bold">{live ? <><LiveDot /> Playing now</> : matches[0]?.status === 'ft' ? 'Full time' : 'Kicking off soon'}</h2>
@@ -461,7 +479,7 @@ function ScoresPost({ matches }: { matches: (Match & { compName: string })[] }) 
 
 function TrendsPost({ name, trends }: { name: string; trends: { id: string; label: string; rank: number; moved: number; query: string }[] }) {
   return (
-    <Row stamp={<Stamp at={null} tone="quiet" />} className="border-b border-rule">
+    <Row className="border-b border-rule">
       <section aria-labelledby="ft-trends" className="rounded-[6px] bg-paper-2 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 id="ft-trends" className="text-[17px] font-bold text-ink">Trending in {name}</h2>
@@ -490,7 +508,7 @@ function TrendsPost({ name, trends }: { name: string; trends: { id: string; labe
 
 function TalkPost({ list }: { list: { kind: string; id: string; title: string; path: string; outlet: string | null; comments: number; lastAt: string }[] }) {
   return (
-    <Row stamp={<Stamp at={null} tone="quiet" />} className="border-b border-rule">
+    <Row className="border-b border-rule">
       <section aria-labelledby="ft-talk">
         <h2 id="ft-talk" className="flex items-center gap-2 text-[17px] font-bold text-ink"><MessageCircle className="size-[18px]" aria-hidden="true" /> Where readers are talking</h2>
         <ul className="mt-2 space-y-2">
@@ -517,7 +535,7 @@ function CaughtUp({ since }: { since: number }) {
   return (
     <div className="relative flex items-center gap-3 py-4">
       <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-signal" />
-      <span className="relative ml-[52px] rounded-full bg-signal px-3.5 py-1 text-[13.5px] font-bold text-ink sm:ml-[64px]">
+      <span className="relative rounded-full bg-signal px-3.5 py-1 text-[13.5px] font-bold text-ink">
         You’re up to date
       </span>
       <span className="relative rounded-full bg-paper px-2 text-[13px] font-semibold text-muted">Seen at {new Date(since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{Date.now() - since > 864e5 ? `, ${new Date(since).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}</span>
@@ -537,7 +555,7 @@ function More({ more, loading, onMore }: { more: boolean; loading: boolean; onMo
     return () => io.disconnect()
   }, [more, onMore])
   return (
-    <div ref={ref} className="pl-[52px] pt-6 sm:pl-[64px]" aria-live="polite">
+    <div ref={ref} className="pt-6" aria-live="polite">
       {more ? (
         loading ? <Skeleton rows={1} /> : <button type="button" onClick={onMore} className="rounded-full border border-rule-strong px-5 py-2.5 text-[15px] font-semibold text-ink hover:border-ink">Show more</button>
       ) : (
@@ -557,9 +575,8 @@ function Skeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex gap-2 border-b border-rule py-5">
-          <div className="flex w-[44px] flex-none justify-center pt-1 sm:w-[56px]"><span className="size-[11px] rounded-full bg-paper-2" /></div>
-          <div className="flex-1 space-y-2.5">
+        <div key={i} className="border-b border-rule py-5">
+          <div className="space-y-2.5">
             <div className="shimmer h-4 w-40 rounded" />
             <div className="shimmer h-6 w-11/12 rounded" />
             <div className="shimmer h-6 w-3/4 rounded" />
@@ -573,7 +590,7 @@ function Skeleton({ rows = 3 }: { rows?: number }) {
 
 function Notice({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
   return (
-    <div className="ml-[52px] mt-6 border-t-2 border-ink pt-4 sm:ml-[64px]">
+    <div className="mt-6 border-t-2 border-ink pt-4">
       <p className="text-[20px] font-bold text-ink">{title}</p>
       <p className="mt-1 text-[16px] text-muted">{body}</p>
       {children}
@@ -581,7 +598,70 @@ function Notice({ title, body, children }: { title: string; body: string; childr
   )
 }
 
-/* ---------- The side column ---------- */
+/* ---------- The side columns ---------- */
+
+/** The desks as a list, for wide screens: all of them in view, no scrolling. */
+function DeskNav({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
+  return (
+    <nav aria-label="Show">
+      <ul role="tablist" className="space-y-0.5">
+        {MODES.map((m) => {
+          const on = mode === m.id
+          return (
+            <li key={m.id} className={m.id === 'latest' ? 'mb-2 border-b border-rule pb-2' : undefined}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => {
+                  setMode(m.id)
+                  window.scrollTo({ top: 0 })
+                }}
+                className={twMerge(
+                  'relative flex w-full items-center rounded-full px-3 py-2 text-left text-[15px] font-semibold transition-colors duration-150',
+                  on ? 'bg-ink text-white' : 'text-muted hover:bg-paper-2 hover:text-ink'
+                )}
+              >
+                {m.label}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
+/**
+ * How fast the timeline is moving: posts per hour over the last twelve hours, from the headlines
+ * already loaded. The newest hour is lit. Real counts only; hidden until there are some.
+ */
+function Pulse({ items }: { items: TimelineHeadline[] }) {
+  useMinute()
+  const now = Date.now()
+  const hours = Array.from({ length: 12 }, () => 0)
+  for (const h of items) {
+    const t = h.publishedAt ? Date.parse(h.publishedAt) : NaN
+    const ago = Math.floor((now - t) / 3600_000)
+    if (ago >= 0 && ago < 12) hours[11 - ago]++
+  }
+  const total = hours.reduce((a, b) => a + b, 0)
+  if (total < 3) return null
+  const top = Math.max(...hours)
+  return (
+    <section aria-labelledby="ft-pulse" className="rounded-[10px] bg-white p-4 ring-1 ring-rule">
+      <h2 id="ft-pulse" className="flex items-center gap-2 text-[14px] font-bold text-ink"><LiveDot /> {hours[11] ? `${hours[11]} in the last hour` : `${total} in the last 12 hours`}</h2>
+      <div className="mt-3 flex h-14 items-end gap-[3px]" role="img" aria-label={`Posts per hour over the last 12 hours: ${hours.join(', ')}`}>
+        {hours.map((n, i) => (
+          <span key={i} className={twMerge('flex-1 rounded-t-[2px] transition-[height] duration-500', i === 11 ? 'bg-signal' : 'bg-ink/15')} style={{ height: `${Math.max(6, (n / top) * 100)}%` }} />
+        ))}
+      </div>
+      <p className="mt-1.5 flex justify-between text-[11.5px] font-semibold text-faint"><span>12 hours ago</span><span>Now</span></p>
+    </section>
+  )
+}
+
+
 
 function StreakCard({ days, best }: { days: number; best: number }) {
   // The last seven days, today last: lit for each day of the current run.
