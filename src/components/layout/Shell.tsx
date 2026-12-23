@@ -108,7 +108,7 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
  */
 const CATS_KEY = 'ma-rail-cats'
 const focus = 'outline-none focus-visible:ring-2 focus-visible:ring-signal'
-const row = 'group flex h-7 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13.5px] font-semibold transition-colors duration-150'
+const row = 'group flex h-[var(--rr,28px)] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13.5px] font-semibold transition-colors duration-150'
 const rowIdle = 'text-ink-3 hover:bg-paper hover:text-ink'
 const rowOn = 'bg-ink text-white'
 const group = 'mt-1 border-t border-rule pt-1'
@@ -208,7 +208,7 @@ function SiteNav() {
   // Closed on a desk page, the Categories row is where the reader is, so it takes the ink.
   const catsOn = !!desk && !open
   return (
-    <nav aria-label="Site" className="rounded-[12px] bg-white p-1.5 ring-1 ring-rule">
+    <nav aria-label="Site" data-open={open} className="rail-nav flex flex-col rounded-[12px] border border-rule bg-white p-1.5">
       <ul>{NEWS.map(link)}</ul>
 
       <div className={group}>
@@ -271,7 +271,7 @@ function SiteNav() {
 
       <ul className={group}>{PLAN.map(link)}</ul>
 
-      <ul className={group}>
+      <ul className={twMerge(group, 'mt-auto')}>
         {YOURS.map(link)}
         <li>
           <NavLink to="/account" className={({ isActive }) => twMerge(row, focus, isActive ? rowOn : rowIdle)}>

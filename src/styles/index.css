@@ -497,3 +497,15 @@ body {
     transition: none;
   }
 }
+
+/* Left rail: the sheet fills the height under the fixed top block. Rows grow with the window
+   (28px on a short laptop, up to 44px), and the reader's own links sit at the foot. */
+.rail-nav {
+  --rail-h: calc(100dvh - var(--safe-top, 0px) - var(--head-h, 58px) - 24px);
+  --rows: 11;
+  --rr: clamp(28px, calc((var(--rail-h) - 48px) / var(--rows)), 44px);
+  min-height: var(--rail-h);
+}
+.rail-nav[data-open='true'] {
+  --rows: 15.2;
+}
