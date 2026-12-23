@@ -9,6 +9,7 @@ import { sameOrigin, visitorHash } from '../auth'
 import { one, q } from '../db'
 import { cacheBackend, cached } from '../cache'
 import { countryFromHeaders, trendLevels } from '../trends'
+import { placeFromHeaders } from '../place'
 import { onWire, recentWire } from '../wire'
 import { newsroomAddresses, sendLater, siteUrl, deskUrl } from '../mail/send'
 import { confirmSubscription, offerFacts, ref, requestSubscription, subscriptionStatus, unsubscribe } from '../mail/service'
@@ -52,6 +53,16 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/geo', async (req, reply) => {
     reply.header('Cache-Control', 'private, max-age=300')
     return { country: countryFromHeaders(req.headers) }
+  })
+
+  /**
+   * The reader's town, when a proxy or CDN in front of the site names it (server/src/place.ts).
+   * Null otherwise: no lookup is made and no town is guessed. Answered from the request's own
+   * headers and kept nowhere.
+   */
+  app.get('/place', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    return { place: placeFromHeaders(req.headers) }
   })
 
   /** One request that gives the site its whole edition. */

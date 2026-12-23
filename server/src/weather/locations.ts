@@ -1,54 +1,41 @@
 /**
- * Where the weather is for: one city per country edition (src/data/geo.ts). The capital, except
- * where another city is plainly the country's main city and news centre (Dar es Salaam, Lagos,
- * Abidjan, Bujumbura, Johannesburg, Dubai, Sydney). Coordinates are city centres, rounded to
- * 4 decimals as MET Norway asks. `tz` is the city's time zone, so "tomorrow" is the city's own.
+ * Where the weather is for: the towns of each country edition (src/data/towns.ts). The first
+ * town of a country is its default: the capital, except where another city is plainly the
+ * country's main city and news centre (Dar es Salaam, Lagos, Abidjan, Bujumbura, Johannesburg,
+ * Dubai, Sydney). A reader whose town is known (src/lib/place.ts) gets that town's weather;
+ * everyone else gets the default. Coordinates are city centres, rounded to 4 decimals as MET
+ * Norway asks. `tz` is the town's time zone, so "tomorrow" is the town's own.
+ *
+ * `key` is what the forecast is stored under (weather_locations.country): the country code for
+ * a default town ("CM"), the town's id for the others ("cm-douala").
  *
  * The international edition (INT) has no city and gets no weather: any one city would be
  * arbitrary for readers everywhere.
  */
 import { COUNTRIES } from '../../../src/data/geo'
+import { TOWNS, townById } from '../../../src/data/towns'
 
-export type Location = { country: string; city: string; lat: number; lon: number; tz: string }
+export type Location = { key: string; country: string; city: string; lat: number; lon: number; tz: string }
 
-const L = (country: string, city: string, lat: number, lon: number, tz: string): Location => ({ country, city, lat, lon, tz })
+const seen = new Set<string>()
+/** Every town, each country's default first in the list so a fresh database fills those first. */
+export const LOCATIONS: Location[] = TOWNS.map((t) => {
+  const first = !seen.has(t.country)
+  seen.add(t.country)
+  return { key: first ? t.country : t.id, country: t.country, city: t.city, lat: t.lat, lon: t.lon, tz: t.tz }
+}).sort((a, b) => Number(b.key === b.country) - Number(a.key === a.country))
 
-export const LOCATIONS: Location[] = [
-  L('RW', 'Kigali', -1.9441, 30.0619, 'Africa/Kigali'),
-  L('KE', 'Nairobi', -1.2864, 36.8172, 'Africa/Nairobi'),
-  L('UG', 'Kampala', 0.3476, 32.5825, 'Africa/Kampala'),
-  L('TZ', 'Dar es Salaam', -6.7924, 39.2083, 'Africa/Dar_es_Salaam'),
-  L('BI', 'Bujumbura', -3.3614, 29.3599, 'Africa/Bujumbura'),
-  L('CD', 'Kinshasa', -4.4419, 15.2663, 'Africa/Kinshasa'),
-  L('ET', 'Addis Ababa', 9.0054, 38.7636, 'Africa/Addis_Ababa'),
-  L('SD', 'Khartoum', 15.5007, 32.5599, 'Africa/Khartoum'),
-  L('SS', 'Juba', 4.8594, 31.5713, 'Africa/Juba'),
-  L('EG', 'Cairo', 30.0444, 31.2357, 'Africa/Cairo'),
-  L('MA', 'Rabat', 34.0209, -6.8416, 'Africa/Casablanca'),
-  L('NG', 'Lagos', 6.5244, 3.3792, 'Africa/Lagos'),
-  L('GH', 'Accra', 5.6037, -0.187, 'Africa/Accra'),
-  L('SN', 'Dakar', 14.7167, -17.4677, 'Africa/Dakar'),
-  L('CI', 'Abidjan', 5.36, -4.0083, 'Africa/Abidjan'),
-  L('CM', 'Yaoundé', 3.848, 11.5021, 'Africa/Douala'),
-  L('ZA', 'Johannesburg', -26.2041, 28.0473, 'Africa/Johannesburg'),
-  L('ZW', 'Harare', -17.8252, 31.0335, 'Africa/Harare'),
-  L('GB', 'London', 51.5074, -0.1278, 'Europe/London'),
-  L('FR', 'Paris', 48.8566, 2.3522, 'Europe/Paris'),
-  L('DE', 'Berlin', 52.52, 13.405, 'Europe/Berlin'),
-  L('TR', 'Ankara', 39.9334, 32.8597, 'Europe/Istanbul'),
-  L('US', 'Washington', 38.9072, -77.0369, 'America/New_York'),
-  L('CA', 'Ottawa', 45.4215, -75.6972, 'America/Toronto'),
-  L('BR', 'Brasília', -15.7939, -47.8828, 'America/Sao_Paulo'),
-  L('IN', 'New Delhi', 28.6139, 77.209, 'Asia/Kolkata'),
-  L('CN', 'Beijing', 39.9042, 116.4074, 'Asia/Shanghai'),
-  L('JP', 'Tokyo', 35.6762, 139.6503, 'Asia/Tokyo'),
-  L('KR', 'Seoul', 37.5665, 126.978, 'Asia/Seoul'),
-  L('AE', 'Dubai', 25.2048, 55.2708, 'Asia/Dubai'),
-  L('AU', 'Sydney', -33.8688, 151.2093, 'Australia/Sydney'),
-  L('NZ', 'Wellington', -41.2865, 174.7762, 'Pacific/Auckland'),
-]
+const BY_KEY = new Map(LOCATIONS.map((l) => [l.key, l]))
 
-export const locationFor = (country: string | undefined) => LOCATIONS.find((l) => l.country === (country ?? '').toUpperCase()) ?? null
+export const locationByKey = (key: string) => BY_KEY.get(key) ?? null
+/** A country's default town. */
+export const locationFor = (country: string | undefined) => BY_KEY.get((country ?? '').toUpperCase()) ?? null
+/** The reader's town when it is one of that country's, else the country's default. */
+export function locationOf(country: string | undefined, town: string | undefined) {
+  const t = townById(town)
+  const code = (country ?? '').toUpperCase()
+  return (t && t.country === code ? (BY_KEY.get(t.id) ?? BY_KEY.get(t.country)) : null) ?? locationFor(code)
+}
 
 /** Editions with no city here (other than the international one), so a new edition is not forgotten. */
 export const editionsWithoutCity = () => COUNTRIES.filter((c) => c.code !== 'INT' && !locationFor(c.code)).map((c) => c.code)

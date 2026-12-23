@@ -8,16 +8,41 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { COUNTRIES } from '../../../src/data/geo'
-import { LOCATIONS, editionsWithoutCity, locationFor } from './locations'
+import { TOWNS, nearestTown, townNamed } from '../../../src/data/towns'
+import { placeFromHeaders } from '../place'
+import { LOCATIONS, editionsWithoutCity, locationFor, locationOf } from './locations'
 import { parseForecast, round4, summarise } from './met'
 
 /* Every edition but the international one has a city, with MET-ready coordinates and a real time zone. */
 assert.deepEqual(editionsWithoutCity(), [])
 assert.equal(locationFor('INT'), null)
 assert.equal(locationFor('rw')?.city, 'Kigali')
-assert.equal(LOCATIONS.length, COUNTRIES.length - 1)
+assert.equal(LOCATIONS.length, TOWNS.length)
+assert.equal(LOCATIONS.filter((l) => l.key === l.country).length, COUNTRIES.length - 1)
+assert.equal(new Set(LOCATIONS.map((l) => l.key)).size, LOCATIONS.length, 'keys are unique')
+assert.equal(locationFor('CM')?.city, 'Yaoundé')
+assert.equal(locationOf('CM', 'cm-douala')?.city, 'Douala')
+assert.equal(locationOf('CM', 'cm-yaounde')?.key, 'CM')
+assert.equal(locationOf('CM', 'ke-mombasa')?.city, 'Yaoundé', 'a town of another country is ignored')
+assert.equal(locationOf('CM', 'nonsense')?.city, 'Yaoundé')
+assert.equal(locationOf('INT', 'cm-douala'), null)
+for (const t of TOWNS) assert.ok(COUNTRIES.some((c) => c.code === t.country), t.id)
+// No two towns of a list sit on top of each other (a typo in a coordinate would show here).
+for (const t of TOWNS) assert.equal(nearestTown(t, 5)?.town.id, t.id, t.id)
+assert.equal(townNamed('CM', 'NGAOUNDERE')?.id, 'cm-ngaoundere')
+
+/* The reader's town from proxy headers: only what a header says, snapped to a listed town when near. */
+assert.equal(placeFromHeaders({}), null)
+assert.equal(placeFromHeaders({ 'cf-ipcountry': 'CM' }), null, 'a country alone names no town')
+assert.deepEqual(placeFromHeaders({ 'cf-ipcountry': 'CM', 'cf-ipcity': 'Douala', 'cf-iplatitude': '4.05', 'cf-iplongitude': '9.70' }), { city: 'Douala', country: 'CM', lat: 4.0511, lon: 9.7679 })
+assert.equal(placeFromHeaders({ 'x-vercel-ip-country': 'CI', 'x-vercel-ip-city': 'Bouak%C3%A9' })?.city, 'Bouaké', 'a listed town by name, without coordinates')
+assert.deepEqual(placeFromHeaders({ 'cf-ipcountry': 'CM', 'cf-ipcity': 'Edea', 'cf-iplatitude': '3.80000', 'cf-iplongitude': '10.13333' }), { city: 'Edea', country: 'CM', lat: 3.8, lon: 10.1333 }, 'an unlisted town is kept as the header gave it')
+assert.equal(placeFromHeaders({ 'cf-ipcountry': 'CM', 'cf-ipcity': 'Edea' }), null, 'an unlisted town without coordinates is no place')
+assert.equal(placeFromHeaders({ 'cf-ipcountry': 'CM', 'cf-ipcity': '<b>x</b>', 'cf-iplatitude': '3.8', 'cf-iplongitude': '10.1' }), null)
+assert.equal(placeFromHeaders({ 'cf-ipcountry': 'CM', 'cf-iplatitude': '4.05', 'cf-iplongitude': '9.70' }), null, 'coordinates alone name no town')
 for (const l of LOCATIONS) {
   assert.equal(round4(l.lat), l.lat, `${l.city}: at most 4 decimals`)
+  assert.equal(round4(l.lon), l.lon, `${l.city}: at most 4 decimals`)
   assert.ok(Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180, l.city)
   assert.doesNotThrow(() => new Intl.DateTimeFormat('en', { timeZone: l.tz }), l.tz)
 }

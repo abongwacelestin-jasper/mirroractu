@@ -8,6 +8,7 @@ import { TARGET } from '@/lib/target'
 import { OFFERS } from '@/lib/features'
 import { ApiError, api } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
+import { usePlace } from '@/lib/place'
 import { CATEGORIES, SEARCH_TOPICS, sectionPath } from '@/data'
 import { Container } from '@/components/ui'
 
@@ -22,6 +23,7 @@ const reveal = {
 export function Footer({ formRef, onSearch, onTop }: Props) {
   const { openCookieSettings, openCorrection, openEdition } = useSiteActions()
   const [country] = useEdition()
+  const { place } = usePlace()
   const still = useReducedMotion()
   const anim = (i: number) => (still ? {} : { variants: reveal, custom: i, initial: 'hidden', whileInView: 'shown', viewport: { once: true, margin: '-40px' } })
   return (
@@ -110,8 +112,8 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
         <div className="flex flex-col gap-x-6 gap-y-1 border-t border-rule-dark py-4 text-[14px] sm:flex-row sm:gap-y-3 sm:text-[13px] sm:flex-wrap sm:items-center">
           <span>© 2026 TheGoodMorningDewPub</span>
           <button type="button" onClick={openEdition} className="group flex min-h-10 items-center gap-1.5 text-left sm:min-h-0 text-mirror-light hover:text-white">
-            <span className="rounded-full border border-rule-dark px-2 py-0.5 text-[12px] font-semibold text-white transition-colors group-hover:border-signal">{country.name}</span>
-            Change edition or language
+            <span className="rounded-full border border-rule-dark px-2 py-0.5 text-[12px] font-semibold text-white transition-colors group-hover:border-signal">{country.name}{place && place.country === country.code ? ` · ${place.city}` : ''}</span>
+            Change edition, town or language
           </button>
           <nav aria-label="Legal" className="flex flex-wrap gap-x-5 sm:ml-auto sm:gap-y-2">
             <FootLink to="/legal">Privacy</FootLink>
