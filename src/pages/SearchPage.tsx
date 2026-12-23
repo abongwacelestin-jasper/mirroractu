@@ -6,6 +6,7 @@ import { twMerge } from 'tailwind-merge'
 import { AdSlot } from '@/components/ads/AdSlot'
 import { NotOurs, OtherMark } from '@/components/feed/Headlines'
 import { groupResults } from '@/components/search/cluster'
+import { ReadOn, Related } from '@/components/search/ReadOn'
 import { DeskTile, FacetBar, GroupCard, Marked, PicCard, PictureStrip, QueryChip, ResultsSkeleton, Rise, TopNow, TopResult } from '@/components/search/SearchVisuals'
 import { OursMark } from '@/components/story/StoryParts'
 import { Container, LiveDot } from '@/components/ui'
@@ -60,7 +61,9 @@ function countText(total: number | null, loaded: number, more: boolean): string 
   return total >= COUNT_CAP ? `${COUNT_CAP.toLocaleString('en')}+` : total.toLocaleString('en')
 }
 
-type Answer = { q: string; fuzzy: boolean; stories: StoryHit[]; items: ItemHit[]; outlets: { name: string; n: number }[]; total?: number | null; desks?: { id: string; n: number }[]; next: string | null }
+type Answer = { q: string; fuzzy: boolean; stories: StoryHit[]; items: ItemHit[]; outlets: { name: string; n: number }[]; total?: number | null; desks?: { id: string; n: number }[]; next: string | null; related?: Related | null }
+/** Fewer results than this (ours and other outlets'), and headlines to read on follow them (the server's FEW). */
+const FEW = 6
 type State = { key: string; answer: Answer | null; loading: boolean; more: boolean; error: string | null }
 
 function apiPath(a: Ask, extra: Record<string, string> = {}) {
@@ -221,6 +224,20 @@ export function SearchPage() {
   const latest = useMemo(() => fresh.filter((h) => !lead.includes(h)), [fresh, lead])
   const pool = useMemo(() => [...fresh, ...Object.values(tops?.desks ?? {}).flatMap((d) => d.items)], [fresh, tops])
 
+  // A short answer is followed by headlines to read on: the server's (same subjects, then the
+  // closest desk), or, from an older or offline API, the edition's newest that are not results already.
+  const readOn = useMemo<Related | null>(() => {
+    const a = live.answer
+    if (!a || found >= FEW) return null
+    const given = withoutHidden(a.related?.items ?? [], hidden)
+    if (given.length) return { ...a.related!, items: given }
+    const shown = new Set(items.map((h) => h.id))
+    const seen = new Set<string>()
+    const rest = withoutHidden(pool, hidden).filter((h) => !shown.has(h.id) && !seen.has(h.id) && seen.add(h.id))
+    const list = [...rest.filter((h) => h.image), ...rest.filter((h) => !h.image)].slice(0, 9)
+    return list.length ? { subjects: [], desk: null, items: list.map((h) => ({ ...h, why: 'latest' as const })) } : null
+  }, [live.answer, found, items, pool, hidden.join('|')])
+
   // Arrow keys walk the results; Enter in the box opens the first.
   const onKeyDown = (e: React.KeyboardEvent) => {
     const links = [...(root.current?.querySelectorAll<HTMLElement>('[data-result]') ?? [])]
@@ -334,7 +351,7 @@ export function SearchPage() {
           {typed ? (live.loading ? 'Searching' : found ? `${countText(live.answer?.total ?? null, found, !!live.answer?.next)} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
         </p>
         {typed ? (
-          <Results ask={ask} live={live} items={items} stories={stories} filtersOn={filtersOn} set={set} go={go} remember={remember} footRef={foot} pool={pool} />
+          <Results ask={ask} live={live} items={items} stories={stories} filtersOn={filtersOn} set={set} go={go} remember={remember} footRef={foot} pool={pool} readOn={readOn} />
         ) : (
           <Start recent={recent} clearRecent={() => setRecentRaw('[]')} go={go} latest={latest} pool={pool} />
         )}
@@ -346,7 +363,7 @@ export function SearchPage() {
 
 /* ---------- Results ---------- */
 
-function Results({ ask, live, items, stories, filtersOn, set, go, remember, footRef, pool }: {
+function Results({ ask, live, items, stories, filtersOn, set, go, remember, footRef, pool, readOn }: {
   ask: Ask
   live: ReturnType<typeof useSiteSearch>
   items: ItemHit[]
@@ -357,6 +374,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
   remember: () => void
   footRef: React.RefObject<HTMLDivElement>
   pool: Headline[]
+  readOn: Related | null
 }) {
   const a = live.answer
   const none = !!a && !live.loading && !items.length && !stories.length
@@ -432,7 +450,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               )}
             </div>
             <TrendChips go={go} pool={pool} className="mt-7" />
-            {pool.length > 0 && (
+            {!readOn && pool.length > 0 && (
               <section aria-labelledby="meanwhile" className="mt-10">
                 <h2 id="meanwhile" className="text-[19px] font-bold tracking-[-0.02em]">In the news now</h2>
                 <NotOurs small className="mt-1" />
@@ -496,10 +514,12 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
             </div>
           </section>
         )}
+
+        {readOn && <ReadOn related={readOn} go={go} onOpen={remember} pool={pool} className={twMerge(none ? 'mt-10' : 'mt-12', 'transition-opacity duration-200', live.loading && 'opacity-60')} />}
       </div>
 
       <aside aria-label="More to search" className="min-w-0 lg:pt-1">
-        <Side go={go} pool={pool} />
+        <Side go={go} pool={pool} short={!!readOn} />
       </aside>
     </div>
   )
@@ -559,7 +579,9 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
 }
 
 /** The rail: what MirrorActu readers search for now, and what Google shows is rising. Each starts a search. */
-function Side({ go, pool }: { go: (q: string) => void; pool: Headline[] }) {
+function Side({ go, pool, short = false }: { go: (q: string) => void; pool: Headline[]; short?: boolean }) {
+  // Beside a short answer the rail stays short too, so it never outweighs the results.
+  const max = short ? 5 : 8
   const popular = usePopular()
   const google = useGoogleTrends()
   return (
@@ -568,7 +590,7 @@ function Side({ go, pool }: { go: (q: string) => void; pool: Headline[] }) {
         <section aria-labelledby="popular">
           <h2 id="popular" className="flex items-center gap-2 text-[13px] font-semibold"><OursMark /> Searched on MirrorActu now</h2>
           <ol className="mt-2 border-t border-ink">
-            {popular.slice(0, 8).map((p, i) => (
+            {popular.slice(0, max).map((p, i) => (
               <li key={p.q} className="border-b border-rule">
                 <RailRow n={i + 1} h={match(p.q, pool)} onClick={() => go(p.q)}>
                   <span className="block truncate text-[15.5px] font-semibold capitalize decoration-signal decoration-2 underline-offset-4 group-hover:underline">{p.q}</span>
@@ -582,7 +604,7 @@ function Side({ go, pool }: { go: (q: string) => void; pool: Headline[] }) {
         <section aria-labelledby="rising">
           <h2 id="rising" className="flex items-center gap-2 text-[13px] font-semibold"><OtherMark /> Rising on Google {google.place ? `in ${google.place}` : ''}</h2>
           <ol className="mt-2 border-t border-ink">
-            {google.items.slice(0, 8).map((t, i) => (
+            {google.items.slice(0, max).map((t, i) => (
               <li key={t.title} className="border-b border-rule">
                 <RailRow n={i + 1} h={match(t.title, pool)} onClick={() => go(t.title)}>
                   <span className="block truncate text-[15.5px] font-semibold decoration-signal decoration-2 underline-offset-4 group-hover:underline" translate="no">{t.title}</span>

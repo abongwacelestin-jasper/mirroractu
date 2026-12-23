@@ -459,6 +459,9 @@ export const gnewsSearchQuery = (terms: string[]) =>
     .map((t) => `"${t}"`)
     .join(' AND ')
 
+/** Thrown inside the cached top-up when GNews was not asked, so that answer is not kept for six hours. */
+const NOT_ASKED = new Error('not asked')
+
 /**
  * When our database has little for a search, ask GNews once and keep what it finds (as headlines
  * like any other: metadata only, never the article's text). The same question is asked at most
@@ -471,9 +474,10 @@ export async function topUpSearch(terms: string[]): Promise<number> {
   try {
     return await cached('gsearch', createHash('sha1').update(query).digest('hex'), 6 * HOUR, async () => {
       const paused = await one<{ paused: boolean }>('SELECT coalesce(paused_until > now(), false) AS paused FROM leads_state WHERE provider = $1', [CALLER])
-      if (paused?.paused) return 0
+      // Paused or out of budget: nothing asked, and nothing remembered, so the next search can ask once it is back.
+      if (paused?.paused) throw NOT_ASKED
       const left = budgetLeft(config.headlines.searchBudget, (await usageToday(SEARCH_CALLER)).requests, config.leads.gnews.quota, await accountUsedToday('gnews'))
-      if (left < 1) return 0
+      if (left < 1) throw NOT_ASKED
       await countUsage(SEARCH_CALLER, 'requests')
       const got = await fetchGNews({ endpoint: 'search', q: query, sortby: 'publishedAt', max: config.leads.gnews.max }, config.leads.gnews.apiKey, {
         timeoutMs: 6000,
@@ -484,6 +488,7 @@ export async function topUpSearch(terms: string[]): Promise<number> {
       return items.length
     })
   } catch (e: any) {
+    if (e === NOT_ASKED) return 0
     await countUsage(SEARCH_CALLER, 'errors').catch(() => {})
     log.warn('Search top-up failed:', e?.message ?? e)
     return 0
