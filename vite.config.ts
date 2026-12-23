@@ -133,7 +133,25 @@ export default defineConfig(({ command, mode }) => {
     },
     server: {
       // In development the API runs on port 4000 (docker compose up db api), or wherever API_PROXY_TARGET points. In production nginx does this.
-      proxy: { '/api': { target: process.env.API_PROXY_TARGET || 'http://localhost:4000', changeOrigin: false, ws: true, headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined } },
+      // API_PROXY_READONLY=1: look at another deployment's real content (e.g. the live site) from a
+      // local build. Only reads are passed on; anything that would change data there is refused here.
+      proxy: {
+        '/api': {
+          target: process.env.API_PROXY_TARGET || 'http://localhost:4000',
+          changeOrigin: !!process.env.API_PROXY_READONLY,
+          ws: true,
+          headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined,
+          bypass: process.env.API_PROXY_READONLY
+            ? (req, res) => {
+                if (req.method === 'GET' || req.method === 'HEAD' || !res) return undefined
+                res.statusCode = 405
+                res.setHeader('Content-Type', 'application/json')
+                res.end('{"error":"read_only","message":"This local preview only reads from the live site."}')
+                return false
+              }
+            : undefined,
+        },
+      },
     },
     resolve: {
       // `@/components/...` means `src/components/...`
