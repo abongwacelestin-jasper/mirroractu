@@ -6,6 +6,8 @@ import { AnimatedLogo } from '@/components/brand/AnimatedLogo'
 import { Button } from '@/components/ui'
 import { applyUpdate, installApp, usePwa } from '@/lib/pwa'
 import { useStoredValue } from '@/lib/store'
+import { usePromptTurn, useSheet } from '@/lib/prompts'
+import { useEscape } from '@/components/overlays/useEscape'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 /** Offer the app once the reader has had a look around, and not again for two weeks if they say no. */
@@ -25,16 +27,14 @@ export function InstallPrompt({ enabled }: { enabled: boolean }) {
   const offerable = (canInstall || iosInstallable) && !installed
   const rested = Date.now() - Number(lastAsked) > REST_MS
 
+  // When it may offer itself is decided with the other prompts (src/lib/prompts.ts).
+  const [turn, done] = usePromptTurn('install', enabled && offerable && rested, OFFER_AFTER_MS)
   useEffect(() => {
-    if (!enabled || !offerable || !rested) return
-    const t = window.setTimeout(() => {
-      // Never on top of our own promo panel: wait for the next chance instead.
-      if (!document.querySelector('[aria-label="From MirrorActu"], [data-popup]')) setOpen(true)
-    }, OFFER_AFTER_MS)
-    return () => window.clearTimeout(t)
-  }, [enabled, offerable, rested])
+    if (turn) setOpen(true)
+  }, [turn])
+  useSheet('install', open)
 
-  // "Install app" links elsewhere on the site open this panel too.
+  // "Install app" links elsewhere on the site open this panel too, whatever the prompt rules say.
   useEffect(() => {
     const show = () => setOpen(true)
     window.addEventListener('ma:install', show)
@@ -44,14 +44,16 @@ export function InstallPrompt({ enabled }: { enabled: boolean }) {
   const close = () => {
     setOpen(false)
     setLastAsked(String(Date.now()))
+    done()
   }
+  useEscape(open, close)
   const item = (i: number) => ({ initial: { opacity: 0, y: reduce ? 0 : 10 }, animate: { opacity: 1, y: 0 }, transition: reduce ? { duration: 0 } : { duration: 0.3, delay: 0.45 + i * 0.08, ease: EASE } })
 
   return (
     <AnimatePresence>
       {open && (
         <motion.aside
-          role="dialog"
+          role="complementary"
           aria-label="Install MirrorActu"
           initial={{ y: '110%' }}
           animate={{ y: 0 }}

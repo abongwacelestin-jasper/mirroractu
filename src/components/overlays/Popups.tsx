@@ -10,10 +10,7 @@ import { Modal } from '@/components/overlays/Modal'
 import { useToast } from '@/components/overlays/Toast'
 import { Button } from '@/components/ui'
 
-/**
- * The morning-email modal. Opens from Subscribe, and once on its own after a reader has spent
- * 25 seconds on the site, unless they dismissed it before.
- */
+/** The morning-email modal. Opens only when asked: Subscribe, or our own promo's offer. */
 export function NewsletterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [email, setEmail] = useState('')
   const [state, setState] = useState<'idle' | 'error' | 'done'>('idle')

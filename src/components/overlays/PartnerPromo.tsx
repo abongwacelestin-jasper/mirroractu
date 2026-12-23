@@ -5,6 +5,8 @@ import { ArrowUpRight, Sprout } from 'lucide-react'
 import { AdTag } from '@/components/ads/AdSlot'
 import { PARTNER } from '@/data/partner'
 import { useStoredValue } from '@/lib/store'
+import { usePromptTurn, useSheet } from '@/lib/prompts'
+import { useEscape } from '@/components/overlays/useEscape'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 /** It appears at a random moment in this window after a page opens, on roughly two visits in three. */
@@ -27,28 +29,26 @@ export function PartnerPromo({ enabled }: { enabled: boolean }) {
   const plan = useRef({ show: Math.random() < CHANCE, delay: EARLIEST_MS + Math.random() * (LATEST_MS - EARLIEST_MS) })
 
   const rested = Date.now() - Number(lastSeen) > REST_MS
+  // When it may appear is decided with the other prompts (src/lib/prompts.ts), which also keeps
+  // it off other panels and modals.
+  const [turn, done] = usePromptTurn('partner', enabled && rested && plan.current.show, plan.current.delay)
   useEffect(() => {
-    if (!enabled || !rested || !plan.current.show) return
-    let retry = 0
-    const attempt = () => {
-      // Another question or promotion is on screen: wait and try again, a few times.
-      if (document.querySelector('[data-popup], [role="dialog"]')) {
-        if (retry++ < 4) timer = window.setTimeout(attempt, 20000)
-        return
-      }
-      setOpen(true)
-      setLastSeen(String(Date.now()))
-    }
-    let timer = window.setTimeout(attempt, plan.current.delay)
-    return () => window.clearTimeout(timer)
-  }, [enabled, rested])
+    if (!turn) return
+    setOpen(true)
+    setLastSeen(String(Date.now()))
+  }, [turn])
+  useSheet('partner', open)
 
   // Leave when the page behind it is no longer one that takes promotions.
   useEffect(() => {
     if (!enabled) setOpen(false)
   }, [enabled])
 
-  const close = () => setOpen(false)
+  const close = () => {
+    setOpen(false)
+    done()
+  }
+  useEscape(open, close)
   const item = (i: number) => ({
     initial: { opacity: 0, y: reduce ? 0 : 10 },
     animate: { opacity: 1, y: 0 },
@@ -59,9 +59,8 @@ export function PartnerPromo({ enabled }: { enabled: boolean }) {
     <AnimatePresence>
       {open && (
         <motion.aside
-          role="dialog"
+          role="complementary"
           aria-label={`Promotion: ${PARTNER.name}`}
-          data-popup
           initial={{ y: '110%', opacity: reduce ? 0 : 1 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '110%', opacity: reduce ? 0 : 1 }}

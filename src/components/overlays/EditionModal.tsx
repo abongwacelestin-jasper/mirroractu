@@ -9,6 +9,8 @@ import { COUNTRIES, storiesNear } from '@/data/countries'
 import { useEdition } from '@/lib/edition'
 import { useConsent } from '@/lib/consent'
 import { useSiteActions } from '@/lib/actions'
+import { usePromptTurn, useSheet } from '@/lib/prompts'
+import { useEscape } from '@/components/overlays/useEscape'
 import { LANGUAGES, READ_IN, currentLanguage, getLanguage, localePath, preferredLanguage, rememberLanguage, setLanguage, suggestedLanguage } from '@/lib/translate'
 
 /** Choose the country edition and the reading language. */
@@ -135,15 +137,22 @@ export function LanguageOffer({ enabled }: { enabled: boolean }) {
   const language = suggestedLanguage(country.langs)
   const eligible = enabled && !!language && currentLanguage() === 'en' && preferredLanguage() === ''
 
+  // It takes its turn with the other prompts (src/lib/prompts.ts), and goes first when it applies.
+  const [turn, done] = usePromptTurn('language', eligible, 5000)
   useEffect(() => {
-    if (!eligible) return
-    const t = window.setTimeout(() => setOpen(true), 5000)
-    return () => window.clearTimeout(t)
-  }, [eligible])
+    if (turn) setOpen(true)
+  }, [turn])
+  useSheet('language', open)
+  const dismiss = () => {
+    setOpen(false)
+    done()
+  }
+  // Escape is "not now": nothing is remembered, so the offer may come back another day.
+  useEscape(open, dismiss)
 
   if (!language) return null
   const answer = (code: string) => {
-    setOpen(false)
+    dismiss()
     rememberLanguage(code)
   }
 
@@ -151,9 +160,8 @@ export function LanguageOffer({ enabled }: { enabled: boolean }) {
     <AnimatePresence>
       {open && (
         <motion.aside
-          role="dialog"
+          role="region"
           aria-label={`Read MirrorActu in ${language.name}?`}
-          data-popup
           initial={{ y: '110%' }}
           animate={{ y: 0 }}
           exit={{ y: '110%' }}
@@ -189,7 +197,7 @@ export function LanguageOffer({ enabled }: { enabled: boolean }) {
           <button
             type="button"
             onClick={() => {
-              setOpen(false)
+              dismiss()
               openEdition()
             }}
             className="mt-3 text-[13px] font-semibold text-muted underline underline-offset-2 hover:text-ink"

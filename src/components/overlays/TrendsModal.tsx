@@ -9,7 +9,11 @@ import { EDITION_DATE, storyPath } from '@/data'
 import { formatSeconds, trendVideos } from '@/data/trends'
 import { levelTitle, useTrendLevels } from '@/live/trends'
 
-/** Centred popup with today's top five trends and the leading video. */
+/**
+ * Centred popup with today's top five trends and the leading video. Opens from Quick look on
+ * the front page's trends rail, and once a day on its own on the front page for a returning
+ * reader, when it is the session's one prompt (src/lib/prompts.ts). Never over a story.
+ */
 export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const levels = useTrendLevels()
   const level = levels[0]
