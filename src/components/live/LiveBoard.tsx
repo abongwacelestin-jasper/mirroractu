@@ -19,14 +19,15 @@ import { numberFormat } from '@/lib/intl'
 export type SourceState = { name: string; at: string | null; stale?: boolean; note?: string }
 
 /** "12s ago", "4 min ago": ticks every second, by itself, so the page does not re-render. */
-function Since({ at }: { at: number }) {
+/** "12s ago", "3 min ago": how long since `at`, ticking each second. */
+function useSince(at: number) {
   const [, setN] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => setN((n) => n + 1), 1000)
     return () => window.clearInterval(t)
   }, [])
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))
-  return <time dateTime={new Date(at).toISOString()}>{s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : ago(new Date(at).toISOString())}</time>
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : ago(new Date(at).toISOString())
 }
 
 const shortAge = (iso: string) => {
@@ -43,6 +44,7 @@ const shortAge = (iso: string) => {
  * this page last received anything.
  */
 export function LiveHeader({ sources, arrived }: { sources: SourceState[]; arrived: number }) {
+  const since = useSince(arrived)
   const wire = useLiveStatus()
   const simulated = useWireSource() === 'simulated'
   useTick(30000)
@@ -58,10 +60,8 @@ export function LiveHeader({ sources, arrived }: { sources: SourceState[]; arriv
                 {wire !== 'offline' && <span className="absolute inset-0 rounded-full bg-signal opacity-60 motion-safe:animate-ping" />}
                 <span className={twMerge('relative size-2 rounded-full', wire === 'offline' ? 'bg-faint' : 'bg-signal')} />
               </span>
-              <span>
-                Updated <Since at={arrived} />
-                <span className="text-mirror">, {live} of {sources.length} sources current</span>
-              </span>
+              {/* One text node, so a translated page keeps its spaces (src/lib/translate.ts). */}
+              <span>{`Updated ${since}, ${live} of ${sources.length} sources current`}</span>
             </p>
           </div>
           <p className="mt-1.5 font-serif text-[14.5px] font-light leading-snug text-mirror-light sm:text-[15.5px]">
