@@ -96,6 +96,19 @@ export async function reactionCounts(id: string) {
   return { up: r?.up ?? 0, down: r?.down ?? 0 }
 }
 
+/** Counts for many headlines in one query. Every id asked for is in the answer, at 0 if nobody voted. */
+export async function reactionCountsMany(ids: string[]) {
+  const out: Record<string, { up: number; down: number }> = Object.fromEntries(ids.map((id) => [id, { up: 0, down: 0 }]))
+  if (!ids.length) return out
+  const rows = await q<{ item_id: string; up: number; down: number }>(
+    `SELECT item_id, count(DISTINCT ${COUNTED_VOTER}) FILTER (WHERE value = 1)::int AS up, count(DISTINCT ${COUNTED_VOTER}) FILTER (WHERE value = -1)::int AS down
+     FROM headline_reactions WHERE item_id = ANY($1) GROUP BY item_id`,
+    [ids]
+  )
+  for (const r of rows) out[r.item_id] = { up: r.up, down: r.down }
+  return out
+}
+
 export async function myReaction(id: string, voter: string | null): Promise<Reaction> {
   if (!voter) return 0
   const r = await one<{ value: number }>('SELECT value FROM headline_reactions WHERE item_id = $1 AND voter = $2', [id, voter])

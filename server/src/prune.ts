@@ -1,0 +1,32 @@
+/**
+ * Pruning for tables that otherwise grow for ever. Meant to run with the hourly housekeeping in
+ * index.ts (next to the events and sessions deletes); it is cheap when there is nothing to drop.
+ *
+ *   audit_log    kept one year: long enough to answer "who changed this" about anything recent,
+ *                and the dashboard only ever shows the latest 200 entries.
+ *   wire_items   kept 90 days, like readership events. Readers see the latest 40 (live.ts), trends
+ *                count the last 24 hours and search looks back 14 days, so 90 days is ample.
+ *
+ * Left alone on purpose: enquiries. They are advertiser leads that staff delete themselves from
+ * the dashboard, and there is no agreed retention period to apply; deleting them on a timer
+ * could lose a lead nobody has answered yet.
+ */
+import { q } from './db'
+
+export const AUDIT_RETENTION_DAYS = 365
+export const WIRE_RETENTION_DAYS = 90
+
+/** Delete old rows. Returns how many went from each table; a failure in one does not stop the other. */
+export async function pruneOld() {
+  const run = async (sql: string, days: number) => {
+    try {
+      return (await q<{ n: string }>(`WITH gone AS (${sql} RETURNING 1) SELECT count(*) AS n FROM gone`, [days]))[0]?.n ?? '0'
+    } catch (e) {
+      console.warn(`Prune failed: ${(e as Error).message}`)
+      return '0'
+    }
+  }
+  const audit = await run('DELETE FROM audit_log WHERE at < now() - make_interval(days => $1)', AUDIT_RETENTION_DAYS)
+  const wire = await run('DELETE FROM wire_items WHERE at < now() - make_interval(days => $1)', WIRE_RETENTION_DAYS)
+  return { auditLog: Number(audit), wireItems: Number(wire) }
+}
