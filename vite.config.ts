@@ -100,7 +100,9 @@ const gatewayKey = loadEnv('development', process.cwd(), '').ADMIN_GATEWAY_KEY ?
 export default defineConfig(({ command, mode }) => {
   // Demo mode (src/lib/demo.ts): the dev server, or a build with VITE_DEMO=true. Any other build
   // swaps the sample edition for an empty module, so no sample story can end up in the bundle.
-  const demo = command === 'serve' || loadEnv(mode, process.cwd(), 'VITE_').VITE_DEMO === 'true' || process.env.VITE_DEMO === 'true'
+  // VITE_DEMO=false turns it off on the dev server too, to see a local build as production shows it.
+  const demoEnv = process.env.VITE_DEMO ?? loadEnv(mode, process.cwd(), 'VITE_').VITE_DEMO
+  const demo = demoEnv === 'false' ? false : command === 'serve' || demoEnv === 'true'
   return {
     plugins: [react(), tailwindcss(), stampServiceWorker(), routePreload()],
     // When this copy of the site was built or started. Shown in the dashboard so it is easy to
