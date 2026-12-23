@@ -1,0 +1,325 @@
+/**
+ * The engine that keeps the Flights page live, inside OpenSky Network's credits (see opensky.ts).
+ *
+ *   Which      Kigali (HRYR) always. Any other listed airport only while readers are looking at it
+ *              (its board was opened in the last two hours). Nobody looking, nothing fetched.
+ *   Positions  /states/all for a ~150 km box around the airport (1 credit). The pace is worked out
+ *              from the day's budget (OPENSKY_STATES_BUDGET) and how many airports are active:
+ *              Kigali alone anonymously is about every 4 minutes; never more often than every
+ *              minute with an account, every 4 minutes without.
+ *   Flights    /flights/departure and /flights/arrival for the last ~20 hours (anonymously:
+ *              since UTC midnight). OpenSky's own flight matching, which names the other airport.
+ *              Same budgeting (OPENSKY_FLIGHTS_BUDGET), at the cost per request we measure from
+ *              OpenSky's X-Rate-Limit-Remaining header. Anonymously that is about 30 credits a
+ *              request, so a few times a day for Kigali; with an account far more often.
+ *   Observed   Between those, movements are read from the positions themselves (derive.ts).
+ *   Share      Kigali may use the whole budget; other airports together at most 70% of it, so a
+ *              reader clicking through every airport never leaves Kigali without data.
+ *   Slow down  429 pauses that bucket (OpenSky's Retry-After, or an hour). A failing airport is
+ *              retried later and later (2 minutes, doubling, up to 2 hours).
+ *   Never out  A failed fetch never removes anything: the last good data is served with its age,
+ *              marked stale when old.
+ *
+ * Only one API instance runs the engine (a database lock decides which). Readers never cause a
+ * request to OpenSky: the site reads only what is stored (boardFor); opening a board only marks the
+ * airport as wanted, and the engine fetches it on its next tick.
+ */
+import type { Aircraft, AirportBoard, FlightMovement } from '../../../src/live/flightsApi'
+import { publish } from '../bus'
+import { cached } from '../cache'
+import { config } from '../config'
+import { q } from '../db'
+import { LOCKS, tryLead as takeLead } from '../leader'
+import { log } from '../log'
+import { AIRPORTS, HOME, airlineFor, airportFor, editionsWithoutAirport, placeFor, publicAirport, type KnownAirport } from './airports'
+import { aggregateAirlines, aggregateRoutes, boxFor, deriveMovements, flightMovements, overhead, paceSeconds, type Movement } from './derive'
+import { Bucket, CREDIT, RateLimited, Refused, State, authenticated, fetchFlights, fetchStates, remaining } from './opensky'
+
+const TICK_MS = 15000
+const WANTED_H = 2
+/** Older than this, the board is marked stale; older than OVERHEAD_MAX_MS, no aircraft are shown as "now". */
+const STALE_MS = 30 * 60000
+const OVERHEAD_MAX_MS = 60 * 60000
+const OTHERS_SHARE = 0.7
+/**
+ * How far back /flights/* is asked: 20 hours with an account. Anonymous access refuses any window
+ * reaching into an earlier UTC day ("You cannot access historical flights", tested December 2026),
+ * so anonymously it starts a minute after the last UTC midnight (midnight itself counts as the
+ * day before and is refused).
+ */
+const FLIGHTS_WINDOW_S = 20 * 3600
+const flightsBegin = (end: number) => (authenticated() ? end - FLIGHTS_WINDOW_S : Math.max(end - FLIGHTS_WINDOW_S, end - (end % 86400) + 60))
+
+const tryLead = () => takeLead(LOCKS.flights, 'Flights')
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/* ---------- Credits ---------- */
+
+const spent: Record<Bucket, { at: number; cost: number; home: boolean }[]> = { states: [], flights: [] }
+const pausedUntil: Record<Bucket, number> = { states: 0, flights: 0 }
+/** Credits a request costs, as measured; starting guesses from OpenSky's docs and our own test. */
+const cost: Record<Bucket, number> = { states: 1, flights: 30 }
+
+const budget = (b: Bucket) => (b === 'states' ? config.flights.statesBudget : config.flights.flightsBudget)
+const minInterval = (b: Bucket) => (b === 'states' ? (authenticated() ? 60 : 240) : authenticated() ? 1800 : 3 * 3600)
+
+function spentToday(b: Bucket, homeOnly?: boolean) {
+  const since = Date.now() - 86400000
+  spent[b] = spent[b].filter((s) => s.at > since)
+  return spent[b].filter((s) => homeOnly === undefined || s.home === homeOnly).reduce((n, s) => n + s.cost, 0)
+}
+
+/** May we spend `calls` requests on this airport now? */
+function affordable(b: Bucket, icao: string, calls: number) {
+  if (Date.now() < pausedUntil[b]) return false
+  const need = calls * cost[b]
+  const left = remaining[b]
+  // OpenSky's own count, when recent, is the truth.
+  if (left && Date.now() - left.at < 3600000 && left.left < need) return false
+  const total = spentToday(b)
+  if (total + need > budget(b)) return false
+  if (icao !== HOME && spentToday(b, false) + need > budget(b) * OTHERS_SHARE) return false
+  return true
+}
+
+/** Note what a request cost, from OpenSky's remaining count before and after. */
+function charge(b: Bucket, icao: string, before: number | null) {
+  const after = remaining[b]?.left
+  if (before !== null && after !== undefined && before > after && before - after <= 200) cost[b] = Math.round(cost[b] * 0.5 + (before - after) * 0.5) || 1
+  spent[b].push({ at: Date.now(), cost: cost[b], home: icao === HOME })
+}
+
+function pause(b: Bucket, seconds: number, why: string) {
+  pausedUntil[b] = Date.now() + seconds * 1000
+  log.warn(`Flights: ${why}. Pausing OpenSky ${b} for ${Math.round(seconds / 60)} min.`)
+}
+
+/* ---------- Storing ---------- */
+
+async function ensureRows() {
+  for (const a of AIRPORTS) await q('INSERT INTO flight_airports (icao) VALUES ($1) ON CONFLICT (icao) DO NOTHING', [a.icao])
+}
+
+async function store(airport: string, moves: Movement[]): Promise<number> {
+  let added = 0
+  for (const m of moves) {
+    if (m.source === 'opensky-flights') {
+      const r = await q<{ fresh: boolean }>(
+        `INSERT INTO flight_movements (airport, kind, icao24, callsign, other, at, source, first_seen) VALUES ($1, $2, $3, $4, $5, $6, 'opensky-flights', $7)
+         ON CONFLICT (airport, kind, icao24, first_seen) WHERE first_seen IS NOT NULL DO UPDATE SET
+           other = coalesce(EXCLUDED.other, flight_movements.other),
+           callsign = CASE WHEN EXCLUDED.callsign <> '' THEN EXCLUDED.callsign ELSE flight_movements.callsign END,
+           at = EXCLUDED.at
+         RETURNING (xmax = 0) AS fresh`,
+        [airport, m.kind, m.icao24, m.callsign, m.other, m.at, m.firstSeen]
+      )
+      // The same movement as we read it from positions gives way to OpenSky's own.
+      await q(`DELETE FROM flight_movements WHERE airport = $1 AND kind = $2 AND icao24 = $3 AND source = 'observed' AND at BETWEEN $4::timestamptz - interval '90 minutes' AND $4::timestamptz + interval '90 minutes'`, [airport, m.kind, m.icao24, m.at])
+      if (r[0]?.fresh) added++
+    } else {
+      const r = await q(
+        `INSERT INTO flight_movements (airport, kind, icao24, callsign, other, at, source)
+         SELECT $1, $2, $3, $4, NULL, $5, 'observed'
+         WHERE NOT EXISTS (SELECT 1 FROM flight_movements WHERE airport = $1 AND kind = $2 AND icao24 = $3 AND at BETWEEN $5::timestamptz - interval '2 hours' AND $5::timestamptz + interval '2 hours')
+         RETURNING id`,
+        [airport, m.kind, m.icao24, m.callsign, m.at]
+      )
+      added += r.length
+    }
+  }
+  return added
+}
+
+/* ---------- Fetching ---------- */
+
+/** The last snapshot around each airport, to see who left the ground or landed since. */
+const lastSnapshot = new Map<string, { at: number; states: State[] }>()
+
+async function fail(a: KnownAirport, e: any, b: Bucket) {
+  const message = String(e?.cause?.message ? `${e.message}: ${e.cause.message}` : (e?.message ?? e)).slice(0, 300)
+  if (e instanceof RateLimited) return pause(b, Math.min(6 * 3600, e.retryAfterS ?? 3600), 'OpenSky says the credits are used up')
+  if (e instanceof Refused && b === 'flights') {
+    // e.g. the window reaches too far back for this access level: try much later, keep positions going.
+    await q(`UPDATE flight_airports SET last_error = $2, flights_next_at = now() + interval '6 hours' WHERE icao = $1`, [a.icao, message])
+    return log.warn(`Flights: ${message}`)
+  }
+  const r = await q<{ fails: number }>(
+    `UPDATE flight_airports SET fails = fails + 1, last_error = $2,
+       ${b === 'states' ? 'states_next_at' : 'flights_next_at'} = now() + make_interval(secs => least(7200, 120 * power(2, least(fails, 6)))::int)
+     WHERE icao = $1 RETURNING fails`,
+    [a.icao, message]
+  )
+  log.warn(`Flights: ${a.icao} ${b} failed (${r[0]?.fails ?? '?'} in a row): ${message}`)
+}
+
+async function fetchPositions(a: KnownAirport, active: number): Promise<boolean> {
+  const before = remaining.states?.left ?? null
+  try {
+    const { states } = await fetchStates(boxFor(a))
+    charge('states', a.icao, before)
+    const prev = lastSnapshot.get(a.icao)
+    const moves = deriveMovements(a, prev && Date.now() - prev.at < 30 * 60000 ? prev.states : null, states)
+    lastSnapshot.set(a.icao, { at: Date.now(), states })
+    const added = await store(a.icao, moves)
+    const next = paceSeconds(active, budget('states') * (a.icao === HOME ? 1 : OTHERS_SHARE), cost.states, 1, minInterval('states'))
+    await q(
+      `UPDATE flight_airports SET overhead = $2::jsonb, states_at = now(), fails = 0, last_error = NULL,
+         states_next_at = now() + make_interval(secs => $3::int) WHERE icao = $1`,
+      [a.icao, JSON.stringify(overhead(a, states)), next + Math.round(Math.random() * 15)]
+    )
+    if (added) log.info(`Flights: ${a.icao} ${added} movement(s) seen from positions`)
+    return true
+  } catch (e) {
+    if (!(e instanceof RateLimited)) charge('states', a.icao, before)
+    await fail(a, e, 'states')
+    return false
+  }
+}
+
+async function fetchMovements(a: KnownAirport, active: number): Promise<boolean> {
+  const end = Math.floor(Date.now() / 1000)
+  const begin = flightsBegin(end)
+  try {
+    let before = remaining.flights?.left ?? null
+    const deps = await fetchFlights('departure', a.icao, begin, end)
+    charge('flights', a.icao, before)
+    before = remaining.flights?.left ?? null
+    const arrs = await fetchFlights('arrival', a.icao, begin, end)
+    charge('flights', a.icao, before)
+    const added = await store(a.icao, [...flightMovements(a.icao, 'departure', deps), ...flightMovements(a.icao, 'arrival', arrs)])
+    const next = paceSeconds(active, budget('flights') * (a.icao === HOME ? 1 : OTHERS_SHARE), cost.flights, 2, minInterval('flights'))
+    await q(`UPDATE flight_airports SET flights_at = now(), fails = 0, last_error = NULL, flights_next_at = now() + make_interval(secs => $2::int) WHERE icao = $1`, [a.icao, next])
+    log.info(`Flights: ${a.icao} OpenSky flights: ${deps.length} departures, ${arrs.length} arrivals (${added} new); next in ${Math.round(next / 60)} min`)
+    return true
+  } catch (e) {
+    await fail(a, e, 'flights')
+    return false
+  }
+}
+
+type Due = { icao: string }
+let lastPrune = 0
+
+async function tick() {
+  if (!(await tryLead())) return
+  const active = await q<Due>(
+    `SELECT icao FROM flight_airports WHERE icao = $1 OR wanted_at > now() - make_interval(hours => $2::int)`,
+    [HOME, WANTED_H]
+  )
+  const activeCount = active.length
+  const order = `ORDER BY (icao = $1) DESC, wanted_at DESC NULLS LAST`
+  const dueStates = await q<Due>(
+    `SELECT icao FROM flight_airports WHERE states_next_at <= now() AND (icao = $1 OR wanted_at > now() - make_interval(hours => $2::int)) ${order} LIMIT 3`,
+    [HOME, WANTED_H]
+  )
+  const touched = new Set<string>()
+  for (const [i, row] of dueStates.entries()) {
+    const a = airportFor(row.icao)
+    if (!a || !affordable('states', a.icao, 1)) continue
+    if (i) await wait(1000)
+    if (await fetchPositions(a, activeCount)) touched.add(a.icao)
+  }
+  const dueFlights = await q<Due>(
+    `SELECT icao FROM flight_airports WHERE flights_next_at <= now() AND (icao = $1 OR wanted_at > now() - make_interval(hours => $2::int)) ${order} LIMIT 1`,
+    [HOME, WANTED_H]
+  )
+  for (const row of dueFlights) {
+    const a = airportFor(row.icao)
+    if (!a || !affordable('flights', a.icao, 2)) continue
+    if (await fetchMovements(a, activeCount)) touched.add(a.icao)
+  }
+  // Open pages showing these boards refetch them (live.ts sends { t: 'flights', icao }).
+  for (const icao of touched) publish('flights', { icao })
+  if (Date.now() - lastPrune > 3600000) {
+    lastPrune = Date.now()
+    await q(`DELETE FROM flight_movements WHERE at < now() - interval '10 days'`)
+  }
+}
+
+/** One pass of the loop, for checks. */
+export const flightsTick = () => tick()
+
+export async function startFlights() {
+  if (!config.flights.on) return log.info('Flights: off (FLIGHTS=off)')
+  const missing = editionsWithoutAirport()
+  if (missing.length) log.warn(`Flights: no airport set for the ${missing.join(', ')} edition(s). Add them to server/src/flights/airports.ts.`)
+  await ensureRows()
+  let busy = false
+  const run = () => {
+    if (busy) return
+    busy = true
+    tick()
+      .catch((e) => log.warn('Flights: tick failed', e?.message ?? e))
+      .finally(() => {
+        busy = false
+      })
+  }
+  setInterval(run, TICK_MS).unref()
+  setTimeout(run, 5000).unref()
+  log.info(`Flights: engine started (OpenSky Network, ${authenticated() ? 'with an account' : 'anonymous'}; budgets ${config.flights.statesBudget} states / ${config.flights.flightsBudget} flights credits a day)`)
+}
+
+/* ---------- Demand ---------- */
+
+const wantedAt = new Map<string, number>()
+/** A reader opened this board: fetch it while they are looking, soon if it is old. */
+function want(icao: string) {
+  if (!config.flights.on || Date.now() - (wantedAt.get(icao) ?? 0) < 5 * 60000) return
+  wantedAt.set(icao, Date.now())
+  q(
+    `UPDATE flight_airports SET wanted_at = now(),
+       states_next_at = CASE WHEN states_at IS NULL OR states_at < now() - interval '10 minutes' THEN least(states_next_at, now()) ELSE states_next_at END,
+       flights_next_at = CASE WHEN flights_at IS NULL OR flights_at < now() - interval '6 hours' THEN least(flights_next_at, now()) ELSE flights_next_at END
+     WHERE icao = $1`,
+    [icao]
+  ).catch(() => {})
+}
+
+/* ---------- What the site reads ---------- */
+
+type BoardRow = { overhead: Aircraft[] | null; states_at: Date | null; flights_at: Date | null }
+type MoveRow = { kind: 'departure' | 'arrival'; icao24: string; callsign: string; other: string | null; at: Date }
+
+const movement = (r: MoveRow): FlightMovement => ({
+  callsign: r.callsign,
+  airline: airlineFor(r.callsign),
+  other: placeFor(r.other),
+  at: new Date(r.at).toISOString(),
+  icao24: r.icao24,
+})
+
+export const airportList = () => AIRPORTS.map(publicAirport)
+
+export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
+  const a = airportFor(icaoRaw)
+  if (!a) return null
+  want(a.icao)
+  return cached('flights', `board:${a.icao}`, 20, async () => {
+    const row = (await q<BoardRow>('SELECT overhead, states_at, flights_at FROM flight_airports WHERE icao = $1', [a.icao]))[0]
+    const recent = await q<MoveRow>(
+      `SELECT kind, icao24, callsign, other, at FROM flight_movements
+       WHERE airport = $1 AND at > now() - interval '12 hours' AND at <= now() + interval '10 minutes' ORDER BY at DESC LIMIT 300`,
+      [a.icao]
+    )
+    const week = await q<{ kind: string; callsign: string; other: string | null }>(
+      `SELECT kind, callsign, other FROM flight_movements WHERE airport = $1 AND at > now() - interval '7 days'`,
+      [a.icao]
+    )
+    const statesAt = row?.states_at ? new Date(row.states_at) : null
+    const flightsAt = row?.flights_at ? new Date(row.flights_at) : null
+    const fetchedAt = statesAt ?? flightsAt
+    const age = fetchedAt ? Date.now() - fetchedAt.getTime() : Infinity
+    return {
+      airport: publicAirport(a),
+      departures: recent.filter((r) => r.kind === 'departure').slice(0, 80).map(movement),
+      arrivals: recent.filter((r) => r.kind === 'arrival').slice(0, 80).map(movement),
+      // Positions from long ago are not "now": none rather than old ones.
+      overhead: statesAt && Date.now() - statesAt.getTime() <= OVERHEAD_MAX_MS ? (row?.overhead ?? []) : [],
+      airlines: aggregateAirlines(week),
+      routes: aggregateRoutes(week),
+      fetchedAt: fetchedAt ? fetchedAt.toISOString() : null,
+      stale: age > STALE_MS,
+      credit: { ...CREDIT },
+    } satisfies AirportBoard
+  })
+}
