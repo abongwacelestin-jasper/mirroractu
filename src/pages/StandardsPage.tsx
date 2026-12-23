@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -179,18 +180,17 @@ export function StandardsPage() {
         }
       />
 
-      {/* Section nav: a scrolling strip on phones, a sticky column from 1024px. */}
-      <nav aria-label="On this page" className="no-scrollbar sticky top-[calc(90px+var(--safe-top))] z-[5] flex gap-2 overflow-x-auto border-b border-rule bg-white px-[18px] py-2.5 sm:px-6 lg:hidden">
-        {NAV.map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            aria-current={active === id ? 'true' : undefined}
-            className="flex min-h-10 items-center whitespace-nowrap rounded-full border border-rule px-3.5 text-sm aria-[current]:border-ink aria-[current]:bg-ink aria-[current]:text-white"
-          >
-            {label}
-          </a>
-        ))}
+      {/* Section nav: one dropdown below 1024px, a sticky column from there. */}
+      <nav aria-label="On this page" className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white px-[18px] py-2 sm:px-6 lg:hidden">
+        <ChoiceMenu
+          label="On this page"
+          value={active}
+          options={NAV.map(([id, label]) => ({ value: id, label }))}
+          onChange={(id) => {
+            history.replaceState(null, '', `#${id}`)
+            document.getElementById(id)?.scrollIntoView({ block: 'start' })
+          }}
+        />
       </nav>
 
       <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-12 pb-14 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)]">

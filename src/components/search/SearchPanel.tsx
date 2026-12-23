@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useMoney } from '@/lib/money'
 import { useSearchTracking } from '@/lib/track'
@@ -152,7 +153,14 @@ export function SearchPanel({ query, onQuery, filters, onFilters, onOpenResult, 
       </form>
 
       {/* Result types, with live counts */}
-      <div role="tablist" aria-label="Result type" className="no-scrollbar -mx-[18px] mt-3 flex gap-1.5 overflow-x-auto px-[18px] sm:mx-0 sm:px-0">
+      <ChoiceMenu
+        className="mt-3 sm:hidden"
+        label="Show"
+        value={filters.type}
+        options={TYPE_ORDER.filter((t) => t === filters.type || (t === 'photos' ? results.photos.length : results.counts[t]) > 0 || t === 'all').map((t) => ({ value: t, label: TYPE_LABEL[t], note: t === 'photos' ? results.photos.length : results.counts[t] }))}
+        onChange={(t) => set({ type: t as SearchType })}
+      />
+      <div role="tablist" aria-label="Result type" className="mt-3 hidden flex-wrap gap-1.5 sm:flex">
         {TYPE_ORDER.map((t) => {
           const n = t === 'photos' ? results.photos.length : results.counts[t]
           return (

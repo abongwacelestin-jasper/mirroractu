@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -113,7 +114,17 @@ export function LiveStream({ stream }: { stream: ReturnType<typeof useLiveStream
         <NotOurs small className="max-w-[46ch] text-[12px]" />
       </div>
 
-      <div role="toolbar" aria-label="Filter by desk" className="no-scrollbar relative -mx-[18px] mt-3 flex gap-1.5 overflow-x-auto px-[18px] pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+      <ChoiceMenu
+        className="mt-3 sm:hidden"
+        label="Show"
+        value={filter}
+        options={chips.map((c) => ({ value: c.id, label: c.label, note: c.count }))}
+        onChange={(v) => {
+          setFilter(v as typeof filter)
+          setShown(PAGE)
+        }}
+      />
+      <div role="toolbar" aria-label="Filter by desk" className="relative mt-3 hidden flex-wrap gap-1.5 pb-1 sm:flex">
         {chips.map((c) => (
           <button
             key={c.id}

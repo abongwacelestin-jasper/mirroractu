@@ -1,3 +1,4 @@
+import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -68,7 +69,7 @@ export function LiveHeader({ sources, arrived }: { sources: SourceState[]; arriv
             {simulated ? 'Sample data: the wire and figures are simulated in development. ' : ''}Everything happening now, newest first. Every figure names its provider and says how old it is.
           </p>
         </div>
-        <ul aria-label="Sources on this page" className="no-scrollbar -mx-[18px] flex gap-x-5 overflow-x-auto px-[18px] text-[12.5px] sm:mx-0 sm:flex-wrap sm:px-0 lg:max-w-[560px] lg:justify-end lg:gap-y-1 xl:max-w-none xl:justify-start">
+        <ul aria-label="Sources on this page" className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] sm:gap-x-5 lg:max-w-[560px] lg:justify-end lg:gap-y-1 xl:max-w-none xl:justify-start">
           {sources.map((s) => (
             <li key={s.name} className="flex flex-none items-center gap-1.5 whitespace-nowrap">
               <span aria-hidden="true" className={twMerge('size-[7px] flex-none rounded-full', !s.at ? 'bg-transparent ring-1 ring-inset ring-mirror' : s.stale ? 'rotate-45 rounded-none bg-dew' : 'bg-signal')} />
@@ -310,7 +311,10 @@ export function useSportNow(): { live: boolean; panels: { key: string; node: Rea
           credit={<><SportCredit comp={table} sample={sample} />{table.table.computed ? '. Worked out by MirrorActu from the results.' : ''}</>}
         >
           {tables.length > 1 && (
-            <div role="tablist" aria-label="Competition" className="no-scrollbar -mx-4 mt-2 flex gap-1 overflow-x-auto px-4">
+            <ChoiceMenu className="mt-2 h-10 text-[14px] sm:hidden" label="Competition" value={table.id} options={tables.map((c) => ({ value: c.id, label: c.name }))} onChange={setTab} />
+          )}
+          {tables.length > 1 && (
+            <div role="tablist" aria-label="Competition" className="mt-2 hidden flex-wrap gap-1 sm:flex">
               {tables.map((c) => (
                 <button key={c.id} type="button" role="tab" aria-selected={c === table} onClick={() => setTab(c.id)} className={twMerge('flex-none whitespace-nowrap rounded-full border px-2.5 py-[3px] text-[12.5px] font-semibold pointer-coarse:min-h-10 pointer-coarse:px-3.5', c === table ? 'border-ink bg-ink text-white' : 'border-rule-strong text-ink hover:border-ink')}>
                   {c.name}

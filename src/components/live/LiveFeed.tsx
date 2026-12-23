@@ -128,15 +128,16 @@ export function MarketTicker() {
   const connecting = useLiveStatus() === 'connecting'
   if (!quotes.length) return null
   return (
-    <div className="no-scrollbar flex overflow-x-auto xl:grid xl:grid-cols-3 xl:gap-x-6 xl:overflow-visible xl:pb-1">
-      <div className="mr-7 flex flex-none items-center border-r border-rule-dark pr-7 xl:col-span-3 xl:mr-0 xl:border-r-0 xl:pr-0 xl:pt-3.5">
+    // Below 1024px a grid (two across on phones, three on tablets), so nothing scrolls sideways.
+    <div className="no-scrollbar grid grid-cols-2 gap-x-5 pb-1 sm:grid-cols-3 lg:flex lg:gap-x-0 lg:overflow-x-auto lg:pb-0 xl:grid xl:grid-cols-3 xl:gap-x-6 xl:overflow-visible xl:pb-1">
+      <div className="col-span-full flex items-center pt-3.5 lg:mr-7 lg:flex-none lg:border-r lg:border-rule-dark lg:pr-7 lg:pt-0 xl:col-span-3 xl:mr-0 xl:border-r-0 xl:pr-0 xl:pt-3.5">
         <LiveBadge dark note={false} />
       </div>
       {quotes.map((q) => (
         <Link
           key={q.id}
           to={q.storyId ? storyPath(q.storyId) : '/live'}
-          className="group mr-7 flex-[1_0_auto] whitespace-nowrap border-r border-rule-dark pb-[17px] pr-7 pt-4 tabular-nums last:mr-0 last:border-r-0 xl:mr-0 xl:min-w-0 xl:border-r-0 xl:pb-3 xl:pr-0 xl:pt-2.5"
+          className="group min-w-0 pb-3 pt-2.5 tabular-nums lg:mr-7 lg:flex-[1_0_auto] lg:whitespace-nowrap lg:border-r lg:border-rule-dark lg:pb-[17px] lg:pr-7 lg:pt-4 lg:last:mr-0 lg:last:border-r-0 xl:mr-0 xl:min-w-0 xl:whitespace-nowrap xl:border-r-0 xl:pb-3 xl:pr-0 xl:pt-2.5"
         >
           <small className="block text-[12.5px] text-mirror">
             {q.label}

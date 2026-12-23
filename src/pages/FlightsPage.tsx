@@ -404,14 +404,14 @@ function AirportPicker({ airports, value, onChange, why, home, nearest, onLocate
                 spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-10 w-full bg-transparent pl-9 pr-3 text-[16px] font-medium outline-none placeholder:font-normal placeholder:text-muted sm:text-[14.5px]"
+                className="h-11 w-full bg-transparent pl-9 pr-3 text-[16px] sm:h-10 font-medium outline-none placeholder:font-normal placeholder:text-muted sm:text-[14.5px]"
               />
             </div>
             <button
               type="button"
               onClick={locateMe}
               disabled={locating === 'asking'}
-              className="flex h-[34px] w-full items-center gap-2.5 border-b border-rule px-3 text-left text-[13.5px] font-semibold text-signal-deep outline-none hover:bg-paper focus-visible:bg-paper disabled:opacity-60"
+              className="flex h-11 w-full items-center gap-2.5 border-b border-rule px-3 text-left text-[14.5px] sm:h-[34px] sm:text-[13.5px] font-semibold text-signal-deep outline-none hover:bg-paper focus-visible:bg-paper disabled:opacity-60"
             >
               <LocateFixed aria-hidden="true" className="size-4" />
               {locating === 'asking' ? 'Finding you' : 'Use my location'}
@@ -431,7 +431,7 @@ function AirportPicker({ airports, value, onChange, why, home, nearest, onLocate
                         aria-selected={chosen}
                         onPointerMove={() => setActive(a.icao)}
                         onClick={() => choose(a.icao)}
-                        className={`flex h-[30px] cursor-pointer items-center gap-2 px-3 text-[14px] ${on ? 'bg-paper-2' : ''} ${chosen ? 'font-bold' : 'font-medium'}`}
+                        className={`flex h-10 cursor-pointer items-center gap-2 px-3 text-[15px] sm:h-[30px] sm:text-[14px] ${on ? 'bg-paper-2' : ''} ${chosen ? 'font-bold' : 'font-medium'}`}
                       >
                         <span className="min-w-0 truncate">{a.city}</span>
                         {a.icao === nearest && <span className="shrink-0 rounded-full bg-signal/15 px-1.5 text-[11px] font-semibold leading-[18px] text-signal-deep">Nearest</span>}
@@ -628,7 +628,7 @@ function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMov
               target="_blank"
               rel="noopener noreferrer"
               title="Follow this aircraft on a flight tracker"
-              className="-mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 text-[13px] font-semibold tabular-nums text-ink hover:bg-paper-2"
+              className="-mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 pointer-coarse:min-h-10 text-[13px] font-semibold tabular-nums text-ink hover:bg-paper-2"
               translate="no"
             >
               {m.callsign.trim()}
