@@ -6,6 +6,7 @@
  *   /api/v1/admin/…      the dashboard, signed-in staff only
  *   /api/v1/sport        live sport, from stored data only (server/src/sport)
  *   /api/v1/weather      weather for an edition's city, from stored data only (server/src/weather)
+ *   /api/v1/flights/…    the live Flights page, from stored data only (server/src/flights)
  *   /api/v1/tv           TV listings, from stored data only (server/src/tv; off unless TV_LISTINGS=on)
  *   /api/v1/account/…    reader accounts (sign-in by emailed link); comments live under
  *                        /api/v1/stories/:key/comments and /api/v1/comments
@@ -43,6 +44,9 @@ import { startWeather } from './weather/engine'
 // TV listings (server/src/tv), off unless TV_LISTINGS=on
 import { tvRoutes } from './tv/routes'
 import { startTv } from './tv/engine'
+// Live flights (OpenSky Network) and fares (server/src/flights)
+import { flightsRoutes } from './flights/routes'
+import { startFlights } from './flights/engine'
 // News leads for editors
 import { leadsRoutes } from './leads/routes'
 import { startLeads } from './leads/engine'
@@ -220,6 +224,8 @@ await app.register(async (api) => {
   await api.register(weatherRoutes)
   // TV listings: GET /tv?country=XX, from stored data only.
   await api.register(tvRoutes)
+  // Flights: /flights/airports, /flights/airport/:icao, /flights/fares (contract: src/live/flightsApi.ts)
+  await api.register(flightsRoutes)
   // News leads for editors (server/src/leads): staff only, behind the admin gateway.
   await api.register(leadsRoutes)
   // Headlines from around the web (server/src/headlines): GET /headlines, and its status for staff.
@@ -251,6 +257,7 @@ await startWebTrends()
 await startSport()
 await startWeather()
 await startTv()
+await startFlights()
 // News leads (server/src/leads)
 await startLeads()
 // Headlines from around the web (server/src/headlines)

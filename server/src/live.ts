@@ -37,6 +37,8 @@ PUBLIC_TOPICS.add('weather')
 PUBLIC_TOPICS.add('headlines')
 // Reader polls (server/src/polls): 'poll' says which poll's counts changed, as { t: 'poll', id }.
 PUBLIC_TOPICS.add('poll')
+// Flights (server/src/flights): one airport's board changed, as { t: 'flights', icao } (pages refetch only that board).
+PUBLIC_TOPICS.add('flights')
 // Live sport: 'sport.live' carries the matches that just changed (scores, minute, status; no reader
 // data, nothing private), sent at once rather than as a nudge. 'sport-detail': a match centre's
 // stats or timeline were updated.
@@ -87,7 +89,22 @@ const pollChanged = (id: number) => {
   }, 1000))
 }
 
+// One message per airport every few seconds at most.
+const flightsPending = new Map<string, NodeJS.Timeout>()
+const flightsChanged = (icao: string) => {
+  if (flightsPending.has(icao) || flightsPending.size > 100) return
+  flightsPending.set(icao, setTimeout(() => {
+    flightsPending.delete(icao)
+    broadcast({ t: 'flights', icao, d: { icao } } as BusMessage, 'all')
+  }, 2000))
+}
+
 function onMessage(m: BusMessage) {
+  if (m.t === 'flights') {
+    const icao = String((m.d as any)?.icao ?? '').toUpperCase()
+    if (/^[A-Z]{4}$/.test(icao)) flightsChanged(icao)
+    return
+  }
   if (m.t === 'poll') {
     const id = Number((m.d as any)?.id)
     if (Number.isInteger(id) && id > 0) pollChanged(id)

@@ -21,6 +21,7 @@ export const LOCKS = {
   leads: 778212,
   headlines: 778214,
   weather: 778303,
+  flights: 778304,
   housekeeping: 778400,
   polls: 778401,
 } as const
