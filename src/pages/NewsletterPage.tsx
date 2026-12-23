@@ -1,5 +1,7 @@
 /**
- * Where the links in our emails land.
+ * The morning email's pages.
+ *   /newsletter                  what it is, a preview from today's news, and the sign-up form.
+ * And where the links in our emails land.
  *   /newsletter/confirm?t=…      the button in the confirmation email. Confirms at once.
  *   /newsletter/unsubscribe?t=…  the link in every edition. Asks first, then one tap.
  * The token in the link is the reader's proof, so it is taken out of the address bar as soon
@@ -12,11 +14,17 @@ import { useParams } from 'react-router-dom'
 import { Button, ButtonLink, Container, PageHeader, TextLink } from '@/components/ui'
 import { ApiError, api } from '@/lib/api'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { NewsletterLanding } from '@/pages/NewsletterLanding'
 
 type State = { step: 'working' } | { step: 'ask'; email: string } | { step: 'confirmed' | 'unsubscribed'; email: string } | { step: 'failed'; message: string }
 
 export function NewsletterPage() {
   const { action } = useParams()
+  if (!action) return <NewsletterLanding />
+  return <NewsletterAction action={action} />
+}
+
+function NewsletterAction({ action }: { action: string }) {
   const token = useRef('')
   const [state, setState] = useState<State>({ step: 'working' })
   const [busy, setBusy] = useState(false)

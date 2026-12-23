@@ -178,7 +178,7 @@ function SignupForm({ formRef }: { formRef: React.RefObject<HTMLFormElement> }) 
         setMessage(await subscribe(email, 'footer'))
       }}
     >
-      <h4 className="mb-2 text-[15px] font-semibold text-white">Get the morning email <span className="font-normal text-mirror">· one a day, free</span></h4>
+      <h4 className="mb-2 text-[15px] font-semibold text-white">Get the morning email <span className="font-normal text-mirror">· one a day, free · </span><Link to="/newsletter" className="font-normal text-mirror-light underline decoration-signal underline-offset-[3px] hover:text-white">See a preview</Link></h4>
       <EmailField value={email} onChange={setEmail} />
       {message && <p role="status" className="mt-2 text-[13px] text-mirror-light">{message}</p>}
     </form>

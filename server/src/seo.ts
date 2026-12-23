@@ -278,7 +278,7 @@ async function describe(raw: string): Promise<Page> {
   if (first === 'offers') return notFound()
 
   /* Pages that are private to a reader or that repeat other pages */
-  if (first === 'newsletter') return { ...base, seo: { title: 'Your morning email', description: 'Confirm or stop the MirrorActu morning email.', keywords: [], noindex: true }, crumbs: [], jsonld: [], content: { h1: 'Your morning email' } }
+  if (first === 'newsletter' && second) return { ...base, seo: { title: 'Your morning email', description: 'Confirm or stop the MirrorActu morning email.', keywords: [], noindex: true }, crumbs: [], jsonld: [], content: { h1: 'Your morning email' } }
   if (first === 'search' && !second) {
     const seo = { ...STATIC_PAGES['/search'], noindex: raw.includes('?') }
     return { ...base, seo, crumbs: [['Home', '/'], ['Search', '/search']], jsonld: [], content: { h1: seo.title, lead: seo.description, links: [['Sections', sectionLinks]] } }
@@ -288,7 +288,7 @@ async function describe(raw: string): Promise<Page> {
   const fixed = STATIC_PAGES[`/${first}`]
   if (fixed && !second) {
     const crumbs: Crumb[] = [['Home', '/'], [fixed.title.split(':')[0], path]]
-    const latest = ['trends', 'brief', 'live', 'coming-up'].includes(first) ? await stories('', [], 8) : []
+    const latest = ['trends', 'brief', 'live', 'coming-up', 'newsletter'].includes(first) ? await stories('', [], 8) : []
     return { ...base, seo: fixed, crumbs, jsonld: fixed.noindex ? [] : [webPage(fixed, path, latest.length ? { mainEntity: itemList(latest) } : first === 'how-we-work' ? { about: { '@id': `${siteUrl()}/#organization` } } : {}), breadcrumbs(crumbs)], content: { h1: fixed.title, lead: fixed.description, links: [...(latest.length ? ([['Stories we are following', storyLinks(latest)]] as [string, Link[]][]) : []), ['Sections', sectionLinks]] } }
   }
 

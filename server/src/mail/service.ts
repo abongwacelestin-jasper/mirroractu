@@ -41,6 +41,15 @@ export async function latestStories(limit: number): Promise<(T.EditionStory & { 
   return rows.map((r) => ({ ...storyLine(r), id: r.id }))
 }
 
+/** Published stories first published in the last `hours`, newest and most important first. */
+export async function recentStories(hours: number, limit: number): Promise<T.EditionStory[]> {
+  const rows = await q<Row>(
+    "SELECT id, slug, data FROM stories WHERE published AND created_at > now() - make_interval(hours => $1) ORDER BY story_date DESC, CASE tier WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, created_at DESC LIMIT $2",
+    [hours, limit]
+  )
+  return rows.map(storyLine)
+}
+
 async function storiesByIds(ids: string[]) {
   const rows = await q<Row>('SELECT id, slug, data FROM stories WHERE published AND id = ANY($1)', [ids])
   // Keep the editor's order.
@@ -110,7 +119,7 @@ export function offerFacts(advertiserId: string, offerId: string): T.OfferFacts 
 export type EditionIn = { subject: string; intro?: string; storyIds: string[] }
 
 /** The trends block for a reader's country: the nearest level that has something to say. */
-async function trendsFor(country: string | null) {
+export async function trendsFor(country: string | null) {
   const { levels } = await trendLevels(country ?? undefined)
   const level = levels[0]
   const where = level.level === 'global' ? 'around the world' : `in ${level.name}`
