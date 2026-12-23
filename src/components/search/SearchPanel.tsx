@@ -22,14 +22,14 @@ import { ago } from '@/live/webTrends'
 const TYPE_LABEL: Record<SearchType, string> = { all: 'All', stories: 'Stories', videos: 'Videos', photos: 'Photos', topics: 'Topics', dates: 'Dates', offers: 'Offers' }
 const TYPE_ORDER: SearchType[] = ['all', 'stories', 'videos', 'photos', 'topics', 'dates', ...(OFFERS ? (['offers'] as const) : [])]
 
-/** Wraps the parts of `text` that match the query in <mark>. */
+/** Marks the parts of `text` that match the query (a span: <mark> breaks the sentence for Google's translator). */
 function Highlight({ text, terms }: { text: string; terms: string[] }) {
   const clean = terms.filter((t) => t.length > 1).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   if (!clean.length) return <>{text}</>
   const parts = text.split(new RegExp(`(${clean.join('|')})`, 'ig'))
   return (
     <>
-      {parts.map((p, i) => (i % 2 ? <mark key={i} className="bg-dew/55 text-inherit">{p}</mark> : <React.Fragment key={i}>{p}</React.Fragment>))}
+      {parts.map((p, i) => (i % 2 ? <span key={i} data-hit className="bg-dew/55">{p}</span> : <React.Fragment key={i}>{p}</React.Fragment>))}
     </>
   )
 }

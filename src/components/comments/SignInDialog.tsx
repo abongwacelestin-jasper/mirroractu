@@ -43,7 +43,7 @@ export function SignInDialog({ open, onClose, next, reason }: { open: boolean; o
           <p className="pop flex size-12 items-center justify-center rounded-full bg-ink text-white"><MailCheck className="size-6" /></p>
           <h2 className="mt-4 pr-8 text-[26px] font-extrabold tracking-[-0.03em]">Check your email</h2>
           <p className="mt-2 text-[16px] text-muted">
-            If <b className="text-ink" translate="no">{email}</b> can receive email, a sign-in link and a 6-digit code are on their way. Both work once, for 15 minutes.
+            If <b className="text-ink">{email}</b> can receive email, a sign-in link and a 6-digit code are on their way. Both work once, for 15 minutes.
           </p>
           {/* The code signs in this browser even when the email app opens links in a browser of its own. */}
           <form

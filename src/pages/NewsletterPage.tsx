@@ -74,7 +74,7 @@ function NewsletterAction({ action }: { action: string }) {
             <>
               <p className="pop flex size-14 items-center justify-center rounded-full bg-ink text-white"><MailCheck className="size-7" /></p>
               <h2 className="mt-5 font-serif text-[40px] font-normal leading-[1.05]">Your address is confirmed.</h2>
-              <p className="mt-3 text-[18px] text-muted">The morning email will come to <b className="text-ink" translate="no">{state.email}</b>, starting with the next edition. We have also sent a short welcome email explaining how every story is built.</p>
+              <p className="mt-3 text-[18px] text-muted">The morning email will come to <b className="text-ink">{state.email}</b>, starting with the next edition. We have also sent a short welcome email explaining how every story is built.</p>
               <ul className="mt-6 grid gap-2.5 border-t-2 border-ink pt-4 text-[16px]">
                 {['One email a day, in the morning. Nothing else, and no advertising email from other companies.', 'Every edition has a one-tap unsubscribe link at the foot.', 'We never sell or share your address.'].map((t) => (
                   <li key={t} className="flex gap-3"><Check className="mt-1 size-4 flex-none text-signal" />{t}</li>
@@ -90,7 +90,7 @@ function NewsletterAction({ action }: { action: string }) {
           {state.step === 'ask' && (
             <>
               <h2 className="font-serif text-[40px] font-normal leading-[1.05]">Stop the morning email?</h2>
-              <p className="mt-3 text-[18px] text-muted">We will stop sending it to <b className="text-ink" translate="no">{state.email}</b> straight away. You can sign up again whenever you like.</p>
+              <p className="mt-3 text-[18px] text-muted">We will stop sending it to <b className="text-ink">{state.email}</b> straight away. You can sign up again whenever you like.</p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Button disabled={busy} onClick={() => call('/unsubscribe', 'unsubscribed')}>Yes, unsubscribe me</Button>
                 <ButtonLink to="/" variant="line">No, keep it coming</ButtonLink>
@@ -102,7 +102,7 @@ function NewsletterAction({ action }: { action: string }) {
             <>
               <p className="pop flex size-14 items-center justify-center rounded-full bg-paper-2 text-ink"><MailX className="size-7" /></p>
               <h2 className="mt-5 font-serif text-[40px] font-normal leading-[1.05]">You are unsubscribed.</h2>
-              <p className="mt-3 text-[18px] text-muted">No more morning emails will go to <b className="text-ink" translate="no">{state.email}</b>. We do not send a goodbye email either.</p>
+              <p className="mt-3 text-[18px] text-muted">No more morning emails will go to <b className="text-ink">{state.email}</b>. We do not send a goodbye email either.</p>
               <p className="mt-3 text-[16px] text-muted">Pressed it by mistake?</p>
               <div className="mt-4 flex flex-wrap gap-3">
                 <Button variant="line" disabled={busy} onClick={() => call('/subscribe/confirm', 'confirmed')}>Subscribe me again</Button>

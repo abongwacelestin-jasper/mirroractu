@@ -12,12 +12,15 @@ import type { Group } from './cluster'
 
 /* ---------- Text ---------- */
 
-/** Text with ⟦matched⟧ words, as a highlighter would mark them. */
+/**
+ * Text with ⟦matched⟧ words, as a highlighter would mark them. A <span>, not <mark>: Google's
+ * page translator treats <mark> as a break in the sentence and glues the words either side.
+ */
 export function Marked({ text, className }: { text: string; className?: string }) {
   const parts = text.split(/[⟦⟧]/)
   return (
     <span className={className}>
-      {parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded-[2px] bg-transparent bg-[linear-gradient(transparent_58%,rgb(255_90_54/0.28)_58%)] text-inherit">{p}</mark> : <React.Fragment key={i}>{p}</React.Fragment>))}
+      {parts.map((p, i) => (i % 2 ? <span key={i} data-hit className="rounded-[2px] bg-[linear-gradient(transparent_58%,rgb(255_90_54/0.28)_58%)]">{p}</span> : <React.Fragment key={i}>{p}</React.Fragment>))}
     </span>
   )
 }

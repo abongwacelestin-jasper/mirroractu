@@ -50,7 +50,7 @@ export function CiteDialog({ open, onClose, work, origin }: { open: boolean; onC
       <h2 className="pr-8 text-[26px] font-bold tracking-[-0.03em]">Cite</h2>
       {origin ? (
         <p className="mt-2 max-w-[56ch] text-[14.5px] text-muted">
-          These cite <b className="font-semibold text-ink" translate="no">{origin.outlet}</b>’s original article, which is what you should cite. MirrorActu did not report it. Check the article itself before you rely on it.
+          These cite <b className="font-semibold text-ink">{origin.outlet}</b>’s original article, which is what you should cite. MirrorActu did not report it. Check the article itself before you rely on it.
         </p>
       ) : (
         <p className="mt-2 max-w-[56ch] text-[14.5px] text-muted">Cite the permanent address below. Stories can be updated: the citation gives the version and the date you read it.</p>

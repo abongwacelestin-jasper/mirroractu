@@ -101,7 +101,7 @@ export function PartnerPromo({ enabled }: { enabled: boolean }) {
               <button type="button" onClick={close} className="text-[13.5px] font-semibold text-muted hover:text-ink">Not now</button>
             </motion.div>
             <motion.p {...item(4)} className="mt-2.5 text-[12.5px] text-muted">
-              Opens <a href={PARTNER.url} target="_blank" rel="noopener noreferrer" onClick={close} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{PARTNER.displayUrl}</a> in a new tab.
+              Opens <a href={PARTNER.url} target="_blank" rel="noopener noreferrer" onClick={close} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">{PARTNER.displayUrl}</a> in a new tab.
             </motion.p>
             <motion.p {...item(5)} className="mt-4 border-t border-rule pt-3 text-[14.5px] font-extrabold tracking-[-0.01em]" translate="no">{PARTNER.poweredBy}</motion.p>
           </div>

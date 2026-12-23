@@ -428,7 +428,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
       </div>
       {target.kind === 'headline' ? (
         <p className="mt-2 max-w-[60ch] text-[14px] leading-[1.5] text-muted">
-          MirrorActu readers discussing <span translate="no">{outlet}</span>’s report. <span translate="no">{outlet}</span> does not host or moderate this discussion, and we have not checked the report. Our moderators apply the <Link to="/community" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">house rules</Link>.
+          {`MirrorActu readers discussing ${outlet}’s report. ${outlet} does not host or moderate this discussion, and we have not checked the report. Our moderators apply the `}<Link to="/community" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">house rules</Link>.
         </p>
       ) : (
         <p className="mt-2 max-w-[60ch] text-[14px] leading-[1.5] text-muted">
@@ -538,7 +538,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
               <div>
                 <p className="text-[18px] font-semibold tracking-[-0.01em]">Start the discussion</p>
                 <p className="mt-1 max-w-[52ch] text-[15px] text-muted">
-                  No one has commented {target.kind === 'headline' ? <>on <span translate="no">{outlet}</span>’s report </> : ''}yet. Add context, ask a question, or say where you disagree: the first comment sets the tone.
+                  {`No one has commented ${target.kind === 'headline' ? `on ${outlet}’s report ` : ''}yet.`} Add context, ask a question, or say where you disagree: the first comment sets the tone.
                 </p>
               </div>
             </div>
@@ -862,7 +862,7 @@ function Gate({ reader, posting, children }: { reader: Reader; posting: 'readers
   if (reader.status === 'muted')
     return <p className={twMerge(box, 'border-rule-strong')}>Your account cannot post comments {reader.mutedUntil ? `until ${new Date(reader.mutedUntil).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : 'at the moment'}.</p>
   if (posting === 'subscribers' && !reader.isSubscriber)
-    return <p className={twMerge(box, 'border-signal')}>Comments are open to morning email subscribers. Subscribe with <b translate="no">{reader.email}</b> from the foot of any page and confirm, then come back.</p>
+    return <p className={twMerge(box, 'border-signal')}>Comments are open to morning email subscribers. Subscribe with <b>{reader.email}</b> from the foot of any page and confirm, then come back.</p>
   if (!reader.displayName) return <div className="rounded-[12px] border border-rule-strong bg-white p-4"><NameForm /></div>
   return <>{children}</>
 }
@@ -943,7 +943,7 @@ function Composer({ base, me, parent, prompt, onPosted, onCancel }: { base: stri
       <div className="min-w-0">
         <div className="overflow-hidden rounded-[12px] border border-rule-strong bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-ink focus-within:shadow-[0_0_0_3px_rgb(14_20_36/0.08)]">
           <label htmlFor={id} className={parent ? 'block px-3.5 pt-2.5 text-[12.5px] font-semibold text-muted' : 'sr-only'}>
-            {parent ? <>Replying to <span className="text-ink" translate="no">@{parent.author?.name ?? 'this comment'}</span></> : 'Your comment'}
+            {parent ? <>Replying to<span className="text-ink" translate="no">{` @${parent.author?.name ?? 'this comment'}`}</span></> : 'Your comment'}
           </label>
           <textarea
             ref={area}

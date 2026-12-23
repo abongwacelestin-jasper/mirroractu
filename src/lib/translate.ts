@@ -14,6 +14,18 @@
  *    When translated editions exist, serve them at these same addresses.
  *  - Google rewrites text nodes under React. `guardReactDom` stops that from crashing React
  *    when it later updates the same nodes.
+ *
+ * Writing text that survives the translator (each checked in French):
+ *  - A sentence is one unit only if its inline elements are ones Google knows (a, span, b,
+ *    strong, em, time). `<mark>` and any element with translate="no" end the sentence there:
+ *    the words either side are translated apart and the spaces next to it are dropped
+ *    ("perdants.AGOAaccès"). Highlight with a span; inside a sentence leave names to Google,
+ *    which keeps them in context. A translate="no" name that ends a sentence carries its own
+ *    leading space: `Read it at<span translate="no">{` ${outlet}`}</span>`.
+ *  - Each JSX text node is sent apart, so `updated {ago(x)}.` comes back "il y a 3 minutes ."
+ *    Build the words around a value as one template string.
+ *  - Google puts a space between an inline element and punctuation that follows it
+ *    ("Google Trends ,"). End the sentence on the element, or follow it with a word or "(".
  */
 
 export type Language = { code: string; name: string; native: string; rtl?: boolean }

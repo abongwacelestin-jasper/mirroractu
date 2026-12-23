@@ -453,7 +453,7 @@ export function OutLink({ h, dark = false, label = false }: { h: Headline; dark?
       aria-label={label ? undefined : `Open at ${name} (another site)`}
       className={twMerge('inline-flex flex-none items-center gap-1 rounded-full transition-colors', label ? 'font-semibold' : '-m-1 p-1', dark ? 'text-mirror hover:text-white' : 'text-muted hover:text-ink')}
     >
-      {label && <span>Go to <span translate="no">{name}</span></span>}
+      {label && <span>Go to<span translate="no">{` ${name}`}</span></span>}
       <ArrowUpRight className="size-4" aria-hidden="true" />
     </a>
   )
@@ -594,7 +594,7 @@ export function NotOurs({ small = false, dark = false, className }: { small?: bo
 export function Credit({ list, className }: { list: Pick<HeadlineList, 'credit' | 'fetchedAt' | 'stale'>; className?: string }) {
   return (
     <p className={twMerge('mt-5 flex flex-wrap gap-x-3 text-[12px] text-muted', className)}>
-      <span>Headlines via <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{list.credit.name}</a></span>
+      <span>Headlines via <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">{list.credit.name}</a></span>
       {list.fetchedAt && <span>Updated <time dateTime={list.fetchedAt}>{ago(list.fetchedAt)}</time></span>}
       {list.stale && <b className="text-ink">May be out of date</b>}
     </p>

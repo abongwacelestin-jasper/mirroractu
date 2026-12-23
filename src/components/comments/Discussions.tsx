@@ -61,7 +61,7 @@ export function MostDiscussed({ exclude, max = 5, className }: { exclude?: strin
             <Link to={{ pathname: d.path, hash: '#comments' }} className="group block text-[15.5px] font-semibold leading-snug"><Hl>{d.title}</Hl></Link>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-muted">
               <span className="inline-flex flex-none items-center gap-1 font-semibold text-ink tabular-nums"><MessageSquare className="size-3.5 text-signal-deep" aria-hidden="true" />{count(d.comments)}</span>
-              <span className="min-w-0">{d.kind === 'headline' ? <>On <span translate="no">{d.outlet ?? 'another outlet'}</span>’s report</> : 'On our story'}, last {timeAgo(d.lastAt)}</span>
+              <span className="min-w-0">{`${d.kind === 'headline' ? `On ${d.outlet ?? 'another outlet'}’s report` : 'On our story'}, last ${timeAgo(d.lastAt)}`}</span>
             </p>
           </li>
         ))}
