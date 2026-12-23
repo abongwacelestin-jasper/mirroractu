@@ -42,10 +42,10 @@ export function Headlines({ desk, compact = false, lead = false, skip = 0, title
         <h2 id={idBase} className="text-[26px] font-bold tracking-[-0.03em]">{title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5"><Updated list={list} /><NotOurs small /></div>
         <div className="mt-5"><HeadlineLead h={top} /></div>
-        <div className="mt-6 grid gap-x-6 gap-y-7 border-t border-rule pt-5 sm:grid-cols-3">
+        <div className="mt-6 grid gap-x-6 gap-y-7 border-t border-rule pt-5 sm:grid-cols-3 xl:grid-cols-1 xl:gap-y-5">
           {rest.slice(0, 3).map((h) => <HeadlineCard key={h.id} h={h} />)}
         </div>
-        {rest.length > 3 && <ul className="mt-6 grid border-t border-rule md:grid-cols-2 md:gap-x-8">{rest.slice(3, 15).map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>}
+        {rest.length > 3 && <ul className="mt-6 grid border-t border-rule md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">{rest.slice(3, 15).map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>}
         <Credit list={list} />
       </section>
     )
@@ -75,16 +75,16 @@ export function Headlines({ desk, compact = false, lead = false, skip = 0, title
         <div data-reveal="left" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
           <div className="min-w-0">
             <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />
-            <h2 id={idBase} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">{skip ? 'More headlines from around the web' : title}</h2>
+            <h2 id={idBase} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em] xl:text-[28px]">{skip ? 'More headlines from around the web' : title}</h2>
             <div className="mt-2"><Updated list={list} /></div>
           </div>
-          <NotOurs className="max-w-[52ch]" />
+          <NotOurs className="max-w-[52ch] xl:max-w-none" />
         </div>
-        <div className="mt-6 grid gap-x-7 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-          {feature && <div className="min-w-0 sm:col-span-2 lg:row-span-2"><HeadlineCard h={feature} size="feature" /></div>}
+        <div className="mt-6 grid gap-x-7 gap-y-8 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-1 xl:gap-y-5">
+          {feature && <div className="min-w-0 sm:col-span-2 lg:row-span-2 xl:col-span-1 xl:row-span-1 xl:border-b xl:border-rule xl:pb-5"><HeadlineCard h={feature} size="feature" /></div>}
           {around.map((h) => <HeadlineCard key={h.id} h={h} />)}
         </div>
-        {listed.length > 0 && <ul className="mt-7 grid border-t border-rule sm:grid-cols-2 sm:gap-x-10">{listed.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>}
+        {listed.length > 0 && <ul className="mt-7 grid border-t border-rule sm:grid-cols-2 sm:gap-x-10 xl:mt-5 xl:grid-cols-1">{listed.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>}
         <Credit list={list} />
       </Container>
     </section>
@@ -101,12 +101,12 @@ export function HeadlinesStage({ list, count = 7 }: { list: HeadlineList; count?
   const [top, ...rest] = list.items.slice(0, count)
   if (!top) return null
   return (
-    <Container className="pb-10 pt-6 lg:pb-14 lg:pt-9">
-      <div className="grid gap-y-9 lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,380px)] lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_1px_420px] xl:gap-x-12">
+    <Container className="pb-10 pt-6 lg:pb-14 lg:pt-9 xl:pb-7 xl:pt-6">
+      <div className="grid gap-y-9 lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,380px)] lg:gap-x-10 xl:grid-cols-1 xl:gap-y-7">
         <div className="min-w-0">
           <HeadlineLead h={top} dark heading="h1" stage />
         </div>
-        <div aria-hidden="true" className="axis-y-wide hidden lg:block" />
+        <div aria-hidden="true" className="axis-y-wide hidden lg:block xl:hidden" />
         {rest.length > 0 && (
           <section aria-labelledby="stage-latest" className="min-w-0">
             <div className="flex items-center justify-between gap-4 border-b border-rule-dark pb-3">
@@ -119,7 +119,7 @@ export function HeadlinesStage({ list, count = 7 }: { list: HeadlineList; count?
           </section>
         )}
       </div>
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-rule-dark pt-4">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-rule-dark pt-4 xl:mt-5">
         <NotOurs dark />
         {list.stale && <p className="text-[13px] font-semibold text-white">These headlines may be out of date.</p>}
       </div>
@@ -156,18 +156,18 @@ export function DeskFeed({ list, deskName, title }: { list: HeadlineList; deskNa
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
-          <h2 id={id} className="text-[clamp(24px,2.6vw,34px)] font-bold tracking-[-0.03em]">{title ?? `${deskName} from around the web`}</h2>
+          <h2 id={id} className="text-[clamp(24px,2.6vw,34px)] font-bold tracking-[-0.03em] xl:text-[28px]">{title ?? `${deskName} from around the web`}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Updated list={list} />
             <span className="text-[12.5px] text-muted tabular-nums">{list.items.length} headlines, newest first</span>
           </div>
         </div>
-        <NotOurs className="max-w-[46ch]" />
+        <NotOurs className="max-w-[46ch] xl:max-w-none" />
       </div>
 
       {filters && (
         <div className="relative mt-6 border-y border-rule py-2.5">
-          <div role="tablist" aria-label="Country" className="no-scrollbar -mx-[18px] flex gap-1.5 overflow-x-auto px-[18px] [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)] sm:mx-0 sm:px-0 sm:pr-12">
+          <div role="tablist" aria-label="Country" className="no-scrollbar -mx-[18px] flex gap-1.5 overflow-x-auto px-[18px] [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)] sm:mx-0 sm:px-0 sm:pr-12 xl:flex-wrap xl:overflow-visible xl:pr-0 xl:[mask-image:none]">
             {[['all', list.items.length] as [string, number], ...countries].map(([c, n]) => (
               <button
                 key={c}
@@ -190,14 +190,14 @@ export function DeskFeed({ list, deskName, title }: { list: HeadlineList; deskNa
 
       {top && <div className="mt-6"><HeadlineLead h={top} /></div>}
       {cards.length > 0 && (
-        <div className="mt-7 grid gap-x-7 gap-y-8 border-t border-rule pt-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-7 grid gap-x-7 gap-y-8 border-t border-rule pt-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1 xl:gap-y-5 xl:pt-5">
           {cards.map((h) => <HeadlineCard key={h.id} h={h} />)}
         </div>
       )}
       {rows.length > 0 && (
         <>
           <h3 className="mt-9 text-[15px] font-semibold tracking-normal text-muted">Earlier</h3>
-          <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-10">{rows.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>
+          <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-10 xl:grid-cols-1">{rows.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}</ul>
         </>
       )}
       {rest.length > shown && (
@@ -225,7 +225,7 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
   const H = heading
   const [failed, setFailed] = useState(false)
   const desc = h.description && (
-    <p className={twMerge('mt-3 line-clamp-4 max-w-[36em] font-serif text-[17px] leading-[1.42] sm:text-[18px]', dark ? 'text-mirror-light' : 'text-muted')} lang={h.lang ?? undefined}>
+    <p className={twMerge('mt-3 line-clamp-4 max-w-[36em] font-serif text-[17px] leading-[1.42] sm:text-[18px] xl:max-w-none', dark ? 'text-mirror-light' : 'text-muted')} lang={h.lang ?? undefined}>
       {h.description}
     </p>
   )
@@ -240,7 +240,7 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
     return (
       <article className="min-w-0">
         <SourceLine h={h} dark={dark} icon />
-        <H className={twMerge('mt-3 max-w-[24ch] text-[clamp(28px,3.4vw,48px)] font-bold leading-[1] tracking-[-0.04em]', stage && 'lg:text-[clamp(40px,4.4vw,68px)]', dark ? 'text-white' : 'text-ink')}>
+        <H className={twMerge('mt-3 max-w-[24ch] text-[clamp(28px,3.4vw,48px)] font-bold leading-[1] tracking-[-0.04em] xl:max-w-none xl:text-[36px] xl:leading-[1.04]', stage && 'lg:text-[clamp(40px,4.4vw,68px)] xl:text-[38px]', dark ? 'text-white' : 'text-ink')}>
           <Title h={h} dark={dark} />
         </H>
         {desc}
@@ -253,14 +253,14 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
     return (
       <article className="min-w-0">
         <SourceLine h={h} dark={dark} icon />
-        <H className={twMerge('mt-3 max-w-[22ch] text-[clamp(34px,4.2vw,64px)] font-bold leading-[0.98] tracking-[-0.04em]', dark ? 'text-white' : 'text-ink')}>
+        <H className={twMerge('mt-3 max-w-[22ch] text-[clamp(34px,4.2vw,64px)] font-bold leading-[0.98] tracking-[-0.04em] xl:max-w-none xl:text-[38px] xl:leading-[1.04]', dark ? 'text-white' : 'text-ink')}>
           <Title h={h} dark={dark} />
         </H>
-        <div className="mt-6 grid gap-x-7 gap-y-4 md:grid-cols-12">
-          <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block md:col-span-7">
-            <HeadlineImage h={h} ratio="aspect-[16/10]" dark eager onFail={() => setFailed(true)} />
+        <div className="mt-6 grid gap-x-7 gap-y-4 md:grid-cols-12 xl:mt-5">
+          <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block md:col-span-7 xl:col-span-12">
+            <HeadlineImage h={h} ratio="aspect-[16/10] xl:aspect-[16/9]" dark eager onFail={() => setFailed(true)} />
           </Link>
-          <div className="min-w-0 md:col-span-5 [&>p:first-child]:mt-0">
+          <div className="min-w-0 md:col-span-5 xl:col-span-12 [&>p:first-child]:mt-0">
             {h.description && (
               <p className={twMerge('line-clamp-5 font-serif text-[18px] leading-[1.45] sm:line-clamp-none sm:text-[19px]', dark ? 'text-mirror-light' : 'text-muted')} lang={h.lang ?? undefined}>
                 {h.description}
@@ -274,12 +274,12 @@ export function HeadlineLead({ h, dark = false, heading = 'h3', stage = false }:
   }
   return (
     <article className="grid gap-x-7 gap-y-4 md:grid-cols-12">
-      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block md:col-span-6">
-        <HeadlineImage h={h} ratio="aspect-[16/10]" dark={dark} eager onFail={() => setFailed(true)} />
+      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block md:col-span-6 xl:col-span-12">
+        <HeadlineImage h={h} ratio="aspect-[16/10] xl:aspect-[16/9]" dark={dark} eager onFail={() => setFailed(true)} />
       </Link>
-      <div className="min-w-0 md:col-span-6 lg:pt-0.5">
+      <div className="min-w-0 md:col-span-6 lg:pt-0.5 xl:col-span-12 xl:pt-0">
         <SourceLine h={h} dark={dark} icon />
-        <H className={twMerge('mt-2 text-[clamp(24px,2.2vw,32px)] font-bold leading-[1.06] tracking-[-0.03em]', dark ? 'text-white' : 'text-ink')}>
+        <H className={twMerge('mt-2 text-[clamp(24px,2.2vw,32px)] font-bold leading-[1.06] tracking-[-0.03em] xl:text-[32px]', dark ? 'text-white' : 'text-ink')}>
           <Title h={h} dark={dark} />
         </H>
         {desc}
@@ -306,7 +306,7 @@ export function HeadlineCard({ h, dark = false, as = 'article', size = 'md' }: {
           lang={h.lang ?? undefined}
           className={twMerge(
             'group flex flex-col justify-between gap-6 rounded-[var(--radius-media)] p-5 transition-[background-color] duration-200',
-            feature ? 'min-h-[300px] p-6 sm:p-8 lg:min-h-[460px]' : 'aspect-[3/2] min-h-[190px]',
+            feature ? 'min-h-[300px] p-6 sm:p-8 lg:min-h-[460px] xl:min-h-[260px]' : 'aspect-[3/2] min-h-[190px] xl:aspect-auto xl:min-h-0',
             dark ? 'plate-dark text-white' : 'plate text-ink'
           )}
         >
@@ -314,7 +314,7 @@ export function HeadlineCard({ h, dark = false, as = 'article', size = 'md' }: {
             <OutletIcon h={h} size={20} dark={dark} />
             <span className={twMerge('kicker', dark ? 'text-mirror-light' : 'text-muted')} translate="no">{h.source.name ?? 'Another outlet'}</span>
           </span>
-          <h3 className={twMerge('font-bold tracking-[-0.025em]', feature ? 'text-[clamp(28px,3.2vw,46px)] leading-[1.02]' : 'text-[21px] leading-[1.12]')}>
+          <h3 className={twMerge('font-bold tracking-[-0.025em]', feature ? 'text-[clamp(28px,3.2vw,46px)] leading-[1.02] xl:text-[34px] xl:leading-[1.06]' : 'text-[21px] leading-[1.12]')}>
             <Hl>{h.title}</Hl>
             <span className="sr-only"> (from {h.source.name ?? 'another outlet'})</span>
           </h3>
@@ -327,17 +327,20 @@ export function HeadlineCard({ h, dark = false, as = 'article', size = 'md' }: {
       </Tag>
     )
   }
+  // From xl a card is one row of the column: the picture on the left, the text beside it. The feature keeps its picture across the column.
   return (
-    <Tag className="flex min-w-0 flex-col">
+    <Tag className={twMerge('flex min-w-0 flex-col', !feature && 'xl:grid xl:grid-cols-[minmax(0,34%)_minmax(0,1fr)] xl:items-start xl:gap-x-5')}>
       <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block">
-        <HeadlineImage h={h} ratio={feature ? 'aspect-[4/3] lg:aspect-[5/4]' : 'aspect-[3/2]'} dark={dark} eager={feature} onFail={() => setFailed(true)} />
+        <HeadlineImage h={h} ratio={feature ? 'aspect-[4/3] lg:aspect-[5/4] xl:aspect-[16/9]' : 'aspect-[3/2]'} dark={dark} eager={feature} onFail={() => setFailed(true)} />
       </Link>
-      <div className="mt-3.5 flex items-start justify-between gap-2">
-        <SourceLine h={h} dark={dark} icon />
-        <span className="-my-1 flex flex-none items-center gap-0.5"><OutLink h={h} dark={dark} /><HeadlineMenu h={h} dark={dark} /></span>
+      <div className="min-w-0">
+        <div className={twMerge('mt-3.5 flex items-start justify-between gap-2', !feature && 'xl:mt-0')}>
+          <SourceLine h={h} dark={dark} icon />
+          <span className="-my-1 flex flex-none items-center gap-0.5"><OutLink h={h} dark={dark} /><HeadlineMenu h={h} dark={dark} /></span>
+        </div>
+        <h3 className={twMerge('mt-2 font-bold tracking-[-0.022em]', feature ? 'text-[clamp(26px,2.6vw,38px)] leading-[1.04] xl:text-[32px] xl:leading-[1.06]' : 'text-[19px] leading-[1.18] xl:text-[20px]', dark ? 'text-white' : 'text-ink')}><Title h={h} dark={dark} /></h3>
+        {h.description && <p className={twMerge('mt-2 font-serif leading-[1.45]', feature ? 'line-clamp-4 text-[18px]' : 'line-clamp-3 text-[16px]', dark ? 'text-mirror' : 'text-muted')} lang={h.lang ?? undefined}>{h.description}</p>}
       </div>
-      <h3 className={twMerge('mt-2 font-bold tracking-[-0.022em]', feature ? 'text-[clamp(26px,2.6vw,38px)] leading-[1.04]' : 'text-[19px] leading-[1.18]', dark ? 'text-white' : 'text-ink')}><Title h={h} dark={dark} /></h3>
-      {h.description && <p className={twMerge('mt-2 font-serif leading-[1.45]', feature ? 'line-clamp-4 text-[18px]' : 'line-clamp-3 text-[16px]', dark ? 'text-mirror' : 'text-muted')} lang={h.lang ?? undefined}>{h.description}</p>}
     </Tag>
   )
 }

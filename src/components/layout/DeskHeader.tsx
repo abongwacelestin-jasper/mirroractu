@@ -53,11 +53,11 @@ export function DeskHeader({
       <Container className="pb-6 pt-5 lg:pb-8 lg:pt-7">
         {/* The desk line */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-rule-dark pb-4 lg:flex-nowrap lg:pb-5 xl:flex-wrap">
-          <div className="flex min-w-0 flex-1 items-baseline xl:basis-auto gap-x-5 gap-y-1 max-sm:flex-col">
-            <h1 id="desk-title" className="rise flex-none text-[clamp(40px,4.6vw,64px)] font-bold leading-[0.9] tracking-[-0.045em]">{cat.name}</h1>
+          <div className="flex min-w-0 flex-1 items-baseline gap-x-5 gap-y-1 max-sm:flex-col xl:basis-full xl:flex-col xl:gap-y-2.5">
+            <h1 id="desk-title" className="rise flex-none text-[clamp(40px,4.6vw,64px)] font-bold leading-[0.9] tracking-[-0.045em] xl:text-[46px]">{cat.name}</h1>
             <p className="min-w-0 font-serif text-[16px] font-light leading-snug text-mirror-light sm:text-[19px]">{cat.blurb}</p>
           </div>
-          <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:w-auto sm:flex-none sm:justify-end sm:gap-x-5">
+          <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:w-auto sm:flex-none sm:justify-end sm:gap-x-5 xl:w-full xl:justify-between">
             {stats && stats.length > 0 && (
               <dl className="flex gap-x-5">
                 {stats.map(([t, v]) => (
@@ -68,7 +68,7 @@ export function DeskHeader({
                 ))}
               </dl>
             )}
-            <div className="flex min-w-0 flex-col gap-0.5 text-[12px] text-mirror sm:items-end sm:text-[12.5px]">
+            <div className="flex min-w-0 flex-col gap-0.5 text-[12px] text-mirror sm:items-end sm:text-[12.5px] xl:items-start">
               {web?.fetchedAt && (
                 <span className="flex items-center gap-2 whitespace-nowrap">
                   <LiveDot live={!web.stale} />
@@ -113,10 +113,10 @@ function DeskHero({ desk, top, web }: { desk: CategoryId; top?: Headline; web: H
   const cells = useDeskSignals(desk, web)
   if (!top && !cells.length) return null
   return (
-    <div className={twMerge('mt-5 grid gap-6 lg:mt-6 lg:gap-8', top && cells.length ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]' : '')}>
+    <div className={twMerge('mt-5 grid gap-6 lg:mt-6 lg:gap-8', top && cells.length ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:grid-cols-1 xl:gap-5' : '')}>
       {top && <TopHeadline h={top} />}
       {cells.length > 0 && (
-        <ul aria-label={`Live on this desk`} className={twMerge('no-scrollbar -mx-[18px] flex gap-px overflow-x-auto px-[18px] sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4 xl:grid-cols-2'][cells.length - 1])}>
+        <ul aria-label={`Live on this desk`} className={twMerge('no-scrollbar -mx-[18px] flex gap-px overflow-x-auto px-[18px] sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][cells.length - 1], cells.length > 1 && 'xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2')}>
           {cells}
         </ul>
       )}
@@ -130,10 +130,10 @@ export function TopHeadline({ h, compact = false }: { h: Headline; compact?: boo
   const [failed, setFailed] = useState(false)
   const pic = !!h.image && !failed
   return (
-    <article className={twMerge('grid min-w-0 gap-x-6 gap-y-3.5', !compact && pic && 'sm:grid-cols-[minmax(0,46%)_minmax(0,1fr)]')}>
+    <article className={twMerge('grid min-w-0 gap-x-6 gap-y-3.5', !compact && pic && 'sm:grid-cols-[minmax(0,46%)_minmax(0,1fr)] xl:grid-cols-1')}>
       {pic && (
         <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block">
-          <HeadlineImage h={h} ratio={compact ? 'aspect-[2/1]' : 'aspect-[16/10]'} dark eager onFail={() => setFailed(true)} />
+          <HeadlineImage h={h} ratio={compact ? 'aspect-[2/1]' : 'aspect-[16/10] xl:aspect-[16/9]'} dark eager onFail={() => setFailed(true)} />
         </Link>
       )}
       <div className="flex min-w-0 flex-col">
@@ -141,7 +141,7 @@ export function TopHeadline({ h, compact = false }: { h: Headline; compact?: boo
           <OtherMark dark /> Top story on the web, not MirrorActu reporting
         </p>
         <SourceLine h={h} dark icon />
-        <h2 className={twMerge('mt-2 font-bold tracking-[-0.03em] text-white', compact ? 'text-[clamp(21px,1.9vw,26px)] leading-[1.08]' : pic ? 'text-[clamp(23px,2.3vw,34px)] leading-[1.04]' : 'max-w-[24ch] text-[clamp(28px,3.4vw,48px)] leading-[1]')} lang={h.lang ?? undefined}>
+        <h2 className={twMerge('mt-2 font-bold tracking-[-0.03em] text-white', compact ? 'text-[clamp(21px,1.9vw,26px)] leading-[1.08]' : pic ? 'text-[clamp(23px,2.3vw,34px)] leading-[1.04] xl:text-[32px] xl:leading-[1.06]' : 'max-w-[24ch] text-[clamp(28px,3.4vw,48px)] leading-[1] xl:max-w-none xl:text-[34px] xl:leading-[1.06]')} lang={h.lang ?? undefined}>
           <Link to={newsPath(h.id)} className="group" data-track="headline:open">
             <span className="decoration-signal decoration-2 underline-offset-[0.16em] group-hover:underline group-focus-visible:underline">{h.title}</span>
             <span className="sr-only"> (from {h.source.name ?? 'another outlet'})</span>

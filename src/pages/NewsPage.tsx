@@ -197,9 +197,9 @@ export function NewsPage() {
             {!desk && !place && <span>{from.name}</span>}
           </nav>
 
-          <div className={item.image ? 'mt-4 grid gap-x-10 gap-y-5 lg:mt-5 lg:grid-cols-12 lg:items-start' : 'mt-4 lg:mt-5'}>
-            <div className={item.image ? 'min-w-0 lg:col-span-8' : 'min-w-0'}>
-              <h1 className={twMerge('text-balance font-bold tracking-[-0.035em] text-white', item.image ? 'max-w-[30ch] text-[clamp(28px,3.1vw,46px)] leading-[1.04]' : 'max-w-[28ch] text-[clamp(30px,3.8vw,54px)] leading-[1.02]')} lang={item.lang ?? undefined}>
+          <div className={item.image ? 'mt-4 grid gap-x-10 gap-y-5 lg:mt-5 lg:grid-cols-12 lg:items-start xl:grid-cols-1' : 'mt-4 lg:mt-5'}>
+            <div className={item.image ? 'min-w-0 lg:col-span-8 xl:col-span-1' : 'min-w-0'}>
+              <h1 className={twMerge('text-balance font-bold tracking-[-0.035em] text-white', item.image ? 'max-w-[30ch] text-[clamp(28px,3.1vw,46px)] leading-[1.04] xl:max-w-none xl:text-[34px] xl:leading-[1.08]' : 'max-w-[28ch] text-[clamp(30px,3.8vw,54px)] leading-[1.02] xl:max-w-none xl:text-[36px] xl:leading-[1.06]')} lang={item.lang ?? undefined}>
                 {item.title}
               </h1>
 
@@ -258,9 +258,9 @@ export function NewsPage() {
             </div>
 
             {item.image && (
-              <figure className="-mx-[18px] min-w-0 sm:mx-0 lg:col-span-4">
+              <figure className="-mx-[18px] min-w-0 sm:mx-0 lg:col-span-4 xl:col-span-1">
                 <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="group block" aria-label={`Picture from ${outlet}: open the original`}>
-                  <HeadlineImage h={item} ratio="aspect-[16/10]" dark eager credit={false} className="rounded-none sm:rounded-[var(--radius-media)]" />
+                  <HeadlineImage h={item} ratio="aspect-[16/10] xl:aspect-[16/9]" dark eager credit={false} className="rounded-none sm:rounded-[var(--radius-media)]" />
                 </a>
                 <figcaption className="mt-1.5 px-[18px] text-[12px] text-mirror sm:px-0">
                   Image: <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-signal decoration-2 underline-offset-[3px] hover:text-white">{outlet}</a>{` (shown from ${outlet}’s own site)`}
@@ -354,14 +354,14 @@ export function NewsPage() {
             {related.length > 0 && (
               <section aria-labelledby="related" data-reveal className="mt-8">
                 <SectionHead id="related" title={`More from ${desk ? desk.name : from.name}`} action={desk && <TextLink to={sectionPath(desk.id as CategoryId)} className="text-[13.5px]">All {desk.name}</TextLink>} />
-                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8">{related.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
+                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">{related.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
               </section>
             )}
 
             {fromCountry.length > 0 && place && (
               <section aria-labelledby="country" data-reveal className="mt-8">
                 <SectionHead id="country" title={`More from ${place.name}`} />
-                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8">{fromCountry.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
+                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">{fromCountry.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
               </section>
             )}
 
