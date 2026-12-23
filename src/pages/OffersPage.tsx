@@ -42,7 +42,7 @@ function Photo({ image, ratio = 'aspect-[3/2]', credit = false, eager = false, c
 
 function CategoryTabs() {
   return (
-    <nav aria-label="Offer categories" className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
+    <nav aria-label="Offer categories" className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))] xl:z-10 xl:shadow-[0_-20px_0_0_#fff]">
       <Container className="no-scrollbar flex gap-2 overflow-x-auto py-2.5">
         {[{ id: undefined, name: 'All offers' }, ...OFFER_CATEGORIES].map((c) => {
           const Icon = c.id ? ICONS[c.id] : null
@@ -69,12 +69,13 @@ function CategoryTabs() {
 function OfferCard({ advertiser, offer }: { advertiser: Advertiser; offer: Offer }) {
   const money = useMoney()
   return (
-    <Link to={offerPath(advertiser, offer)} data-reveal className="group flex h-full flex-col border border-rule bg-white transition-shadow duration-200 hover:shadow-[0_18px_36px_-20px_rgba(14,20,36,.45)]">
-      <div className="relative">
-        <Photo image={offer.image} />
+    <Link to={offerPath(advertiser, offer)} data-reveal className="group flex h-full flex-col border border-rule bg-white transition-shadow duration-200 hover:shadow-[0_18px_36px_-20px_rgba(14,20,36,.45)] xl:flex-row">
+      {/* In the shell's middle column an offer is a row: its picture on the left, the words beside it. */}
+      <div className="relative xl:min-h-[164px] xl:w-[232px] xl:flex-none">
+        <Photo image={offer.image} ratio="aspect-[3/2] xl:aspect-auto xl:h-full" className="xl:absolute xl:inset-0" />
         <span className="absolute left-0 top-3 bg-ink px-2.5 py-1 text-[15px] font-extrabold tabular-nums text-white" translate="no">{money.price(offer.price)}</span>
       </div>
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex min-w-0 flex-1 flex-col p-4 xl:px-5">
         <p className="flex items-center gap-2 text-[12px] text-muted"><AdTag className="text-[9px]">Ad</AdTag>{advertiser.name}</p>
         <h3 className="mt-1.5 text-[20px] leading-tight"><Hl>{offer.title}</Hl></h3>
         <p className="mt-1 text-[14.5px] text-muted">{offer.detail}</p>
@@ -108,18 +109,17 @@ function AdvertiserTile({ advertiser, className, wide = false }: { advertiser: A
 
 /**
  * An advertiser with their offers in a grid that always fills its rows: four columns up to the
- * wide-screen shell, three in its narrower middle column from 1280px.
+ * wide-screen shell; in its narrower middle column (from 1280px) one column, the advertiser's
+ * banner and then each offer as a row.
  */
 function AdvertiserBlock({ advertiser }: { advertiser: Advertiser }) {
   const n = advertiser.offers.length
   // Four columns. 2 offers: tile takes 2 columns. 3 offers: tile takes 1. 4 or more: tile is a full-width banner above.
   const span = n >= 4 ? 'lg:col-span-4' : n === 3 ? 'lg:col-span-1' : 'lg:col-span-2'
-  // Three columns: the tile takes what the offers leave of their last row, a banner when they fill it.
-  const span3 = n % 3 === 0 ? 'xl:col-span-3' : n % 3 === 1 ? 'xl:col-span-2' : 'xl:col-span-1'
-  const wide = useWide() ? n % 3 !== 2 : n >= 4
+  const wide = useWide() || n >= 4
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-3">
-      <AdvertiserTile advertiser={advertiser} wide={wide} className={twMerge('sm:col-span-2', span, span3)} />
+    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-1 xl:gap-4">
+      <AdvertiserTile advertiser={advertiser} wide={wide} className={twMerge('sm:col-span-2', span, 'xl:col-span-1')} />
       {/* Phones: the offers sit in a row the reader swipes through, under the advertiser's panel. */}
       <div className="no-scrollbar -mx-[18px] flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-[18px] px-[18px] pb-1 sm:contents">
         {advertiser.offers.map((offer) => (
@@ -152,7 +152,7 @@ function Disclosure() {
 }
 
 const AdNotice = () => (
-  <p className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14.5px] text-mirror-light">
+  <p className="max-w-[34ch] border-l-2 border-signal pl-4 text-[14.5px] text-mirror-light xl:max-w-[62ch]">
     <AdTag className="mb-2 bg-white/15">Advertising</AdTag>
     <span className="block">Everything on this page is paid for by the advertiser named. The newsroom has no part in it.</span>
   </p>
@@ -230,11 +230,11 @@ function Airlines() {
           For information, not an advert. These airlines have not paid to appear and the fares above are not theirs. Routes and timetables change, so check with the airline.
         </p>
       </div>
-      <ul className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1 xl:gap-4">
         {AIRLINES.map((a) => (
-          <li key={a.id} data-reveal className="group flex flex-col border border-rule bg-white">
-            <Photo image={a.image} ratio="aspect-[16/9]" />
-            <div className="flex flex-1 flex-col p-4">
+          <li key={a.id} data-reveal className="group flex flex-col border border-rule bg-white xl:flex-row">
+            <Photo image={a.image} ratio="aspect-[16/9] xl:absolute xl:inset-0 xl:aspect-auto" className="xl:relative xl:min-h-[164px] xl:w-[232px] xl:flex-none" />
+            <div className="flex min-w-0 flex-1 flex-col p-4 xl:px-5">
               <h3 className="text-[22px] leading-tight">{a.name}</h3>
               <p className="mt-1 text-[14.5px] text-muted">{a.about}</p>
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-rule pt-3 text-[13.5px]">
@@ -328,7 +328,7 @@ function OtherCategories({ except }: { except: OfferCategoryId }) {
               <Photo image={a.image} ratio="aspect-[16/9]" className="opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
               <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-ink via-ink/40 to-transparent p-4">
                 <p className="flex items-center gap-2 text-[12.5px] text-mirror-light"><Icon className="size-4" /> {categoryName(a.category)}</p>
-                <p className="text-[22px] font-extrabold leading-tight tracking-[-0.02em]">{a.name}</p>
+                <p className="text-[22px] font-extrabold leading-tight tracking-[-0.02em] xl:text-[18px]">{a.name}</p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] font-semibold text-signal">{a.offers.length} offers <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" /></p>
               </div>
             </Link>

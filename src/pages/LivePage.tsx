@@ -70,8 +70,8 @@ function Board({ blocks, className }: { blocks: Block[]; className?: string }) {
     return () => ro.disconnect()
   }, [keys])
   if (!blocks.length) return null
-  // In the shell's middle column (from xl) three columns would be too narrow for a league table.
-  const cols = blocks.length === 1 ? '' : blocks.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2'
+  // In the shell's middle column (from xl) a panel gets the whole column, so no team name wraps.
+  const cols = blocks.length === 1 ? '' : blocks.length === 2 ? 'md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)]' : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1fr)]'
   return (
     <div ref={box} className={twMerge('grid grid-cols-[minmax(0,1fr)] gap-x-4', cols, className)} style={{ gridAutoRows: `${ROW}px` }}>
       {blocks.map((b) => (
@@ -177,7 +177,9 @@ export function LivePage() {
           <Container>
             {sportNow.live && sportBoard && <div className="mb-4">{sportBoard}</div>}
             {/* In the shell the figures move to the right rail, as they do beside a long stream. */}
-            <Board blocks={[...(streamCard ? [{ key: 'stream', node: streamCard }] : []), ...(sportNow.live ? [] : sportNow.panels), ...(wide ? [] : figures)]} />
+            {/* In the shell the stream takes the whole column, sport follows it. */}
+            {wide && streamCard && <div className="mb-4">{streamCard}</div>}
+            <Board blocks={[...(streamCard && !wide ? [{ key: 'stream', node: streamCard }] : []), ...(sportNow.live ? [] : sportNow.panels), ...(wide ? [] : figures)]} />
             {wide && <RightRail aria-label="Live figures" defaults>{figures.map((b) => <React.Fragment key={b.key}>{b.node}</React.Fragment>)}</RightRail>}
           </Container>
         )}

@@ -223,7 +223,7 @@ export function LegalPage() {
                 : 'Photographs on our own stories are listed here with their maker and licence as soon as a story that uses one is published.'}
             </p>
           </div>
-          {pictures.length > 0 && <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          {pictures.length > 0 && <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-1 xl:gap-y-4">
             {pictures.map(({ key, to, label, m }) => {
               return (
                 <li data-reveal key={key} className="grid grid-cols-[96px_minmax(0,1fr)] gap-4 border-t border-rule pt-4">
@@ -335,11 +335,11 @@ function YourData() {
         </div>
         <div className="min-w-0 lg:col-span-8 xl:col-span-12">
           {keys.length ? (
-            <dl className="grid gap-x-8 sm:grid-cols-2">
+            <dl className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-1">
               {keys.map((k) => (
                 <div key={k} className="flex items-baseline justify-between gap-4 border-t border-rule py-2.5 text-[14.5px]">
                   <dt>{LABELS[k] ?? k}</dt>
-                  <dd className="max-w-[45%] truncate text-right text-muted tabular-nums">{describe(data[k])}</dd>
+                  <dd className="max-w-[45%] truncate text-right text-muted tabular-nums xl:max-w-[60%]">{describe(data[k])}</dd>
                 </div>
               ))}
             </dl>

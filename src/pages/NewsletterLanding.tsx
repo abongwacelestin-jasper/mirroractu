@@ -84,7 +84,7 @@ export function NewsletterLanding() {
             <p className="rise mt-5 text-[clamp(20px,2.2vw,28px)] font-semibold leading-tight tracking-[-0.02em] text-mirror-light" style={{ '--rise-delay': '60ms' } as React.CSSProperties}>
               {when}, in your inbox at
             </p>
-            <p className="rise font-display text-[clamp(96px,17vw,210px)] font-bold xl:text-[clamp(120px,11vw,168px)] leading-[0.82] tracking-[-0.06em] text-dew [font-variant-numeric:tabular-nums]" style={{ '--rise-delay': '120ms' } as React.CSSProperties}>
+            <p className="rise font-display text-[clamp(96px,17vw,210px)] font-bold xl:text-[120px] leading-[0.82] tracking-[-0.06em] text-dew [font-variant-numeric:tabular-nums]" style={{ '--rise-delay': '120ms' } as React.CSSProperties}>
               <time dateTime="06:30">06:30</time>
             </p>
             <p className="rise mt-3 font-serif text-[clamp(22px,2.4vw,30px)] font-light leading-snug text-white" style={{ '--rise-delay': '180ms' } as React.CSSProperties}>
@@ -107,7 +107,7 @@ export function NewsletterLanding() {
       </section>
 
       <Container className="py-12 lg:py-16 xl:pb-12 xl:pt-10">
-        <dl className="grid gap-x-12 gap-y-8 md:grid-cols-2 xl:gap-x-10">
+        <dl className="grid gap-x-12 gap-y-8 md:grid-cols-2 xl:grid-cols-1 xl:gap-y-6">
           {[
             ['What is in it', 'Our own stories from the last day first, each built the same way: what happened, what we know, what we do not know yet, why it matters. On a quiet morning, the freshest headlines from other newsrooms fill it, each clearly marked with the outlet that published it.'],
             ['When it arrives', 'At 06:30 every day, in the time zone of the edition you sign up from. Readers outside our country editions get the international edition at 06:30 West Africa time.'],

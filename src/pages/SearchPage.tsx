@@ -294,7 +294,7 @@ export function SearchPage() {
               autoComplete="off"
               spellCheck={false}
               maxLength={100}
-              className="min-w-0 flex-1 bg-transparent py-1 text-[30px] font-bold leading-none tracking-[-0.035em] caret-signal outline-none placeholder:font-semibold placeholder:text-white/35 sm:text-[clamp(40px,4.6vw,64px)] [&::-webkit-search-cancel-button]:hidden"
+              className="min-w-0 flex-1 bg-transparent py-1 text-[30px] font-bold leading-none tracking-[-0.035em] caret-signal outline-none placeholder:font-semibold placeholder:text-white/35 sm:text-[clamp(40px,4.6vw,64px)] xl:text-[40px] [&::-webkit-search-cancel-button]:hidden"
             />
             {draft && (
               <HeroButton label="Clear search" onClick={() => { setDraft(''); setParams(writeAsk({ ...ask, q: '' }), { replace: true }); input.current?.focus() }}>
@@ -312,7 +312,7 @@ export function SearchPage() {
 
         {showFilters && (
           <Container className="max-w-[1180px] py-4">
-            <fieldset className="grid gap-4 text-[13.5px] lg:grid-cols-[auto_auto_1fr] lg:gap-8">
+            <fieldset className="grid gap-4 text-[13.5px] lg:grid-cols-[auto_auto_1fr] lg:gap-8 xl:grid-cols-1 xl:gap-3">
               <legend className="sr-only">Filters</legend>
               <FilterRow label="Desk">
                 <Chip on={!ask.desk} onClick={() => set({ desk: '' })}>All</Chip>
@@ -455,8 +455,8 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               <section aria-labelledby="meanwhile" className="mt-10">
                 <h2 id="meanwhile" className="text-[19px] font-bold tracking-[-0.02em]">In the news now</h2>
                 <NotOurs small className="mt-1" />
-                <ul className="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-3">
-                  {pool.filter((h) => h.image).slice(0, 6).map((h, i) => <Rise key={h.id} i={i}><PicCard h={h} /></Rise>)}
+                <ul className="mt-4 grid gap-x-6 gap-y-6 sm:grid-cols-3 xl:grid-cols-1 xl:gap-y-4">
+                  {pool.filter((h) => h.image).slice(0, 6).map((h, i) => <Rise key={h.id} i={i} className="xl:border-b xl:border-rule xl:pb-4 xl:last:border-b-0 xl:last:pb-0"><PicCard h={h} /></Rise>)}
                 </ul>
               </section>
             )}
@@ -494,13 +494,13 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               </Rise>
             </div>
             {firstCards.length > 0 && (
-              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
+              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9 xl:mt-6 xl:grid-cols-1 xl:gap-y-5 xl:pt-5 xl:[&>li:last-child>article]:border-b-0 xl:[&>li:last-child>article]:pb-0">
                 {firstCards.map((g, i) => <Rise key={g.lead.id} i={i + 1}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
               </ol>
             )}
             <PictureStrip items={pictures} onOpen={remember} />
             {moreCards.length > 0 && (
-              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
+              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9 xl:mt-6 xl:grid-cols-1 xl:gap-y-5 xl:pt-5 xl:[&>li:last-child>article]:border-b-0 xl:[&>li:last-child>article]:pb-0">
                 {moreCards.map((g, i) => <Rise key={g.lead.id} i={i}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
               </ol>
             )}
@@ -550,7 +550,7 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
             <h2 id="by-desk" className="text-[22px] font-bold tracking-[-0.02em]">Browse a desk</h2>
             <p className="text-[13px] text-muted">Each desk’s newest headline from other outlets</p>
           </div>
-          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 xl:grid-cols-2">
             {CATEGORIES.map((c, i) => {
               const list = tops?.desks[c.id]?.items ?? []
               const top = list.find((h) => h.image) ?? list[0]
@@ -566,8 +566,8 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
               <Link to="/live" className="text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">All live updates</Link>
             </div>
             <NotOurs small className="mt-1.5" />
-            <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0">
-              {latest.slice(0, 9).map((h, i) => <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0"><PicCard h={h} /></Rise>)}
+            <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0 xl:grid-cols-1 xl:gap-y-4">
+              {latest.slice(0, 9).map((h, i) => <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0 xl:border-b xl:pb-4 xl:last:border-b-0 xl:last:pb-0"><PicCard h={h} /></Rise>)}
             </ul>
           </section>
         )}

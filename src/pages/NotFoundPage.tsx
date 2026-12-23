@@ -47,7 +47,7 @@ export function NotFoundPage({ story = false }: { story?: boolean }) {
           <section aria-labelledby="nf-latest" data-reveal className="min-w-0 lg:col-span-8 xl:col-span-12">
             <h2 id="nf-latest" className="border-t-2 border-ink pt-3 text-[20px]">The latest from other outlets</h2>
             <div className="mt-1.5"><NotOurs small /></div>
-            <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-8">
+            <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">
               {fresh.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}
             </ul>
           </section>

@@ -56,7 +56,7 @@ export function SavedPage() {
             <section aria-labelledby="saved-fresh" data-reveal className="min-w-0 lg:col-span-8 lg:border-l lg:border-rule lg:pl-8 xl:col-span-12 xl:border-l-0 xl:border-t-2 xl:border-ink xl:pl-0 xl:pt-3">
               <h2 id="saved-fresh" className="text-[19px] font-bold tracking-[-0.015em]">The latest from other outlets</h2>
               <div className="mt-1.5"><NotOurs small /></div>
-              <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-8">
+              <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-8 xl:grid-cols-1">
                 {fresh.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}
               </ul>
             </section>

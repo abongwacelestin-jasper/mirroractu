@@ -110,7 +110,7 @@ export function DeskHeading({ title, to, linkLabel, note, id, className }: { tit
 export function PageHeader({ title, intro, aside, eyebrow }: { title: string; intro?: React.ReactNode; aside?: React.ReactNode; eyebrow?: React.ReactNode }) {
   return (
     <section className="relative overflow-hidden bg-ink text-white">
-      <Container className="relative grid items-end gap-5 pb-6 pt-6 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-9 lg:pt-10">
+      <Container className="relative grid items-end gap-5 pb-6 pt-6 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-9 lg:pt-10 xl:grid-cols-1 xl:items-start xl:gap-5 xl:pb-7 xl:pt-8">
         <div className="min-w-0">
           {eyebrow && <div className="mb-3 text-[13px] text-mirror-light">{eyebrow}</div>}
           <h1 className="rise break-words text-[clamp(38px,5.4vw,80px)] xl:text-[clamp(40px,3.6vw,56px)] font-bold leading-[0.9] tracking-[-0.045em]">{title}</h1>

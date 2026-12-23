@@ -138,12 +138,12 @@ function Account() {
         <PageHeader title="Your account" />
         <Container className="py-8 lg:py-10" aria-busy="true">
           <div aria-hidden="true" className="grid gap-8 lg:grid-cols-12 lg:gap-x-8">
-            <div className="space-y-3 lg:col-span-7">
+            <div className="space-y-3 lg:col-span-7 xl:col-span-12">
               <div className="shimmer h-6 w-1/2 bg-paper-2" />
               <div className="shimmer h-4 w-full bg-paper-2" />
               <div className="shimmer h-10 w-64 rounded-full bg-paper-2" />
             </div>
-            <div className="shimmer h-36 bg-paper-2 lg:col-span-5" />
+            <div className="shimmer h-36 bg-paper-2 lg:col-span-5 xl:hidden" />
           </div>
         </Container>
       </>

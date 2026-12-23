@@ -57,7 +57,7 @@ function Talk() {
         <p className="flex items-center gap-1.5 text-[12.5px] text-muted"><OtherMark /> Today’s headlines from other outlets</p>
       </div>
       <p className="mt-1 max-w-[62ch] text-[15px] text-muted">Every headline has a discussion under it. Here are the newest: add what you know, or ask what is missing.</p>
-      <ol className="mt-3 grid gap-x-8 sm:grid-cols-2">
+      <ol className="mt-3 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-1">
         {items.map((h) => (
           <li key={h.id} className="border-b border-rule">
             <Link to={{ pathname: newsPath(h.id), hash: '#comments' }} className="group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 py-3.5">
