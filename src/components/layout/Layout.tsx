@@ -11,6 +11,7 @@ import { useConsent } from '@/lib/consent'
 import { alternateLinks, applyLocale } from '@/lib/translate'
 import { usePreviewState } from '@/lib/preview'
 import { useStoredValue } from '@/lib/store'
+import { notePageView, useOtherSheets, usePromptTurn, visitCount } from '@/lib/prompts'
 import { AdInfoModal, AnchorAd } from '@/components/ads/AdSlot'
 import { Footer } from '@/components/layout/Footer'
 import { LiveAlert, LiveBar } from '@/components/live/LiveFeed'
@@ -56,8 +57,8 @@ const PartnerPromo = onDemand(() => import('@/components/overlays/PartnerPromo')
 const SPLASH_MS = 900
 const ROUTE_MS = 420
 const WELCOME_AFTER_MS = 1500
-/** Today's trends offers itself once a day, a little after arrival. */
-const TRENDS_AFTER_MS = 12000
+/** Today's trends offers itself on the front page to returning readers, at most once a day. */
+const TRENDS_AFTER_MS = 8000
 const DAY_MS = 24 * 60 * 60 * 1000
 const SEARCH_PRELOAD_MS = 4000
 
@@ -127,6 +128,9 @@ export function Layout() {
   // Pages and clicks are counted only once the reader has allowed measurement.
   useEngagement(preview === 'live' && allows('measurement'))
 
+  // Page views pace the optional prompts (src/lib/prompts.ts): none on the first of a session.
+  useEffect(() => notePageView(pathname), [pathname])
+
   // Each navigation shows the skeleton for the incoming page while it loads.
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -140,22 +144,20 @@ export function Layout() {
     return () => window.clearTimeout(t)
   }, [pathname])
 
-  // The morning-email modal offers itself once per reader, and only after the cookie choice
-  // is made, so two popups never stack.
-  // Popups queue: cookie choice first, then the welcome, then (much later) our own promo.
+  // Optional prompts take turns through src/lib/prompts.ts: one a session, after the privacy
+  // choice, never on the first page. The welcome (choosing desks shapes the front page) and
+  // today's trends are offered on the front page only, never over a story being read; trends
+  // only to a returning reader, at most once a day.
+  const [welcomeTurn, welcomeDone] = usePromptTurn('welcome', !welcomeSeen && consent && preview === 'live' && !quiet && pathname === '/', WELCOME_AFTER_MS)
   useEffect(() => {
-    // Choosing desks shapes the front page, so it is offered there, not over a story being read.
-    if (welcomeSeen || !consent || preview !== 'live' || quiet || pathname !== '/') return
-    const t = window.setTimeout(() => setWelcome(true), WELCOME_AFTER_MS)
-    return () => window.clearTimeout(t)
-  }, [welcomeSeen, consent, preview, quiet, pathname])
+    if (welcomeTurn) setWelcome(true)
+  }, [welcomeTurn])
 
+  const trendsRested = Date.now() - Number(trendsSeen) > DAY_MS
+  const [trendsTurn, trendsDone] = usePromptTurn('trends', trendsRested && consent && preview === 'live' && !quiet && pathname === '/' && visitCount() > 1, TRENDS_AFTER_MS)
   useEffect(() => {
-    const rested = Date.now() - Number(trendsSeen) > DAY_MS
-    if (!welcomeSeen || welcome || !consent || !rested || preview !== 'live' || pathname === '/trends' || quiet) return
-    const t = window.setTimeout(() => setTrends(true), TRENDS_AFTER_MS)
-    return () => window.clearTimeout(t)
-  }, [welcomeSeen, welcome, consent, trendsSeen, preview, pathname, quiet])
+    if (trendsTurn) setTrends(true)
+  }, [trendsTurn])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -176,6 +178,10 @@ export function Layout() {
   const popupsAllowed = preview === 'live' && consent
   /** Promotions and offers that rise over the page: never while the reader is commenting (see quiet). */
   const promptsAllowed = popupsAllowed && !quiet
+  /** Panels that rise from the bottom wait while one of the site's modals is open. */
+  const noModal = !welcome && !newsletter && !edition && !trends
+  /** Bottom sheets on screen: the anchored advert steps aside for them. */
+  const sheets = useOtherSheets('alert')
 
   return (
     <ToastProvider>
@@ -226,6 +232,7 @@ export function Layout() {
             onClose={() => {
               setWelcome(false)
               setWelcomeSeen('1')
+              welcomeDone()
             }}
           />
           <TrendsModal
@@ -233,18 +240,19 @@ export function Layout() {
             onClose={() => {
               setTrends(false)
               setTrendsSeen(String(Date.now()))
+              trendsDone()
             }}
           />
           <EditionModal open={edition} onClose={() => setEdition(false)} />
           <AdInfoModal ad={adInfo} onClose={() => setAdInfo(null)} />
           <CorrectionModal open={correction.open} storyTitle={correction.storyTitle} onClose={() => setCorrection((c) => ({ ...c, open: false }))} />
           {preview === 'live' && <ConsentModal settingsOpen={cookieSettings} onSettings={setCookieSettings} />}
-          <AnchorAd enabled={HOUSE_ADS && popupsAllowed && !isAdFree(pathname)} />
+          <AnchorAd enabled={HOUSE_ADS && popupsAllowed && !isAdFree(pathname) && sheets.length === 0} />
           <LiveAlert enabled={popupsAllowed} />
-          <HousePromo enabled={promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
-          <LanguageOffer enabled={promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
-          <PartnerPromo enabled={PARTNER_PROMO && promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends && !isAdFree(pathname)} />
-          <InstallPrompt enabled={promptsAllowed && !!welcomeSeen && !welcome && !newsletter && !edition && !trends} />
+          <HousePromo enabled={promptsAllowed && noModal} />
+          <LanguageOffer enabled={promptsAllowed && noModal} />
+          <PartnerPromo enabled={PARTNER_PROMO && promptsAllowed && noModal && !isAdFree(pathname)} />
+          <InstallPrompt enabled={promptsAllowed && noModal} />
           <TabBar />
         </div>
       </SiteActionsContext.Provider>

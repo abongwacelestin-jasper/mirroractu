@@ -273,6 +273,8 @@ const LABELS: Record<string, string> = {
   'ma-trends-seen': 'Trends popup last shown',
   'ma-promo-seen': 'MirrorActu promo last shown',
   'ma-alerts-muted': 'Live alerts muted',
+  'ma-prompt-at': 'When an offer or promotion last appeared (they are spaced out)',
+  'ma-visits': 'Number of visits, so offers wait until you have looked around',
   'ma-lang-pref': 'Language you chose',
   'ma-edition': 'Last edition loaded, for reading offline',
 }

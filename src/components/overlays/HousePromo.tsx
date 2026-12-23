@@ -7,6 +7,8 @@ import { Button } from '@/components/ui'
 import { BRIEF_IDS, BRIEF_MIN } from '@/data'
 import { useSiteActions } from '@/lib/actions'
 import { useFollowedSections, useReadStories, useStoredValue } from '@/lib/store'
+import { usePromptTurn, useSheet } from '@/lib/prompts'
+import { useEscape } from '@/components/overlays/useEscape'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 /** How long a reader is on the site before the promo appears, and how long before it may return. */
@@ -30,19 +32,19 @@ export function HousePromo({ enabled }: { enabled: boolean }) {
   const reduce = useReducedMotion()
 
   const rested = Date.now() - Number(lastSeen) > REST_MS
+  // When it may appear is decided with the other prompts (src/lib/prompts.ts).
+  const [turn, done] = usePromptTurn('house', enabled && rested, SHOW_AFTER_MS)
   useEffect(() => {
-    if (!enabled || !rested) return
-    const t = window.setTimeout(() => {
-      // Never on top of another question (the language offer): skip this turn.
-      if (!document.querySelector('[data-popup]')) setOpen(true)
-    }, SHOW_AFTER_MS)
-    return () => window.clearTimeout(t)
-  }, [enabled, rested])
+    if (turn) setOpen(true)
+  }, [turn])
+  useSheet('house', open)
 
   const close = () => {
     setOpen(false)
     setLastSeen(String(Date.now()))
+    done()
   }
+  useEscape(open, close)
 
   const briefLeft = BRIEF_IDS.length >= BRIEF_MIN ? BRIEF_IDS.filter((id) => !read.includes(id)).length : 0
   const promo =
@@ -62,7 +64,7 @@ export function HousePromo({ enabled }: { enabled: boolean }) {
     <AnimatePresence>
       {open && (
         <motion.aside
-          role="dialog"
+          role="complementary"
           aria-label="From MirrorActu"
           initial={{ y: '110%' }}
           animate={{ y: 0 }}

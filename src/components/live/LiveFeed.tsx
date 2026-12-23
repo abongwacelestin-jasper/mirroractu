@@ -6,6 +6,7 @@ import { twMerge } from 'tailwind-merge'
 import { CategoryId, storyPath } from '@/data'
 import { WIRE_KIND_LABEL, WireItem, formatQuote, useLiveStatus, useMarkets, useWire, useWireSource } from '@/live/feed'
 import { useStoredValue } from '@/lib/store'
+import { modalOpen, useOtherSheets, useSheet } from '@/lib/prompts'
 import { newsPath, useHeadlines } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
 import { Bone } from '@/components/loading/Loading'
@@ -261,12 +262,34 @@ export function LiveBar() {
 }
 
 const ALERT_SHOW_MS = 9000
-const ALERT_GAP_MS = 45000
+/** At least this long between two alerts, and no more than ALERT_MAX in one session. */
+const ALERT_GAP_MS = 3 * 60 * 1000
+const ALERT_MAX = 3
+const ALERT_COUNT_KEY = 'ma-alerts-shown'
+
+/** Alerts shown this session, kept across reloads in the tab. */
+let alertCount = 0
+function alertsShown() {
+  try {
+    return Number(sessionStorage.getItem(ALERT_COUNT_KEY)) || alertCount
+  } catch {
+    return alertCount
+  }
+}
+function countAlert() {
+  alertCount = alertsShown() + 1
+  try {
+    sessionStorage.setItem(ALERT_COUNT_KEY, String(alertCount))
+  } catch {
+    /* blocked: counted for this page */
+  }
+}
 
 /**
  * Popup for newly confirmed facts. Slides in bottom right on wide screens when a "Confirmed"
- * update arrives, at most once every 45 seconds, and never on the live page (the wire is
- * already there). Readers can mute it; the choice is remembered.
+ * update arrives: at most once every three minutes and three times a session, never on the live
+ * page (the wire is already there), and never while a modal or another panel is on screen (it
+ * would share their corner). Readers can mute it; the choice is remembered.
  */
 export function LiveAlert({ enabled }: { enabled: boolean }) {
   const { items, status } = useWire({ max: 1 })
@@ -276,6 +299,9 @@ export function LiveAlert({ enabled }: { enabled: boolean }) {
   const seen = useRef<number | null>(null)
   const lastShown = useRef(0)
   const newest = items[0]
+  const others = useOtherSheets('alert')
+  const crowded = others.length > 0
+  useSheet('alert', !!alert)
 
   useEffect(() => {
     if (status !== 'live' || !newest) return
@@ -287,10 +313,18 @@ export function LiveAlert({ enabled }: { enabled: boolean }) {
     if (newest.id === seen.current) return
     seen.current = newest.id
     if (!enabled || muted || pathname === '/live' || newest.kind !== 'confirmed') return
-    if (Date.now() - lastShown.current < ALERT_GAP_MS) return
+    // Wide screens only (it is hidden below lg), and only into an empty corner.
+    if (!window.matchMedia('(min-width: 1024px)').matches || crowded || modalOpen()) return
+    if (Date.now() - lastShown.current < ALERT_GAP_MS || alertsShown() >= ALERT_MAX) return
     lastShown.current = Date.now()
+    countAlert()
     setAlert(newest)
   }, [newest, status, enabled, muted, pathname])
+
+  // A panel rising into view (the reader asked for one) takes the corner: the alert gives way.
+  useEffect(() => {
+    if (crowded) setAlert(null)
+  }, [crowded])
 
   useEffect(() => {
     if (!alert) return
