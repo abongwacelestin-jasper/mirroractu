@@ -131,7 +131,9 @@ export async function exportAccount(readerId: number) {
   const blocks = await q('SELECT blocked_id FROM reader_blocks WHERE reader_id = $1', [readerId])
   const reports = await q("SELECT comment_id, reason, note, created_at FROM comment_reports WHERE reporter = $1 ORDER BY created_at", [`r:${readerId}`])
   const likes = await q('SELECT comment_id, at FROM comment_likes WHERE reader_id = $1 ORDER BY at', [readerId])
-  return { exportedAt: new Date().toISOString(), profile: reader, comments, blockedReaders: blocks.map((b) => Number(b.blocked_id)), reports, likes }
+  // Saved stories and headlines, followed desks, For you's tuning and the streak (reader_state).
+  const state = await q('SELECT kind, data, updated_at FROM reader_state WHERE reader_id = $1 ORDER BY kind', [readerId])
+  return { exportedAt: new Date().toISOString(), profile: reader, comments, blockedReaders: blocks.map((b) => Number(b.blocked_id)), reports, likes, syncedState: state }
 }
 
 /**
@@ -147,6 +149,8 @@ export async function deleteAccount(readerId: number) {
   // Their likes go with the account (ON DELETE); take them off the counts first.
   await q('UPDATE comments c SET like_count = greatest(0, c.like_count - 1) FROM comment_likes l WHERE l.comment_id = c.id AND l.reader_id = $1', [readerId])
   await q('DELETE FROM reader_tokens WHERE email = $1', [reader.email])
+  // What they saved, follow and read (also removed with the row; said here so it is plain).
+  await q('DELETE FROM reader_state WHERE reader_id = $1', [readerId])
   // Sessions, blocks and the link to the remaining comments go with the row (ON DELETE).
   await q('DELETE FROM readers WHERE id = $1', [readerId])
   await bump('comments')

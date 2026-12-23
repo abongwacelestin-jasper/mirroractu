@@ -14,6 +14,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 
+import { MAX_CHARS, cleanDoc, isKind } from '../../../src/lib/readerState'
+
 import { sameOrigin, visitorHash } from '../auth'
 import { publish } from '../bus'
 import { bump, cached } from '../cache'
@@ -22,6 +24,7 @@ import { one, q } from '../db'
 import { checkComment } from '../comments/filter'
 import { EDIT_MINUTES, commentContext, commentsChanged, counts, discussions, ensureHeadlineThread, headlineTarget, holdReasons, ipHash, liveKeyOf, mine, ownOut, postingLimit, report, setLike, storyTarget, targetColumns, thread, tidy } from '../comments/service'
 import { cleanName, deleteAccount, exportAccount, nameProblem, requestSignIn, verifySignIn, verifySignInCode } from '../readers/service'
+import { joinState, readState } from '../readers/state'
 import { type Reader, currentReader, endReaderSession, isMuted, renewReaderSession, startReaderSession } from '../readers/session'
 
 const email = z.string().trim().toLowerCase().email().max(254)
@@ -153,6 +156,25 @@ export async function readerRoutes(app: FastifyInstance) {
     await deleteAccount(readerOf(req).id)
     await endReaderSession(req, reply)
     return { ok: true }
+  })
+
+  /* ---------- Habits kept with the account ---------- */
+
+  /**
+   * Saved stories and headlines, followed desks, what For you has learned and the streak, so a
+   * signed-in reader finds them on another device. One document per kind (readers/state.ts).
+   */
+  app.get('/account/state', { preHandler: signedIn, config: { rateLimit: { max: 120, timeWindow: '10 minutes' } } }, async (req) => ({ state: await readState(readerOf(req).id) }))
+
+  /** The browser sends its copy of one kind; it is joined with the stored copy, never written over it. The answer is the result. */
+  app.put('/account/state/:kind', { preHandler: signedIn, bodyLimit: 256 * 1024, config: { rateLimit: { max: 240, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const kind = (req.params as { kind?: string }).kind
+    if (!isKind(kind)) return reply.code(404).send({ error: 'Nothing is kept under that name.' })
+    const sent = (req.body as { data?: unknown } | null)?.data
+    if (JSON.stringify(sent ?? null).length > MAX_CHARS[kind]) return reply.code(413).send({ error: 'That is more than an account can keep.' })
+    const doc = cleanDoc(kind, sent, Date.now())
+    if (!doc) return reply.code(400).send({ error: 'Bad request.' })
+    return { data: await joinState(readerOf(req).id, kind, doc) }
   })
 
   /** Hide one reader's comments from yourself. The other reader is not told. */

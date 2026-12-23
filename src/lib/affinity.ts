@@ -1,5 +1,6 @@
 /**
- * What the "For you" timeline learns about a reader, kept in their browser only (never sent):
+ * What the "For you" timeline learns about a reader, kept in their browser, and with their
+ * account while they are signed in (src/lib/sync.ts); never sent for a reader who is not:
  *
  *   ma-affinity   How much they care about each desk and outlet, from what they open, like, dislike
  *                 and discuss. Scores fade by half every two weeks, so old habits give way to new.
@@ -16,7 +17,8 @@ const AFFINITY = 'ma-affinity'
 const STREAK = 'ma-streak'
 const SEEN = 'ma-feed-seen'
 
-type Scores = { desk: Record<string, number>; outlet: Record<string, number>; at: number }
+/** `set`: when the reader last set a desk by hand. `resetAt`: when they last reset. Both tell another device which copy is newer. */
+type Scores = { desk: Record<string, number>; outlet: Record<string, number>; at: number; set?: Record<string, number>; resetAt?: number }
 const HALF_LIFE_MS = 14 * 864e5
 const empty = (): Scores => ({ desk: {}, outlet: {}, at: Date.now() })
 
@@ -27,7 +29,7 @@ function load(raw: string): Scores {
     // Fade everything by the time passed since it was last written.
     const f = Math.pow(0.5, Math.max(0, Date.now() - (s.at || Date.now())) / HALF_LIFE_MS)
     const fade = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v * f]).filter(([, v]) => Math.abs(v as number) >= 0.05))
-    return { desk: fade(s.desk), outlet: fade(s.outlet), at: Date.now() }
+    return { desk: fade(s.desk), outlet: fade(s.outlet), at: Date.now(), ...(s.set ? { set: s.set } : {}), ...(s.resetAt ? { resetAt: s.resetAt } : {}) }
   } catch {
     return empty()
   }
@@ -53,9 +55,11 @@ export function useAffinity() {
   const setDesk = (desk: string, value: number) => {
     const s = load(read(AFFINITY, ''))
     s.desk[desk] = clamp(value)
+    s.set = { ...s.set, [desk]: Date.now() }
     write(JSON.stringify(s))
   }
-  const reset = () => write('')
+  // The time of the reset is kept, so a signed-in reader's other devices forget too.
+  const reset = () => write(JSON.stringify({ desk: {}, outlet: {}, at: Date.now(), resetAt: Date.now() }))
   return { scores, note, setDesk, reset, learned: Object.keys(scores.desk).length + Object.keys(scores.outlet).length > 0 }
 }
 const clamp = (n: number) => Math.max(-20, Math.min(20, n))

@@ -1,4 +1,7 @@
-/** Reader preferences kept in localStorage: saved stories, followed sections, text size. */
+/**
+ * Reader preferences kept in localStorage: saved stories, followed sections, text size. A few of
+ * them are also kept with a signed-in reader's account (src/lib/sync.ts).
+ */
 import { useSyncExternalStore } from 'react'
 
 const listeners = new Set<() => void>()
@@ -21,7 +24,17 @@ function write(key: string, value: string) {
     /* storage blocked: keep it for this session */
   }
   listeners.forEach((l) => l())
+  writeWatchers.forEach((w) => w(key))
 }
+
+/** Told the key of every value written here, for the signed-in reader's sync (src/lib/sync.ts). */
+const writeWatchers = new Set<(key: string) => void>()
+export function onStoredWrite(fn: (key: string) => void) {
+  writeWatchers.add(fn)
+  return () => void writeWatchers.delete(fn)
+}
+/** Write a stored value from outside React, so every part of the page showing it updates. */
+export const writeStored = (key: string, value: string) => write(key, value)
 
 function subscribe(cb: () => void) {
   listeners.add(cb)
