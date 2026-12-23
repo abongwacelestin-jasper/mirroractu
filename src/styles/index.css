@@ -478,3 +478,22 @@ body {
     top: calc(var(--safe-top) + var(--head-h, 58px) + var(--stick-gap, 0px)) !important;
   }
 }
+
+/* Left rail: the Categories list opens in place. The row height animates (0fr to 1fr); while
+   closed the list is hidden from the keyboard and from screen readers as well as from view. */
+.rail-cats {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 220ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 220ms;
+}
+.rail-cats[data-open='true'] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-cats {
+    transition: none;
+  }
+}

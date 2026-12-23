@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
-import { Bookmark, CalendarDays, Flame, Home, MessagesSquare, Plane, Newspaper, Radio, Rows3, TrendingUp, UserRound } from 'lucide-react'
+import { Bookmark, CalendarDays, ChevronDown, Flame, Home, LayoutGrid, MessagesSquare, Plane, Newspaper, Radio, Rows3, TrendingUp, UserRound } from 'lucide-react'
 
 import { Container } from '@/components/ui'
 import { RailDefaults } from '@/components/layout/RailDefaults'
@@ -96,15 +96,49 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
 /* ---------- The left rail ---------- */
 
 /*
- * Three panels in the right rail's own panel system (white, 12px corners, hairline edge), so the
- * two rails read as a pair and their tops and outer edges line up with the masthead:
- *   1. Where to go: one row each, the current page marked by a signal bar and a paper fill.
- *   2. The desks, as a two-column grid: half the height of a list, every desk in view.
- *   3. The reader's account (their edition is in the fixed top bar).
- * Everything inside a panel sits on one 12px inset: icons, the Desks label, the desk names.
+ * One sheet, the pair of the right rail's panels (white, 12px corners, hairline edge), ruled into
+ * four groups: the news, the categories, things to plan and read, and what is the reader's own.
+ *
+ * One inset for everything: the sheet has 6px of padding and each row 10px, so every icon starts
+ * 16px in (the right rail's own padding) and every label 42px in. The categories open in place
+ * under their row: a hairline drops from the row's icon and the desk names sit on the label
+ * inset, two to a line, so the open rail still fits a laptop window without scrolling.
+ *
+ * The current page is the one ink row; nothing else in the rail is dark.
  */
-const panel = 'rounded-[12px] border border-rule bg-white'
+const CATS_KEY = 'ma-rail-cats'
 const focus = 'outline-none focus-visible:ring-2 focus-visible:ring-signal'
+const row = 'group flex h-7 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13.5px] font-semibold transition-colors duration-150'
+const rowIdle = 'text-ink-3 hover:bg-paper hover:text-ink'
+const rowOn = 'bg-ink text-white'
+const group = 'mt-1 border-t border-rule pt-1'
+const iconCls = (on: boolean) => twMerge('size-4 flex-none', on ? 'text-signal' : 'text-muted group-hover:text-ink')
+
+type RailLink = { to: string; label: string; Icon: typeof Home; end?: boolean }
+const NEWS: RailLink[] = [
+  { to: '/', label: 'Home', Icon: Home, end: true },
+  { to: '/for-you', label: 'For you', Icon: Rows3 },
+  { to: '/live', label: 'Live', Icon: Radio },
+  { to: '/trends', label: 'Trends', Icon: TrendingUp },
+]
+const PLAN: RailLink[] = [
+  { to: '/coming-up', label: 'Coming up', Icon: CalendarDays },
+  { to: '/flights', label: 'Flights', Icon: Plane },
+  { to: '/brief', label: 'The Brief', Icon: Newspaper },
+]
+const YOURS: RailLink[] = [
+  { to: '/saved', label: 'Saved', Icon: Bookmark },
+  { to: '/community', label: 'Community', Icon: MessagesSquare },
+]
+
+function readCats(): boolean | null {
+  try {
+    const v = localStorage.getItem(CATS_KEY)
+    return v === '1' ? true : v === '0' ? false : null
+  } catch {
+    return null
+  }
+}
 
 function SiteNav() {
   const [saved] = useSavedStories()
@@ -119,113 +153,137 @@ function SiteNav() {
   const playing = (sport.board && !sport.board.sample ? sport.board.competitions : []).reduce((n, c) => n + c.matches.rows.filter(inPlay).length, 0)
   const { pathname } = useLocation()
 
-  const MAIN = [
-    { to: '/', label: 'Home', Icon: Home, end: true },
-    { to: '/for-you', label: 'For you', Icon: Rows3 },
-    { to: '/live', label: 'Live', Icon: Radio },
-    { to: '/trends', label: 'Trends', Icon: TrendingUp },
-    { to: '/coming-up', label: 'Coming up', Icon: CalendarDays },
-    { to: '/flights', label: 'Flights', Icon: Plane },
-    { to: '/brief', label: 'The Brief', Icon: Newspaper },
-    { to: '/saved', label: 'Saved', Icon: Bookmark },
-    { to: '/community', label: 'Community', Icon: MessagesSquare },
-  ]
-  const short = '[@media(max-height:780px)]:h-7'
+  /** The desk this page belongs to, if any (the router strips the language prefix). */
+  const desk = CATEGORIES.find((c) => pathname === sectionPath(c.id) || pathname.startsWith(`${sectionPath(c.id)}/`))
+  // Open or closed is the reader's choice once they have made one; until then, open on a desk.
+  const [choice, setChoice] = useState<boolean | null>(readCats)
+  const open = choice ?? !!desk
+  const toggle = () => {
+    const next = !open
+    setChoice(next)
+    try {
+      localStorage.setItem(CATS_KEY, next ? '1' : '0')
+    } catch {
+      /* private mode: the choice lasts for this visit */
+    }
+  }
+  const anyFresh = CATEGORIES.some((c) => freshIn(c.id) > 0)
 
+  const link = ({ to, label, Icon, end }: RailLink) => (
+    <li key={to}>
+      <NavLink to={to} end={end} className={({ isActive }) => twMerge(row, focus, isActive ? rowOn : rowIdle)}>
+        {({ isActive }) => (
+          <>
+            <Icon className={iconCls(isActive)} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
+            <span className="whitespace-nowrap">{label}</span>
+            {label === 'Live' && playing > 0 && (
+              <span className={twMerge('ml-auto flex items-center gap-1.5 text-[11.5px] font-bold tabular-nums', isActive ? 'text-white' : 'text-signal-deep')} title={`${playing} ${playing === 1 ? 'match' : 'matches'} in play`}>
+                <span aria-hidden="true" className="relative inline-flex size-1.5">
+                  <span className="absolute inset-0 rounded-full bg-signal opacity-60 motion-safe:animate-ping" />
+                  <span className="relative size-1.5 rounded-full bg-signal" />
+                </span>
+                {playing}
+                <span className="sr-only">{` ${playing === 1 ? 'match' : 'matches'} in play`}</span>
+              </span>
+            )}
+            {label === 'For you' && streak.days > 1 && (
+              <span className={twMerge('ml-auto flex items-center gap-0.5 text-[11.5px] font-bold tabular-nums', isActive ? 'text-white' : 'text-signal-deep')} title={`${streak.days} days in a row`}>
+                <Flame className={twMerge('size-3.5', isActive && 'text-signal')} aria-hidden="true" />
+                {streak.days}
+                <span className="sr-only">{` days in a row`}</span>
+              </span>
+            )}
+            {label === 'Saved' && saved.length > 0 && (
+              <span className={twMerge('ml-auto text-[11.5px] font-bold tabular-nums', isActive ? 'text-white' : 'text-muted')}>
+                {saved.length}
+                <span className="sr-only">{` saved`}</span>
+              </span>
+            )}
+          </>
+        )}
+      </NavLink>
+    </li>
+  )
+
+  // Closed on a desk page, the Categories row is where the reader is, so it takes the ink.
+  const catsOn = !!desk && !open
   return (
-    <nav aria-label="Site" className="space-y-3 [@media(max-height:780px)]:space-y-2">
-      <ul className={twMerge(panel, 'overflow-hidden py-1.5 [@media(max-height:780px)]:py-1')}>
-        {MAIN.map(({ to, label, Icon, end }) => (
-          <li key={to}>
-            <NavLink
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                twMerge(
-                  'group relative flex h-[34px] items-center gap-3 px-3 text-[14px] font-semibold transition-colors duration-150',
-                  short,
-                  focus,
-                  'focus-visible:ring-inset',
-                  isActive ? 'bg-paper text-ink' : 'text-ink-3 hover:bg-paper/60 hover:text-ink'
+    <nav aria-label="Site" className="rounded-[12px] bg-white p-1.5 ring-1 ring-rule">
+      <ul>{NEWS.map(link)}</ul>
+
+      <div className={group}>
+        <button type="button" onClick={toggle} aria-expanded={open} aria-controls="rail-cats" className={twMerge(row, focus, 'cursor-pointer', catsOn ? rowOn : desk ? 'text-ink hover:bg-paper' : rowIdle)}>
+          <LayoutGrid className={twMerge('size-4 flex-none', catsOn ? 'text-signal' : desk ? 'text-signal-deep' : 'text-muted group-hover:text-ink')} strokeWidth={desk ? 2.2 : 1.9} aria-hidden="true" />
+          <span className="whitespace-nowrap">Categories</span>
+          <span className="ml-auto flex items-center gap-1.5">
+            {catsOn && <span className="whitespace-nowrap text-[12px] font-medium text-white/75">{desk.name}</span>}
+            {!open && !desk && anyFresh && (
+              <>
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />
+                <span className="sr-only">New headlines in the last hour</span>
+              </>
+            )}
+            <ChevronDown className={twMerge('size-3.5 flex-none transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180', catsOn ? 'text-white/75' : 'text-faint group-hover:text-ink')} strokeWidth={2.2} aria-hidden="true" />
+          </span>
+        </button>
+        <div id="rail-cats" className="rail-cats" data-open={open}>
+          <div className="min-h-0 overflow-hidden">
+            {/* The hairline drops from the centre of the row's icon; the names start on the label inset. */}
+            <ul aria-label="Categories" className="ml-[17.5px] grid grid-cols-[1.25fr_1fr] gap-x-1 border-l border-rule py-1 pl-[13.5px]">
+              {CATEGORIES.map((c) => {
+                const fresh = freshIn(c.id)
+                return (
+                  <li key={c.id} className="min-w-0">
+                    <NavLink
+                      to={sectionPath(c.id)}
+                      title={fresh > 0 ? `${fresh} new in the last hour` : undefined}
+                      className={({ isActive }) =>
+                        twMerge(
+                          'flex h-[26px] items-center gap-0.5 rounded-[7px] px-1 text-[13px] font-medium transition-colors duration-150',
+                          focus,
+                          'focus-visible:ring-inset',
+                          isActive ? 'bg-ink font-semibold text-white' : 'text-muted hover:bg-paper hover:text-ink'
+                        )
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <span className="whitespace-nowrap">{c.name}</span>
+                          {follows.includes(c.id) && <span className="sr-only">{` (following)`}</span>}
+                          {/* A signal dot and the count while the desk has headlines from the last hour. */}
+                          {fresh > 0 && (
+                            <span className={twMerge('ml-auto flex items-center gap-0.5 text-[10px] font-bold tabular-nums', isActive ? 'text-white' : 'text-signal-deep')}>
+                              <span aria-hidden="true" className="size-1 rounded-full bg-signal" />
+                              {fresh}
+                              <span className="sr-only">{` new in the last hour`}</span>
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  </li>
                 )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-signal" />}
-                  <Icon className={twMerge('size-[17px] flex-none', isActive ? 'text-signal-deep' : 'text-muted group-hover:text-ink')} strokeWidth={isActive ? 2.3 : 1.9} aria-hidden="true" />
-                  {label}
-                  {label === 'Live' && playing > 0 && (
-                    <span className="ml-auto flex items-center gap-1.5 text-[11.5px] font-bold tabular-nums text-signal-deep" title={`${playing} ${playing === 1 ? 'match' : 'matches'} in play`}>
-                      <span aria-hidden="true" className="relative inline-flex size-1.5">
-                        <span className="absolute inset-0 rounded-full bg-signal opacity-60 motion-safe:animate-ping" />
-                        <span className="relative size-1.5 rounded-full bg-signal" />
-                      </span>
-                      {playing}
-                      <span className="sr-only">{` ${playing === 1 ? 'match' : 'matches'} in play`}</span>
-                    </span>
-                  )}
-                  {label === 'For you' && streak.days > 1 && (
-                    <span className="ml-auto flex items-center gap-0.5 text-[11.5px] font-bold tabular-nums text-signal-deep" title={`${streak.days} days in a row`}>
-                      <Flame className="size-3.5" aria-hidden="true" />
-                      {streak.days}
-                      <span className="sr-only">{` days in a row`}</span>
-                    </span>
-                  )}
-                  {label === 'Saved' && saved.length > 0 && <span className="ml-auto min-w-5 rounded-full bg-paper-2 px-1.5 text-center text-[11.5px] font-bold leading-[18px] tabular-nums text-ink">{saved.length}</span>}
-                </>
-              )}
-            </NavLink>
-          </li>
-        ))}
-      </ul>
-
-      <section aria-labelledby="rail-desks" className={twMerge(panel, 'p-3')}>
-        <h2 id="rail-desks" className="text-[12.5px] font-semibold text-muted">Desks</h2>
-        <ul className="mt-2 grid grid-cols-2 gap-1.5">
-          {CATEGORIES.map((c) => {
-            const followed = follows.includes(c.id)
-            const fresh = freshIn(c.id)
-            return (
-              <li key={c.id} className="min-w-0">
-                <NavLink
-                  to={sectionPath(c.id)}
-                  title={fresh > 0 ? `${fresh} new in the last hour` : undefined}
-                  className={({ isActive }) =>
-                    twMerge(
-                      'flex h-8 items-center justify-between gap-1 rounded-[8px] px-2.5 text-[13.5px] font-semibold transition-colors duration-150',
-                      '[@media(max-height:780px)]:h-[26px]',
-                      focus,
-                      isActive ? 'bg-ink text-white' : 'bg-paper text-ink-3 hover:bg-paper-2 hover:text-ink'
-                    )
-                  }
-                >
-                  <span className="truncate">{c.name}</span>
-                  {followed && <span className="sr-only">{` (following)`}</span>}
-                  {/* A signal dot while the desk has headlines from the last hour. */}
-                  {fresh > 0 && <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-signal" />}
-                  {fresh > 0 && <span className="sr-only">{` ${fresh} new in the last hour`}</span>}
-                </NavLink>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-
-      <div className={twMerge(panel, 'overflow-hidden py-1.5 [@media(max-height:780px)]:py-1')}>
-        <NavLink
-          to="/account"
-          className={({ isActive }) => twMerge('group relative flex h-[34px] items-center gap-3 px-3 text-[14px] font-semibold transition-colors duration-150 focus-visible:ring-inset', short, focus, isActive ? 'bg-paper text-ink' : 'text-ink-3 hover:bg-paper/60 hover:text-ink')}
-        >
-          {({ isActive }) => (
-            <>
-              {isActive && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-signal" />}
-              <UserRound className={twMerge('size-[17px] flex-none', isActive ? 'text-signal-deep' : 'text-muted group-hover:text-ink')} strokeWidth={1.9} aria-hidden="true" />
-              <span className="truncate">{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</span>
-            </>
-          )}
-        </NavLink>
+              })}
+            </ul>
+          </div>
+        </div>
       </div>
+
+      <ul className={group}>{PLAN.map(link)}</ul>
+
+      <ul className={group}>
+        {YOURS.map(link)}
+        <li>
+          <NavLink to="/account" className={({ isActive }) => twMerge(row, focus, isActive ? rowOn : rowIdle)}>
+            {({ isActive }) => (
+              <>
+                <UserRound className={iconCls(isActive)} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
+                <span className="min-w-0 truncate">{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</span>
+              </>
+            )}
+          </NavLink>
+        </li>
+      </ul>
     </nav>
   )
 }

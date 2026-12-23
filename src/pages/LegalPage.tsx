@@ -261,6 +261,7 @@ const LABELS: Record<string, string> = {
   'ma-device': 'Random id for likes without an account (only a hash is sent)',
   'ma-size': 'Text size',
   'ma-feed-tab': 'Feed tab last used',
+  'ma-rail-cats': 'Whether the Categories menu is open',
   'ma-searches': 'Recent searches',
   'ma-welcome-seen': 'Welcome shown',
   'ma-nl-seen': 'Newsletter prompt shown',
