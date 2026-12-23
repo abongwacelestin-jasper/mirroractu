@@ -11,7 +11,7 @@ import { ago } from '@/live/webTrends'
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { useEdition } from '@/lib/edition'
 import { MatchState, Score, kickoffLabel } from '@/components/sport/live'
-import { TeamBadge } from '@/components/sport/TeamBadge'
+import { TeamBadge, nbaFullName } from '@/components/sport/TeamBadge'
 import { numberFormat } from '@/lib/intl'
 
 /** Freshness label. `stale` data stays visible with its age; `off` has no provider yet. */
@@ -58,6 +58,32 @@ export function LeagueTable({ rows = [], full = true }: { rows?: [string, number
 
 /* ---------- Live sport, shared with the sport desk's scoreboard ---------- */
 
+/**
+ * A team's name for display. NBA feeds name teams by city ("San Antonio"), nickname or in full;
+ * this always gives the full name, and the nickname as the short form. Other teams keep their name.
+ */
+export function teamNames(team: string) {
+  const nba = nbaFullName(team)
+  if (!nba) return { full: team, short: team }
+  return { full: nba, short: nba.endsWith('Trail Blazers') ? 'Trail Blazers' : nba.split(' ').at(-1)! }
+}
+
+/**
+ * A team's name that never ends in an ellipsis: the full name when its box (the nearest `@container`)
+ * is at least 19rem wide, the short form below that. A name that is still too long wraps.
+ */
+export function TeamName({ team, className }: { team: string; className?: string }) {
+  const { full, short } = teamNames(team)
+  const cls = twMerge('min-w-0 break-words leading-tight', className)
+  if (full === short) return <span className={cls} translate="no">{full}</span>
+  return (
+    <>
+      <span className={twMerge(cls, '@min-[19rem]:hidden')} translate="no" title={full}>{short}</span>
+      <span className={twMerge(cls, 'hidden @min-[19rem]:inline')} translate="no">{full}</span>
+    </>
+  )
+}
+
 /** How fresh one competition's figures are, in words. Sample data always says so. */
 export function SportFreshness({ comp, sample }: { comp: Competition; sample?: boolean }) {
   if (sample) return <Freshness state="stale">Sample data, not live</Freshness>
@@ -88,7 +114,7 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
   const draws = sport === 'football' || rows.some((r) => r.d > 0)
   const pointsBar = bars && !rate
   return (
-    <div className="overflow-x-auto">
+    <div className="@container overflow-x-auto">
       {groups.map((g) => {
         const all = rows.filter((r) => (r.group ?? '') === g)
         const shown = limit ? all.slice(0, limit) : all
@@ -101,7 +127,7 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
                 <tr className="text-[12.5px] font-medium text-muted">
                   <th className="w-[26px] pb-2 text-left font-medium"><span className="sr-only">Position</span></th>
                   <th className="px-1.5 pb-2 text-left font-medium">{sport === 'football' ? 'Club' : 'Team'}</th>
-                  <th className="px-1.5 pb-2 text-right font-medium" title="Played">P</th>
+                  <th className="px-1.5 pb-2 text-right font-medium @max-[19rem]:hidden" title="Played">P</th>
                   <th className="px-1.5 pb-2 text-right font-medium" title="Won">W</th>
                   {draws && <th className="px-1.5 pb-2 text-right font-medium" title={rate ? 'Tied' : 'Drawn'}>{rate ? 'T' : 'D'}</th>}
                   <th className="px-1.5 pb-2 text-right font-medium" title="Lost">L</th>
@@ -114,10 +140,10 @@ export function StandingsTable({ rows, sport = 'football', full = true, limit, b
               {shown.map((r, i) => (
                 <tr key={`${r.pos}-${r.team}`} className={twMerge('border-t border-rule', i === 0 && 'font-semibold')}>
                   <td className="w-[26px] py-[9px] text-muted">{r.pos}</td>
-                  <td className="px-1.5 py-[9px]"><span className="flex items-center gap-2"><TeamBadge team={r.team} logo={r.logo} size={20} /><span className="truncate">{r.team}</span></span></td>
+                  <td className="px-1.5 py-[9px]"><span className="flex items-center gap-2"><TeamBadge team={r.team} logo={r.logo} size={20} /><TeamName team={r.team} /></span></td>
                   {full && (
                     <>
-                      <td className="px-1.5 py-[9px] text-right text-muted">{r.p}</td>
+                      <td className="px-1.5 py-[9px] text-right text-muted @max-[19rem]:hidden">{r.p}</td>
                       <td className="px-1.5 py-[9px] text-right">{r.w}</td>
                       {draws && <td className="px-1.5 py-[9px] text-right">{r.d}</td>}
                       <td className="px-1.5 py-[9px] text-right">{r.l}</td>
@@ -158,8 +184,8 @@ export function MatchRow({ m, dark = false, compId }: { m: Match; dark?: boolean
   const homeWon = m.status === 'ft' && scored && m.hs! > m.as!
   const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
   return (
-    <li className={twMerge('grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t py-2.5 text-[15px] first:border-t-0', dark ? 'border-rule-dark' : 'border-rule')}>
-      <span className={twMerge('flex min-w-0 items-center gap-2', homeWon && 'font-semibold')}><TeamBadge team={m.home} logo={m.homeLogo} size={20} /><span className="truncate">{m.home}</span></span>
+    <li className={twMerge('@container grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t py-2.5 text-[15px] first:border-t-0', dark ? 'border-rule-dark' : 'border-rule')}>
+      <span className={twMerge('flex min-w-0 items-center gap-2', homeWon && 'font-semibold')}><TeamBadge team={m.home} logo={m.homeLogo} size={20} /><TeamName team={m.home} /></span>
       {scored ? (
         <span className="flex items-baseline gap-1.5 tabular-nums">
           {compId ? <Score compId={compId} m={m} side="home" className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')} /> : <b className={twMerge('text-[20px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')}>{m.hs}</b>}
@@ -169,7 +195,7 @@ export function MatchRow({ m, dark = false, compId }: { m: Match; dark?: boolean
       ) : (
         <span className="text-muted">v</span>
       )}
-      <span className={twMerge('flex min-w-0 items-center justify-end gap-2 text-right', awayWon && 'font-semibold')}><span className="truncate">{m.away}</span><TeamBadge team={m.away} logo={m.awayLogo} size={20} /></span>
+      <span className={twMerge('flex min-w-0 items-center justify-end gap-2 text-right', awayWon && 'font-semibold')}><TeamName team={m.away} /><TeamBadge team={m.away} logo={m.awayLogo} size={20} /></span>
       <span className="col-span-3 -mt-1 flex justify-center">{inPlay(m) ? <MatchState m={m} /> : <span className="text-[12px] text-muted">{matchState(m)}</span>}</span>
     </li>
   )

@@ -70,6 +70,8 @@ for (const [full, v] of Object.entries(NBA)) {
   if (city && !Object.values(NBA).some((x, i) => x !== v && Object.keys(NBA)[i].startsWith(city + ' '))) NBA_ALIAS[city] = full
 }
 export const nbaTeam = (team: string) => NBA[team] ?? NBA[NBA_ALIAS[team] ?? '']
+/** The full NBA name for any name a feed uses ("Golden State", "Warriors", "LA Clippers"), or null. */
+export const nbaFullName = (team: string) => (NBA[team] ? team : NBA_ALIAS[team] ?? null)
 
 /* Text on the badge: the secondary colour when it reads well on the primary, else white or ink. */
 const lum = (hex: string) => {

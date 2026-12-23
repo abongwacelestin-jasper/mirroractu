@@ -124,7 +124,7 @@ export function LiveStream({ stream }: { stream: ReturnType<typeof useLiveStream
               setShown(PAGE)
             }}
             className={twMerge(
-              'flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[3px] text-[12.5px] font-semibold transition-colors duration-150',
+              'flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[3px] text-[12.5px] font-semibold transition-colors duration-150 pointer-coarse:min-h-10 pointer-coarse:px-3.5',
               filter === c.id ? 'border-ink bg-ink text-white' : 'border-rule-strong bg-white text-ink hover:border-ink'
             )}
           >
@@ -174,7 +174,7 @@ export function LiveStream({ stream }: { stream: ReturnType<typeof useLiveStream
       )}
 
       {list.length > shown && (
-        <button type="button" onClick={() => setShown((n) => n + PAGE)} className="mt-3 ml-[23px] rounded-full border border-rule-strong bg-white px-4 py-1.5 text-[13.5px] font-semibold hover:border-ink">
+        <button type="button" onClick={() => setShown((n) => n + PAGE)} className="mt-3 ml-[23px] rounded-full border border-rule-strong bg-white px-4 py-1.5 text-[13.5px] font-semibold hover:border-ink pointer-coarse:min-h-10">
           Show {Math.min(PAGE, list.length - shown)} more
         </button>
       )}
@@ -198,7 +198,8 @@ function StreamRow({ item, desk }: { item: StreamItem; desk: string }) {
             <span className="sr-only"> (from {h.source.name ?? 'another outlet'})</span>
           </Link>
         </h3>
-        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted">
+        {/* The link out is a small arrow: a wider invisible hit area makes it easy to tap. */}
+        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted [&_a]:relative [&_a]:after:absolute [&_a]:after:-inset-2">
           <span className="flex min-w-0 items-center gap-1.5 font-medium text-ink">
             <OutletIcon h={h} size={14} />
             <span className="truncate" translate="no">{h.source.name ?? 'Another outlet'}</span>

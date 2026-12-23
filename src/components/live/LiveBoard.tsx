@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
-import { Container, TextLink } from '@/components/ui'
-import { Freshness, SportCredit, StandingsTable, useRates } from '@/components/live/LiveHub'
+import { Container } from '@/components/ui'
+import { Freshness, SportCredit, StandingsTable, TeamName, useRates } from '@/components/live/LiveHub'
 import { MatchState, Score } from '@/components/sport/live'
 import { TeamBadge } from '@/components/sport/TeamBadge'
 import { currencyOf } from '@/data/currency'
 import { useLiveStatus, useWireSource } from '@/live/feed'
-import { Competition, Match, Sport, hasScore, inPlay, useSport, useTick } from '@/live/sport'
+import { Competition, Match, hasScore, inPlay, useSport, useTick } from '@/live/sport'
 import { Weather, degrees, useWeather, weatherIcon } from '@/live/weather'
 import { ago } from '@/live/webTrends'
 import { useEdition } from '@/lib/edition'
@@ -187,57 +187,73 @@ function slate(c: Competition) {
   return { live, soon, next, results }
 }
 
-/** "Pelicans" for "New Orleans Pelicans": American teams go by their nickname; clubs keep their name. */
-const shortName = (team: string, sport: Sport) => (sport === 'football' || sport === 'rugby' || sport === 'cricket' ? team : team.split(' ').slice(-1)[0])
-
-/** One match on one line: crest, short name, score or kick-off, short name, crest. */
-function MatchLine({ m, compId, sport }: { m: Match; compId: string; sport: Sport }) {
+/**
+ * One match as a two-line scoreboard: each team on its own line (crest, name, score), the winner in
+ * bold and the loser's score muted; the minute, kick-off or result day on the right. Names are never
+ * cut: full names where the panel is wide enough, the nickname (NBA) where it is not.
+ */
+function MatchLine({ m, compId }: { m: Match; compId: string }) {
   const scored = hasScore(m)
   const homeWon = m.status === 'ft' && scored && m.hs! > m.as!
   const awayWon = m.status === 'ft' && scored && m.as! > m.hs!
+  const team = (side: 'home' | 'away', won: boolean, lost: boolean) => (
+    <>
+      <span className={twMerge('flex min-w-0 items-center gap-2', won && 'font-semibold', lost && 'text-muted')}>
+        <TeamBadge team={side === 'home' ? m.home : m.away} logo={side === 'home' ? m.homeLogo : m.awayLogo} size={18} />
+        <TeamName team={side === 'home' ? m.home : m.away} />
+      </span>
+      {scored ? <Score compId={compId} m={m} side={side} className={twMerge('text-right text-[15px] tabular-nums', lost ? 'font-normal text-muted' : 'font-extrabold')} /> : <span />}
+    </>
+  )
+  const live = inPlay(m)
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_92px] items-center gap-2 border-t border-rule py-[7px] text-[13.5px] first:border-t-0">
-      <span className={twMerge('flex min-w-0 items-center gap-1.5', homeWon && 'font-semibold')}>
-        <TeamBadge team={m.home} logo={m.homeLogo} size={18} />
-        <span className="truncate" translate="no">{shortName(m.home, sport)}</span>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto_4.75rem] items-center gap-x-3 gap-y-1 border-t border-rule py-2 text-[13.5px] first:border-t-0">
+      {team('home', homeWon, awayWon)}
+      <span className={twMerge('row-span-2 flex h-full flex-col items-end justify-center border-l pl-3 text-right text-[11.5px] leading-tight tabular-nums', live ? 'border-signal' : 'border-rule')}>
+        {live ? (
+          <MatchState m={m} />
+        ) : m.status === 'ft' ? (
+          <>
+            <b className="font-semibold text-ink">FT</b>
+            <span className="text-muted">{dayLabel(m.kickoff)}</span>
+          </>
+        ) : (
+          <KickOff iso={m.kickoff} />
+        )}
       </span>
-      {scored ? (
-        <span className="flex items-baseline gap-1 tabular-nums">
-          <Score compId={compId} m={m} side="home" className={twMerge('text-[15px]', awayWon ? 'font-normal text-muted' : 'font-extrabold')} />
-          <span className="text-muted">–</span>
-          <Score compId={compId} m={m} side="away" className={twMerge('text-[15px]', homeWon ? 'font-normal text-muted' : 'font-extrabold')} />
-        </span>
-      ) : (
-        <span className="text-[12px] text-faint">v</span>
-      )}
-      <span className={twMerge('flex min-w-0 items-center justify-end gap-1.5 text-right', awayWon && 'font-semibold')}>
-        <span className="truncate" translate="no">{shortName(m.away, sport)}</span>
-        <TeamBadge team={m.away} logo={m.awayLogo} size={18} />
-      </span>
-      <span className="text-right">
-        {inPlay(m) ? <MatchState m={m} /> : <span className="whitespace-nowrap text-[11.5px] text-muted tabular-nums">{m.status === 'ft' ? `FT ${dayLabel(m.kickoff)}` : kickShort(m.kickoff)}</span>}
-      </span>
+      {team('away', awayWon, homeWon)}
     </li>
   )
 }
 
-/** "Today 17:00", "Tomorrow 02:00", "Sat 17:00" (within the week), else "Sat 20 Dec": on one line. */
-function kickShort(iso: string) {
+/** Kick-off on two lines: the day ("Today", "Sat 20 Dec"), then the time. */
+function KickOff({ iso }: { iso: string }) {
+  const [day, time] = kickParts(iso)
+  return (
+    <>
+      <span className="text-muted">{day}</span>
+      {time && <b className="font-semibold text-ink">{time}</b>}
+    </>
+  )
+}
+
+/** ["Today", "17:00"], ["Tomorrow", "02:00"], ["Sat", "17:00"] within the week, else ["Sat 20 Dec", ""]. */
+function kickParts(iso: string): [string, string] {
   const d = new Date(iso)
   const key = (x: Date) => x.toLocaleDateString('en-CA')
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  if (key(d) === key(new Date())) return `Today ${time}`
-  if (key(d) === key(new Date(Date.now() + DAY))) return `Tomorrow ${time}`
-  if (d.getTime() - Date.now() < 6 * DAY) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`
-  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  if (key(d) === key(new Date())) return ['Today', time]
+  if (key(d) === key(new Date(Date.now() + DAY))) return ['Tomorrow', time]
+  if (d.getTime() - Date.now() < 6 * DAY) return [d.toLocaleDateString(undefined, { weekday: 'short' }), time]
+  return [d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), '']
 }
 
 /** "today", "yesterday", "Mon 8 Dec": a result always says which day it was. */
 function dayLabel(iso: string) {
   const d = new Date(iso)
   const key = (x: Date) => x.toLocaleDateString('en-CA')
-  if (key(d) === key(new Date())) return 'today'
-  if (key(d) === key(new Date(Date.now() - DAY))) return 'yesterday'
+  if (key(d) === key(new Date())) return 'Today'
+  if (key(d) === key(new Date(Date.now() - DAY))) return 'Yesterday'
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
@@ -250,76 +266,67 @@ function CompFresh({ c, sample }: { c: Competition; sample: boolean }) {
   return <Freshness>{live ? 'Live, ' : ''}{ago(live ? c.matches.fetchedAt ?? c.fetchedAt : c.fetchedAt)}</Freshness>
 }
 
-/** Is any match in play right now? The page moves sport up when so. */
-export function useSportLive() {
-  const sport = useSport()
-  return sport.status === 'ready' && !!sport.board?.competitions.some((c) => c.matches.rows.some(inPlay))
-}
-
 /**
- * Sport now: for each competition, the matches in play, what kicks off next and the latest
- * results, each dated; beside them the top of each table, a tab per competition.
+ * Sport now, as separate panels the page lays out with its other figures: for each competition the
+ * matches in play, what kicks off next and the latest results, each dated; then the top of each
+ * table, a tab per competition. `live`: is any match in play.
  */
-export function SportNow({ className }: { className?: string }) {
+export function useSportNow(): { live: boolean; panels: { key: string; node: React.ReactNode }[] } {
   const sport = useSport()
   useTick(30000)
+  const [tab, setTab] = useState<string | null>(null)
   const comps = sport.status === 'ready' ? sport.board!.competitions.filter((c) => c.fetchedAt || c.matches.rows.length || c.table.rows.length) : []
   const sample = !!sport.board?.sample
   const tables = comps.filter((c) => c.table.rows.length)
-  const [tab, setTab] = useState<string | null>(null)
-  if (!comps.length) return null
   const table = tables.find((c) => c.id === tab) ?? tables[0]
-  const anyLive = comps.some((c) => c.matches.rows.some(inPlay))
+  const panels: { key: string; node: React.ReactNode }[] = []
 
-  return (
-    <section aria-labelledby="live-sport" className={className}>
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 id="live-sport" className="text-[22px] font-bold tracking-[-0.025em]">{anyLive ? 'Sport, in play' : 'Sport now'}</h2>
-        <TextLink to="/sport" className="text-[13.5px]">Scores and tables</TextLink>
-      </div>
-      <div className="mt-3 grid gap-4 md:grid-cols-2">
-        <div className="flex flex-col gap-4">
-          {comps.map((c) => {
-            const { live, soon, next, results } = slate(c)
-            // In play first, then what is coming soon (or the next fixture), then the latest results.
-            const upcoming = soon.length ? soon.slice(0, Math.max(2, 5 - live.length - 1)) : next.slice(0, 2)
-            const done = results.slice(0, Math.max(1, 6 - live.length - upcoming.length))
-            if (!live.length && !upcoming.length && !done.length) return null
-            return (
-              <Panel key={c.id} id={`live-sport-${c.id}`} title={c.name} fresh={<CompFresh c={c} sample={sample} />} credit={<SportCredit comp={c} sample={sample} />}>
-                {live.length > 0 && <Group label="In play"><ul>{live.map((m) => <MatchLine key={m.id} m={m} compId={c.id} sport={c.sport} />)}</ul></Group>}
-                {upcoming.length > 0 && <Group label={soon.length ? 'Coming up' : 'Next'}><ul>{upcoming.map((m) => <MatchLine key={m.id} m={m} compId={c.id} sport={c.sport} />)}</ul></Group>}
-                {done.length > 0 && <Group label="Latest results"><ul>{done.map((m) => <MatchLine key={m.id} m={m} compId={c.id} sport={c.sport} />)}</ul></Group>}
-              </Panel>
-            )
-          })}
-        </div>
-        {table && (
-          <Panel
-            id="live-tables"
-            title="Tables"
-            fresh={<CompFresh c={table} sample={sample} />}
-            credit={<><SportCredit comp={table} sample={sample} />{table.table.computed ? '. Worked out by MirrorActu from the results.' : ''}</>}
-            className="self-start"
-          >
-            {tables.length > 1 && (
-              <div role="tablist" aria-label="Competition" className="mt-2 flex gap-1">
-                {tables.map((c) => (
-                  <button key={c.id} type="button" role="tab" aria-selected={c === table} onClick={() => setTab(c.id)} className={twMerge('rounded-full border px-2.5 py-[3px] text-[12.5px] font-semibold', c === table ? 'border-ink bg-ink text-white' : 'border-rule-strong text-ink hover:border-ink')}>
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div role="tabpanel" className="mt-2 [&_caption]:pb-1 [&_table]:text-[13.5px] [&_td]:py-[5px] [&_th]:pb-1">
-              <StandingsTable rows={table.table.rows} sport={table.sport} limit={6} bars={false} />
+  for (const c of comps) {
+    const { live, soon, next, results } = slate(c)
+    // In play first, then what is coming soon (or the next fixture), then the latest results.
+    const upcoming = soon.length ? soon.slice(0, Math.max(2, 5 - live.length - 1)) : next.slice(0, 2)
+    const done = results.slice(0, Math.max(1, 6 - live.length - upcoming.length))
+    if (!live.length && !upcoming.length && !done.length) continue
+    panels.push({
+      key: c.id,
+      node: (
+        <Panel id={`live-sport-${c.id}`} title={c.name} fresh={<CompFresh c={c} sample={sample} />} credit={<SportCredit comp={c} sample={sample} />} className="@container">
+          {live.length > 0 && <Group label="In play"><ul>{live.map((m) => <MatchLine key={m.id} m={m} compId={c.id} />)}</ul></Group>}
+          {upcoming.length > 0 && <Group label={soon.length ? 'Coming up' : 'Next'}><ul>{upcoming.map((m) => <MatchLine key={m.id} m={m} compId={c.id} />)}</ul></Group>}
+          {done.length > 0 && <Group label="Latest results"><ul>{done.map((m) => <MatchLine key={m.id} m={m} compId={c.id} />)}</ul></Group>}
+        </Panel>
+      ),
+    })
+  }
+
+  if (table) {
+    panels.push({
+      key: 'tables',
+      node: (
+        <Panel
+          id="live-tables"
+          title={tables.length > 1 ? 'Tables' : `${table.name} table`}
+          fresh={<CompFresh c={table} sample={sample} />}
+          credit={<><SportCredit comp={table} sample={sample} />{table.table.computed ? '. Worked out by MirrorActu from the results.' : ''}</>}
+        >
+          {tables.length > 1 && (
+            <div role="tablist" aria-label="Competition" className="no-scrollbar -mx-4 mt-2 flex gap-1 overflow-x-auto px-4">
+              {tables.map((c) => (
+                <button key={c.id} type="button" role="tab" aria-selected={c === table} onClick={() => setTab(c.id)} className={twMerge('flex-none whitespace-nowrap rounded-full border px-2.5 py-[3px] text-[12.5px] font-semibold pointer-coarse:min-h-10 pointer-coarse:px-3.5', c === table ? 'border-ink bg-ink text-white' : 'border-rule-strong text-ink hover:border-ink')}>
+                  {c.name}
+                </button>
+              ))}
             </div>
-            <Link to="/sport" className="mt-1 inline-block text-[12.5px] font-semibold underline decoration-signal decoration-2 underline-offset-[4px]">Full table</Link>
-          </Panel>
-        )}
-      </div>
-    </section>
-  )
+          )}
+          <div role="tabpanel" className="mt-2 [&_caption]:pb-1 [&_table]:text-[13.5px] [&_td]:py-[5px] [&_th]:pb-1">
+            <StandingsTable rows={table.table.rows} sport={table.sport} limit={6} bars={false} />
+          </div>
+          <Link to="/sport" className="mt-1 inline-flex items-center text-[12.5px] font-semibold underline decoration-signal decoration-2 underline-offset-[4px] pointer-coarse:min-h-10">Full tables and scores</Link>
+        </Panel>
+      ),
+    })
+  }
+  return { live: comps.some((c) => c.matches.rows.some(inPlay)), panels }
 }
 
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
