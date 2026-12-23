@@ -214,7 +214,7 @@ const MODES: { id: Mode; label: string }[] = [
 
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <div className="sticky top-[96px] z-20 lg:top-[58px] -mx-4 mt-6 bg-paper/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
+    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-4 mt-6 bg-paper/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
       <div role="tablist" aria-label="Show" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-rule py-2.5 pl-[52px] sm:pl-[64px]">
         {MODES.map((m) => (
           <button
@@ -243,7 +243,7 @@ function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) 
 function NewPosts({ count, onShow }: { count: number; onShow: () => void }) {
   if (!count) return null
   return (
-    <div className="pointer-events-none sticky top-[150px] z-30 lg:top-[114px] flex justify-center">
+    <div className="pointer-events-none sticky top-[152px] z-30 lg:top-[120px] flex justify-center">
       <button type="button" onClick={onShow} className="pop pointer-events-auto mt-2 inline-flex items-center gap-2 rounded-full bg-signal px-4 py-2 text-[14px] font-bold text-ink shadow-[0_6px_20px_rgb(14_20_36/0.25)] hover:bg-signal-hover">
         <ArrowUp className="size-4" aria-hidden="true" /> {count} new {count === 1 ? 'post' : 'posts'}
       </button>
@@ -313,11 +313,11 @@ function HeadlinePost({ h, images, note }: { h: TimelineHeadline; images: boolea
           <HeadlineImage h={h} ratio="aspect-[16/9]" onFail={() => setNoPic(true)} />
         </Link>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2">
-        <Reactions id={h.id} initial={h.reactions} quiet onReact={(v) => v && note(v === 1 ? 'like' : 'dislike', h)} className="mr-2 [&_button]:h-9 [&_button]:text-[13.5px]" />
+      <div className="mt-3 flex items-center gap-x-0.5 sm:gap-x-1">
+        <Reactions id={h.id} initial={h.reactions} quiet onReact={(v) => v && note(v === 1 ? 'like' : 'dislike', h)} className="mr-1 sm:mr-2 [&_button]:h-9 [&_button]:px-3 [&_button]:text-[13.5px]" />
         <Link to={`${newsPath(h.id)}#comments`} onClick={() => note('comment', h)} className={actionClass} data-track="foryou:comments">
           <MessageCircle className="size-[17px]" aria-hidden="true" />
-          <span aria-hidden="true">{h.comments ? h.comments : 'Discuss'}</span>
+          {h.comments ? <span aria-hidden="true">{h.comments}</span> : <span aria-hidden="true" className="hidden sm:inline">Discuss</span>}
           <span className="sr-only">{h.comments ? `${h.comments} comments` : 'Start the discussion'}</span>
         </Link>
         <button type="button" aria-pressed={save.isSaved} onClick={() => (save.toggle(), !save.isSaved && note('save', h))} className={actionClass} title={save.isSaved ? 'Remove from Saved' : 'Save for later'}>
