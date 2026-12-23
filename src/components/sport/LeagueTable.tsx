@@ -116,7 +116,7 @@ export function LeagueTable({ comp, analytics, onTeam, limit }: { comp: Competit
                     aria-sort={sort.key === k ? (sort.desc ? 'descending' : 'ascending') : undefined}
                     className={twMerge('pb-2 font-medium', k === 'team' ? 'sticky left-0 z-[1] bg-white px-1.5 text-left' : k === 'pos' ? 'w-[28px] text-left' : 'px-1.5 text-right', k === 'ppg' && 'hidden sm:table-cell')}
                   >
-                    <button type="button" onClick={() => clickSort(k)} title={`Sort by ${COLS[k].title.toLowerCase()}`} className={twMerge('inline-flex items-center gap-0.5 hover:text-ink', sort.key === k && 'font-semibold text-ink')}>
+                    <button type="button" onClick={() => clickSort(k)} title={`Sort by ${COLS[k].title.toLowerCase()}`} className={twMerge('relative inline-flex items-center gap-0.5 hover:text-ink after:absolute after:-inset-x-1.5 after:-inset-y-3 after:content-[""]', sort.key === k && 'font-semibold text-ink')}>
                       {k === 'pos' ? <span aria-label="Position">#</span> : <abbr title={COLS[k].title} className="no-underline">{k === 'pts' && rate ? 'W' : COLS[k].label}</abbr>}
                       {sort.key === k && <span aria-hidden="true">{sort.desc ? '↓' : '↑'}</span>}
                     </button>

@@ -203,7 +203,7 @@ export function LiveBar() {
             type="button"
             onClick={() => setClosed(true)}
             aria-label="Hide live updates bar"
-            className="-mr-2 flex size-8 flex-none items-center justify-center rounded-full text-lg text-mirror transition-colors duration-150 hover:bg-white/10 hover:text-white"
+            className="relative -mr-2 flex size-8 flex-none items-center justify-center rounded-full text-lg text-mirror after:absolute after:-inset-1 after:content-[''] transition-colors duration-150 hover:bg-white/10 hover:text-white"
           >
             ×
           </button>
@@ -252,7 +252,7 @@ export function LiveBar() {
           type="button"
           onClick={() => setClosed(true)}
           aria-label="Hide live updates bar"
-          className="-mr-2 flex size-8 flex-none items-center justify-center rounded-full text-lg text-mirror transition-colors duration-150 hover:bg-white/10 hover:text-white"
+          className="relative -mr-2 flex size-8 flex-none items-center justify-center rounded-full text-lg text-mirror after:absolute after:-inset-1 after:content-[''] transition-colors duration-150 hover:bg-white/10 hover:text-white"
         >
           ×
         </button>
