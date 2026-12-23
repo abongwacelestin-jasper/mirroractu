@@ -2,14 +2,12 @@ import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
-import { Bookmark, CalendarDays, ChevronRight, Flame, Home, MapPin, MessagesSquare, Newspaper, Radio, Rows3, TrendingUp, UserRound } from 'lucide-react'
+import { Bookmark, CalendarDays, Flame, Home, MessagesSquare, Newspaper, Radio, Rows3, TrendingUp, UserRound } from 'lucide-react'
 
 import { Container } from '@/components/ui'
 import { RailDefaults } from '@/components/layout/RailDefaults'
 import { CATEGORIES, sectionPath } from '@/data'
 import { useStreak } from '@/lib/affinity'
-import { useSiteActions } from '@/lib/actions'
-import { useEdition } from '@/lib/edition'
 import { useReader } from '@/lib/reader'
 import { useFollowedSections, useSavedStories } from '@/lib/store'
 import { useDeskTops } from '@/live/headlines'
@@ -82,11 +80,11 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
   return (
     <ShellContext.Provider value={value}>
       <Container className="grid grid-cols-[200px_minmax(0,1fr)_300px] items-start gap-x-8 pb-14 pt-5 min-[1440px]:grid-cols-[212px_minmax(0,1fr)_300px] min-[1440px]:gap-x-10">
-        <div className="rail-scroll sticky top-[calc(var(--safe-top)+var(--head-h,58px)+20px)] max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-32px)] overflow-y-auto overscroll-contain">
+        <div className="rail-scroll sticky top-[calc(var(--safe-top)+var(--head-h,58px)+20px)] max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-24px)] overflow-y-auto overscroll-contain">
           <SiteNav />
         </div>
         <div className="shell-main min-w-0">{children}</div>
-        <aside aria-label="Alongside this page" className="rail-scroll sticky top-[calc(var(--safe-top)+var(--head-h,58px)+20px)] max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-32px)] overflow-y-auto">
+        <aside aria-label="Alongside this page" className="rail-scroll sticky top-[calc(var(--safe-top)+var(--head-h,58px)+20px)] max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-24px)] overflow-y-auto">
           <div ref={setSlot} className="shell-right flex flex-col gap-3" />
           {!loading && claims === 0 && slot && createPortal(<RailDefaults />, slot)}
         </aside>
@@ -102,7 +100,7 @@ export function Shell({ children, loading }: { children: React.ReactNode; loadin
  * two rails read as a pair and their tops and outer edges line up with the masthead:
  *   1. Where to go: one row each, the current page marked by a signal bar and a paper fill.
  *   2. The desks, as a two-column grid: half the height of a list, every desk in view.
- *   3. The reader's corner: their edition and their account.
+ *   3. The reader's account (their edition is in the fixed top bar).
  * Everything inside a panel sits on one 12px inset: icons, the Desks label, the desk names.
  */
 const panel = 'rounded-[12px] border border-rule bg-white'
@@ -112,8 +110,6 @@ function SiteNav() {
   const [saved] = useSavedStories()
   const [follows] = useFollowedSections()
   const [streak] = useStreak()
-  const [country] = useEdition()
-  const { openEdition } = useSiteActions()
   const { reader } = useReader()
   const tops = useDeskTops()
   useTick(60000)
@@ -136,7 +132,7 @@ function SiteNav() {
   const short = '[@media(max-height:780px)]:h-[30px]'
 
   return (
-    <nav aria-label="Site" className="space-y-3">
+    <nav aria-label="Site" className="space-y-3 [@media(max-height:780px)]:space-y-2">
       <ul className={twMerge(panel, 'overflow-hidden py-1.5')}>
         {MAIN.map(({ to, label, Icon, end }) => (
           <li key={to}>
@@ -216,11 +212,6 @@ function SiteNav() {
       </section>
 
       <div className={twMerge(panel, 'overflow-hidden py-1.5')}>
-        <button type="button" onClick={openEdition} className={twMerge('group flex h-[34px] w-full items-center gap-3 px-3 text-left text-[14px] font-semibold text-ink-3 transition-colors duration-150 hover:bg-paper/60 hover:text-ink focus-visible:ring-inset', short, focus)}>
-          <MapPin className="size-[17px] flex-none text-muted group-hover:text-ink" strokeWidth={1.9} aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{country.name}</span>
-          <span className="flex flex-none items-center text-[12px] font-semibold text-muted group-hover:text-ink">Change<ChevronRight className="size-3.5" aria-hidden="true" /></span>
-        </button>
         <NavLink
           to="/account"
           className={({ isActive }) => twMerge('group relative flex h-[34px] items-center gap-3 px-3 text-[14px] font-semibold transition-colors duration-150 focus-visible:ring-inset', short, focus, isActive ? 'bg-paper text-ink' : 'text-ink-3 hover:bg-paper/60 hover:text-ink')}
