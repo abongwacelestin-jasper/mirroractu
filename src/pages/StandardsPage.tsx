@@ -5,6 +5,7 @@ import { twMerge } from 'tailwind-merge'
 import { AD_FORMATS, AdSlot, AdTag } from '@/components/ads/AdSlot'
 import { Freshness } from '@/components/live/LiveHub'
 import { CountUp } from '@/components/ui/CountUp'
+import { RightRail } from '@/components/layout/Shell'
 import { Button, ButtonLink, Container, Hl, PageHeader, TextLink } from '@/components/ui'
 import { useSiteActions } from '@/lib/actions'
 import { HOUSE_ADS } from '@/lib/features'
@@ -192,9 +193,12 @@ export function StandardsPage() {
         ))}
       </nav>
 
-      <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-12 pb-14 lg:grid-cols-[210px_minmax(0,1fr)]">
-        <nav aria-label="On this page" className="hidden lg:block">
-          <ol className="sticky top-[92px] pt-9">
+      <Container className="grid grid-cols-[minmax(0,1fr)] gap-x-12 pb-14 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)]">
+        {/* A sticky column beside the sections from 1024px; from 1280px a panel in the shell's right rail. */}
+        <RightRail className="hidden lg:block" defaults>
+          <nav aria-label="On this page" className="contents xl:block">
+          <h2 className="hidden text-base tracking-normal xl:mb-2 xl:block">On this page</h2>
+          <ol className="sticky top-[92px] pt-9 xl:pt-0">
             {NAV.map(([id, label], i) => (
               <li key={id}>
                 <a
@@ -208,11 +212,12 @@ export function StandardsPage() {
               </li>
             ))}
           </ol>
-        </nav>
+          </nav>
+        </RightRail>
 
         <div className="min-w-0">
           <Block n={1} id="about" title="At a glance" lede="MirrorActu is a news and live-information service from TheGoodMorningDewPub. It shows what is happening, explains why it matters and keeps a lasting record.">
-            <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-x-8 sm:grid-cols-2">
               {PRINCIPLES.map(([t, d]) => (
                 <li key={t} className="border-t border-ink py-3.5">
                   <b className="block text-[16.5px] font-semibold leading-snug">{t}</b>
@@ -223,7 +228,7 @@ export function StandardsPage() {
           </Block>
 
           <Block n={2} id="pipeline" title="From report to published" lede="Six steps, the same for every story. The tag shows who does each one.">
-            <ol className="grid gap-x-5 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
+            <ol className="grid gap-x-5 gap-y-6 sm:grid-cols-2">
               {PIPELINE.map(([name, actor, text], i) => (
                 <li key={name} className="relative border-t-2 border-ink pt-3">
                   <span aria-hidden="true" className="absolute -top-[7px] left-0 size-3 rounded-full bg-signal" />
@@ -252,20 +257,20 @@ export function StandardsPage() {
                 const info = TIER_INFO[t]
                 const list = t === 'blocked' ? [] : f.tiers[t]
                 return (
-                  <div key={t} className="grid gap-x-6 gap-y-1.5 border-t border-rule py-4 md:grid-cols-[130px_1fr_1fr_150px]">
+                  <div key={t} className="grid gap-x-6 gap-y-1.5 border-t border-rule py-4 md:grid-cols-[130px_1fr_1fr_150px] xl:grid-cols-[120px_1fr_1fr]">
                     <div className="flex items-center gap-2.5 self-start">
                       <i aria-hidden="true" className={twMerge('block size-3.5 flex-none text-ink', t === 'blocked' ? 'bg-signal' : tierMark(t))} />
                       <b className="text-[17px] font-semibold">{info.name}</b>
                     </div>
                     <p className="text-[15px]"><Label>Covers</Label>{info.covers}</p>
                     <p className="text-[15px]"><Label>Rule</Label>{info.rule}</p>
-                    <div className="text-[14.5px] md:text-right">
+                    <div className="text-[14.5px] md:text-right xl:col-[2/4] xl:flex xl:flex-wrap xl:items-baseline xl:gap-x-2 xl:text-left xl:[&>span:first-child]:inline">
                       <Label>Approved by</Label>
                       <b className="font-semibold">{info.who}</b>
                       {(t === 'blocked' || f.stories > 0) && <span className="block text-muted tabular-nums">{t === 'blocked' ? 'Never shown' : <><CountUp value={list.length} /> stories now</>}</span>}
                     </div>
                     {list[0] && (
-                      <Link to={storyPath(list[0].id)} className="group text-[14px] text-muted md:col-span-3 md:col-start-2">
+                      <Link to={storyPath(list[0].id)} className="group text-[14px] text-muted md:col-span-3 md:col-start-2 xl:col-[2/4]">
                         Example: <span className="text-ink"><Hl>{list[0].h}</Hl></span>
                       </Link>
                     )}
@@ -324,7 +329,7 @@ export function StandardsPage() {
           </Block>
 
           <Block n={6} id="corrections" title="Corrections" lede="Errors are corrected in the open with a dated note, and earlier versions are kept.">
-            <ol className="grid gap-x-5 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
+            <ol className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
               {CORRECTION_STEPS.map(([name, text], i) => (
                 <li key={name} className="border-t border-ink pt-3">
                   <b className="text-[17px] font-semibold">
@@ -426,7 +431,7 @@ export function StandardsPage() {
           </Block>
 
           <Block n={9} id="ethics" title="Ethics and your data" lede="What we promise about privacy, honesty and how the site treats you. Each of these is built into the site, not just written here.">
-            <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-x-8 sm:grid-cols-2">
               {ETHICS.map(([t, d]) => (
                 <li key={t} className="border-t border-ink py-3.5">
                   <b className="block text-[16.5px] font-semibold leading-snug">{t}</b>
@@ -467,7 +472,7 @@ export function StandardsPage() {
           </Block>
 
           <Block n={12} id="status" title="Status and contact" lede="What is connected today. A part that is not connected says so on screen where it would appear.">
-            <dl className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+            <dl className="grid gap-x-8 sm:grid-cols-2">
               {STATUS.map(([t, d, state]) => (
                 <div key={t} className="border-t border-rule py-3">
                   <dt><Freshness state={state}><b className="font-semibold text-ink">{t}</b></Freshness></dt>

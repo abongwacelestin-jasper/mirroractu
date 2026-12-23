@@ -1,3 +1,4 @@
+import { RightRail } from '@/components/layout/Shell'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, Loader2, Mic, Search, SlidersHorizontal, X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -265,9 +266,9 @@ export function SearchPage() {
 
   return (
     <div ref={root} onKeyDown={onKeyDown}>
-      <h1 className="sr-only">Search MirrorActu</h1>
-      {/* The box, as the page's headline */}
+      {/* The box, as the page's headline. The heading sits inside it, so the box is the page's first block. */}
       <section className="relative bg-ink text-white">
+        <h1 className="sr-only">Search MirrorActu</h1>
         <Container className="max-w-[1180px] pb-5 pt-7 sm:pb-6 sm:pt-10">
           <form
             role="search"
@@ -346,7 +347,7 @@ export function SearchPage() {
         </section>
       )}
 
-      <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6' : 'pt-8 sm:pt-10')}>
+      <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6 xl:pt-3' : 'pt-8 sm:pt-10 xl:pt-5')}>
         <p id="search-status" aria-live="polite" className="sr-only">
           {typed ? (live.loading ? 'Searching' : found ? `${countText(live.answer?.total ?? null, found, !!live.answer?.next)} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
         </p>
@@ -404,7 +405,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
   const moreCards = rest.slice(4)
 
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[14px] text-muted">
@@ -518,9 +519,9 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
         {readOn && <ReadOn related={readOn} go={go} onOpen={remember} pool={pool} className={twMerge(none ? 'mt-10' : 'mt-12', 'transition-opacity duration-200', live.loading && 'opacity-60')} />}
       </div>
 
-      <aside aria-label="More to search" className="min-w-0 lg:pt-1">
+      <RightRail aria-label="More to search" className="min-w-0 lg:pt-1">
         <Side go={go} pool={pool} short={!!readOn} />
-      </aside>
+      </RightRail>
     </div>
   )
 }
@@ -531,7 +532,7 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
   const tops = useDeskTops()
   const [country] = useEdition()
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1">
       <div className="min-w-0">
         {recent.length > 0 && (
           <section aria-labelledby="recent" className="mb-8">
@@ -571,9 +572,9 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
           </section>
         )}
       </div>
-      <aside aria-label="What people search for" className="min-w-0">
+      <RightRail aria-label="What people search for" className="min-w-0">
         <Side go={go} pool={pool} />
-      </aside>
+      </RightRail>
     </div>
   )
 }
@@ -585,7 +586,7 @@ function Side({ go, pool, short = false }: { go: (q: string) => void; pool: Head
   const popular = usePopular()
   const google = useGoogleTrends()
   return (
-    <div className="space-y-8 lg:sticky lg:top-28">
+    <div className="rail-flat space-y-8 lg:sticky lg:top-28">
       {popular.length > 0 && (
         <section aria-labelledby="popular">
           <h2 id="popular" className="flex items-center gap-2 text-[13px] font-semibold"><OursMark /> Searched on MirrorActu now</h2>

@@ -195,13 +195,13 @@ export function TopResult({ g, desk, onOpen }: { g: Group<Hit>; desk?: string | 
   const snippet = withoutTitle(h.snippet, h.title)
   return (
     <article className="grid gap-x-8 gap-y-4 md:grid-cols-12">
-      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={onOpen} className="group block md:col-span-7">
+      <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" onClick={onOpen} className="group block md:col-span-7 xl:col-span-6">
         <Pic h={h} ratio="aspect-[16/10]" eager mark="lg" />
       </Link>
-      <div className="min-w-0 md:col-span-5">
+      <div className="min-w-0 md:col-span-5 xl:col-span-6">
         <Meta h={h} desk={desk} />
         <Link data-result to={newsPath(h.id)} onClick={onOpen} lang={h.lang ?? undefined} className="group mt-2.5 block outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-4">
-          <Marked text={h.titleHl} className="block text-[clamp(23px,1.9vw,28px)] font-bold leading-[1.1] tracking-[-0.025em] decoration-signal decoration-2 underline-offset-[6px] group-hover:underline" />
+          <Marked text={h.titleHl} className="block text-[clamp(23px,1.9vw,28px)] font-bold leading-[1.1] xl:line-clamp-4 xl:text-[24px] tracking-[-0.025em] decoration-signal decoration-2 underline-offset-[6px] group-hover:underline" />
         </Link>
         {snippet && <Marked text={snippet} className="mt-2.5 line-clamp-3 font-serif text-[16.5px] leading-[1.45] text-muted" />}
         <Coverage g={g} open={open} setOpen={setOpen} />

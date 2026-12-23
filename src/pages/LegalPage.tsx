@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { RightRail } from '@/components/layout/Shell'
+import { OnThisPage } from '@/components/LegalPageToc'
 import { Link, useLocation } from 'react-router-dom'
 
 import { StickyRail } from '@/components/layout/StickyRail'
@@ -25,7 +27,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
   return (
     <section id={id} className="scroll-mt-24 border-t-2 border-ink pt-3.5 [&+&]:mt-9">
       <h2 data-reveal="left" className="text-[24px] tracking-[-0.02em]">{title}</h2>
-      <div className="mt-3 space-y-3 text-[16px] leading-relaxed [&_li]:mt-1.5 [&_ul]:list-disc [&_ul]:pl-5">{children}</div>
+      <div className="mt-3 space-y-3 text-[16px] leading-relaxed xl:max-w-[70ch] [&_li]:mt-1.5 [&_ul]:list-disc [&_ul]:pl-5">{children}</div>
     </section>
   )
 }
@@ -112,8 +114,8 @@ export function LegalPage() {
   return (
     <>
       <PageHeader title="Legal and contact" intro="Who publishes MirrorActu, what we collect about readers and why, your rights, and how to reach us." />
-      <Container className="grid gap-x-10 gap-y-8 pb-12 pt-5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-8">
+      <Container className="grid gap-x-10 gap-y-8 pb-12 pt-5 lg:grid-cols-12 xl:pt-4">
+        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
           <Section id="publisher" title="Who publishes MirrorActu">
             <dl className="grid gap-x-6 text-[15.5px] sm:grid-cols-[auto_1fr] sm:gap-y-2 max-sm:[&>dd]:mb-3 max-sm:[&>dt]:text-[13.5px]">
               <dt className="text-muted">Publisher</dt><dd><Fill>Company legal name</Fill></dd>
@@ -190,21 +192,10 @@ export function LegalPage() {
             </dl>
           </Section>
         </div>
-        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <StickyRail>
-            <nav aria-label="On this page" className="mb-8 hidden lg:block">
-              <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">On this page</h2>
-              <ol className="mt-2 text-[15px]">
-                {[['publisher', 'Who publishes MirrorActu'], ['privacy', 'Privacy notice'], ['terms', 'Terms of use'], ['contact', 'Contact'], ['your-data', 'Your data'], ['credits', 'Picture credits']].map(([id, label]) => (
-                  <li key={id}>
-                    <a href={`#${id}`} className="group flex items-center border-l-2 border-rule py-1.5 pl-3.5 text-muted transition-colors duration-150 hover:border-signal hover:text-ink">
-                      <span className="motion-safe:transition-transform motion-safe:duration-200 group-hover:translate-x-0.5">{label}</span>
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-            <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Things you can do now</h2>
+        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>}>
+            <OnThisPage items={[['publisher', 'Who publishes MirrorActu'], ['privacy', 'Privacy notice'], ['terms', 'Terms of use'], ['contact', 'Contact'], ['your-data', 'Your data'], ['credits', 'Picture credits']]} />
+            <section aria-labelledby="legal-actions">
+            <h2 id="legal-actions" className="border-t-2 border-ink pt-3 text-base tracking-normal xl:border-t-0 xl:pt-0">Things you can do now</h2>
             <ul className="mt-1 text-[15.5px]">
               <li className="border-b border-rule py-3"><button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Change cookie settings</button><span className="mt-0.5 block text-sm text-muted">Readership measurement, Google adverts and translation, on or off.</span></li>
               <li className="border-b border-rule py-3"><TextLink to="/account">Your reader account</TextLink><span className="mt-0.5 block text-sm text-muted">Export or delete your profile and comments.</span></li>
@@ -213,8 +204,8 @@ export function LegalPage() {
               <li className="border-b border-rule py-3"><a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">See or erase your browser data</a><span className="mt-0.5 block text-sm text-muted">What this site keeps in your browser.</span></li>
               <li className="py-3"><a href="#credits" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Picture credits</a><span className="mt-0.5 block text-sm text-muted">Whose pictures appear here, and under which licence.</span></li>
             </ul>
-          </StickyRail>
-        </aside>
+            </section>
+        </RightRail>
       </Container>
 
       <YourData />
@@ -232,7 +223,7 @@ export function LegalPage() {
                 : 'Photographs on our own stories are listed here with their maker and licence as soon as a story that uses one is published.'}
             </p>
           </div>
-          {pictures.length > 0 && <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+          {pictures.length > 0 && <ul className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
             {pictures.map(({ key, to, label, m }) => {
               return (
                 <li data-reveal key={key} className="grid grid-cols-[96px_minmax(0,1fr)] gap-4 border-t border-rule pt-4">
@@ -312,11 +303,11 @@ function YourData() {
   }
 
   return (
-    <section id="your-data" className="scroll-mt-24 border-t border-rule py-9 lg:py-10">
-      <Container className="grid gap-x-10 gap-y-8 lg:grid-cols-12">
-        <div className="lg:col-span-4">
-          <h2 className="text-[28px]">Your data</h2>
-          <p className="mt-2 text-muted">
+    <section id="your-data" className="scroll-mt-24 border-t border-rule py-9 lg:py-10 xl:border-t-2 xl:border-ink xl:pb-10 xl:pt-4">
+      <Container className="grid gap-x-10 gap-y-8 lg:grid-cols-12 xl:gap-y-5">
+        <div className="lg:col-span-4 xl:col-span-12">
+          <h2 className="text-[28px] xl:text-[24px] xl:tracking-[-0.02em]">Your data</h2>
+          <p className="mt-2 text-muted xl:max-w-[62ch]">
             Your choices on this site live in this browser, listed here. You can take a copy or erase them. Your newsletter subscription and reader account are kept on our servers: see the privacy notice above.
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
@@ -342,7 +333,7 @@ function YourData() {
           </div>
           {confirming && <p className="mt-3 text-[13.5px] text-muted">This removes your saved stories, likes, followed desks, edition and privacy choice from this browser. You will be asked for your privacy choice again.</p>}
         </div>
-        <div className="min-w-0 lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
           {keys.length ? (
             <dl className="grid gap-x-8 sm:grid-cols-2">
               {keys.map((k) => (

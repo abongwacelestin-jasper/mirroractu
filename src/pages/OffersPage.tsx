@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { RightRail, useWide } from '@/components/layout/Shell'
 import { CountUp } from '@/components/ui/CountUp'
 import { ArrowRight, BedDouble, CalendarDays, Check, Info, Landmark, Plane } from 'lucide-react'
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom'
@@ -105,14 +106,20 @@ function AdvertiserTile({ advertiser, className, wide = false }: { advertiser: A
   )
 }
 
-/** An advertiser with their offers in a four-column grid that always fills its row. */
+/**
+ * An advertiser with their offers in a grid that always fills its rows: four columns up to the
+ * wide-screen shell, three in its narrower middle column from 1280px.
+ */
 function AdvertiserBlock({ advertiser }: { advertiser: Advertiser }) {
   const n = advertiser.offers.length
-  // 2 offers: tile takes 2 columns. 3 offers: tile takes 1. 4 or more: tile is a full-width banner above.
+  // Four columns. 2 offers: tile takes 2 columns. 3 offers: tile takes 1. 4 or more: tile is a full-width banner above.
   const span = n >= 4 ? 'lg:col-span-4' : n === 3 ? 'lg:col-span-1' : 'lg:col-span-2'
+  // Three columns: the tile takes what the offers leave of their last row, a banner when they fill it.
+  const span3 = n % 3 === 0 ? 'xl:col-span-3' : n % 3 === 1 ? 'xl:col-span-2' : 'xl:col-span-1'
+  const wide = useWide() ? n % 3 !== 2 : n >= 4
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      <AdvertiserTile advertiser={advertiser} wide={n >= 4} className={twMerge('sm:col-span-2', span)} />
+    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-3">
+      <AdvertiserTile advertiser={advertiser} wide={wide} className={twMerge('sm:col-span-2', span, span3)} />
       {/* Phones: the offers sit in a row the reader swipes through, under the advertiser's panel. */}
       <div className="no-scrollbar -mx-[18px] flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-[18px] px-[18px] pb-1 sm:contents">
         {advertiser.offers.map((offer) => (
@@ -356,12 +363,12 @@ export function OfferPage() {
         </nav>
 
         <div className="mt-5 grid gap-x-10 gap-y-8 lg:grid-cols-12">
-          <article className="min-w-0 lg:col-span-7">
+          <article className="min-w-0 lg:col-span-7 xl:col-span-12">
             <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
               <AdTag>Advertiser offer</AdTag>
               <Icon className="size-4" /> {categoryName(advertiser.category)} · Paid for by <b className="font-semibold text-ink">{advertiser.name}</b>
             </p>
-            <h1 className="rise mt-3 text-[clamp(34px,4.6vw,60px)] font-extrabold leading-[0.98] tracking-[-0.04em]">{offer.title}</h1>
+            <h1 className="rise mt-3 text-[clamp(34px,4.6vw,60px)] font-extrabold leading-[0.98] tracking-[-0.04em] xl:text-[clamp(40px,3.4vw,52px)]">{offer.title}</h1>
             <p className="mt-3 max-w-[40em] font-serif text-[22px] leading-[1.25] text-muted sm:text-[25px]">{offer.about}</p>
             <Photo image={offer.image} ratio="aspect-[16/9]" credit eager className="-mx-[18px] mt-6 sm:mx-0 [&_figcaption]:px-[18px] sm:[&_figcaption]:px-0" />
 
@@ -396,11 +403,13 @@ export function OfferPage() {
 
           </article>
 
-          <aside className="min-w-0 lg:col-span-5">
-            <div>
-              <div className="p-6" style={{ background: advertiser.bg, color: advertiser.fg }}>
+          <RightRail className="min-w-0 lg:col-span-5">
+            {/* In the shell's right rail each block below is its own panel; the price and form share one. */}
+            <div className="rail-flat">
+              <div className="overflow-hidden xl:!p-0">
+              <div className="p-6 xl:p-5" style={{ background: advertiser.bg, color: advertiser.fg }}>
                 <p className="text-[13px] opacity-85">{advertiser.name}</p>
-                <p className="mt-1 text-[52px] font-extrabold leading-none tracking-[-0.04em] tabular-nums"><CountUp value={money.price(offer.price)} /></p>
+                <p className="mt-1 text-[52px] font-extrabold leading-none tracking-[-0.04em] tabular-nums xl:text-[40px]"><CountUp value={money.price(offer.price)} /></p>
                 <p className="mt-1.5 text-[14.5px] opacity-90">{offer.priceNote}</p>
                 {money.from(offer.price) && (
                   <p className="mt-2.5 text-[13.5px] opacity-90" translate="no">
@@ -410,7 +419,8 @@ export function OfferPage() {
                 <p className="mt-4 border-t pt-3 text-[14px]" style={{ borderColor: `${advertiser.accent}55` }}>{offer.terms}</p>
               </div>
               <Enquiry key={offer.id} advertiser={advertiser} offerId={offer.id} />
-              <ol aria-label="How it works" className="mt-6 border-t-2 border-ink">
+              </div>
+              <ol aria-label="How it works" className="mt-6 border-t-2 border-ink xl:[&>li:first-child]:pt-0 xl:[&>li:last-child]:border-b-0 xl:[&>li:last-child]:pb-0">
                 {advertiser.steps.map(([title, text], i) => (
                   <li key={title} className="grid grid-cols-[28px_minmax(0,1fr)] border-b border-rule py-3">
                     <span className="flex size-5 items-center justify-center rounded-full bg-signal font-mono text-[11px] font-bold text-ink">{i + 1}</span>
@@ -424,11 +434,11 @@ export function OfferPage() {
 
               {airlinesOn(offer.id).length > 0 && (
                 <section aria-label="Airlines on this route" className="mt-6">
-                  <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Airlines that fly this route</h2>
+                  <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal xl:border-t-0 xl:pt-0">Airlines that fly this route</h2>
                   <p className="mt-1 text-[12.5px] text-muted">Reference, not an advert. The fare above is not theirs.</p>
                   <ul className="mt-1">
                     {airlinesOn(offer.id).map((a) => (
-                      <li key={a.id} className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3 border-b border-rule py-2.5">
+                      <li key={a.id} className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3 border-b border-rule py-2.5 xl:grid-cols-[88px_minmax(0,1fr)]">
                         <Photo image={a.image} ratio="aspect-[16/10]" />
                         <span className="min-w-0">
                           <span className="block text-[15.5px] font-semibold leading-tight">{a.name}</span>
@@ -444,10 +454,10 @@ export function OfferPage() {
 
               {others.length > 0 && (
                 <section aria-label={`Also from ${advertiser.name}`} className="mt-6">
-                  <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal">Also from {advertiser.name}</h2>
+                  <h2 className="border-t-2 border-ink pt-3 text-base tracking-normal xl:border-t-0 xl:pt-0">Also from {advertiser.name}</h2>
                   <ul>
                     {others.map((o) => (
-                      <li key={o.id} className="border-b border-rule">
+                      <li key={o.id} className="border-b border-rule xl:last:border-b-0">
                         <Link to={offerPath(advertiser, o)} className="group grid grid-cols-[84px_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
                           <Photo image={o.image} ratio="aspect-[4/3]" />
                           <span className="min-w-0">
@@ -462,12 +472,12 @@ export function OfferPage() {
                 </section>
               )}
 
-              <p className="mt-4 flex gap-2.5 text-[12.5px] text-muted">
+              <p className="mt-4 flex gap-2.5 text-[12.5px] text-muted xl:!bg-transparent xl:!px-1 xl:!py-0 xl:!shadow-none">
                 <Info className="mt-0.5 size-4 flex-none" />
                 Placeholder advertiser and price: there is nothing to book in this preview. MirrorActu’s newsroom has no part in advertiser offers.
               </p>
             </div>
-          </aside>
+          </RightRail>
         </div>
 
         <OtherCategories except={advertiser.category} />
@@ -481,7 +491,7 @@ function Enquiry({ advertiser, offerId }: { advertiser: Advertiser; offerId: str
   const [email, setEmail] = useState('')
   const [state, setState] = useState<'idle' | 'error' | 'done'>('idle')
   return (
-    <div className="border border-t-0 border-rule p-6">
+    <div className="border border-t-0 border-rule p-6 xl:border-0 xl:p-5">
       {state === 'done' ? (
         <p role="status" className="border-l-[3px] border-signal bg-paper p-4 text-[15px]">
           Thank you. Your enquiry is recorded. This advertiser is a placeholder in the preview, so no booking follows yet.

@@ -113,7 +113,7 @@ export function PageHeader({ title, intro, aside, eyebrow }: { title: string; in
       <Container className="relative grid items-end gap-5 pb-6 pt-6 lg:grid-cols-[1fr_auto] lg:gap-12 lg:pb-9 lg:pt-10">
         <div className="min-w-0">
           {eyebrow && <div className="mb-3 text-[13px] text-mirror-light">{eyebrow}</div>}
-          <h1 className="rise break-words text-[clamp(38px,5.4vw,80px)] font-bold leading-[0.9] tracking-[-0.045em]">{title}</h1>
+          <h1 className="rise break-words text-[clamp(38px,5.4vw,80px)] xl:text-[clamp(40px,3.6vw,56px)] font-bold leading-[0.9] tracking-[-0.045em]">{title}</h1>
           {intro && (
             <p style={{ '--rise-delay': '120ms' } as React.CSSProperties} className="rise mt-3 max-w-[40em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light sm:text-[20px]">
               {intro}

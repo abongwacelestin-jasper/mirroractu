@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { RightRail, useWide } from '@/components/layout/Shell'
 import { Link, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -39,6 +40,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   const [follows, toggleFollow] = useFollowedSections()
   const following = follows.includes(id)
   const toast = useToast()
+  const wide = useWide()
 
   const all = storiesIn(id)
   const topics = ['All', ...new Set(all.map((s) => s.sub))]
@@ -161,8 +163,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         </label>
       </div>}
 
-      <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
-        <div className="min-w-0 lg:col-span-8">
+      <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11 xl:pt-4">
+        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
           {!lead && !hasWeb && (
             <div className="border-t-2 border-ink pt-4">
               <h2 className="text-[24px]">No stories yet</h2>
@@ -186,9 +188,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
         </div>
 
-        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>}>
           {/* Stays in view beside the longer feed, so the column is never an empty strip. */}
-          <StickyRail>
           {agenda.length > 0 && (
             <SideBlock title={`Coming up in ${cat.name}`}>
               <ul>
@@ -237,7 +238,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
           <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
 
-          {id !== 'sport' && <TrendingList max={6} />}
+          {/* In the shell the desk header's band already shows what is searched now, one glance up. */}
+          {id !== 'sport' && !wide && <TrendingList max={6} />}
 
           {id !== 'sport' && <MostLiked max={5} className="mb-10" />}
 
@@ -265,8 +267,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
             </ul>
           </SideBlock>
           )}
-          </StickyRail>
-        </aside>
+        </RightRail>
       </div>
       <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />
       </Container>

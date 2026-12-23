@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom'
 
 import { EmailField, SUBSCRIBED, subscribe } from '@/components/layout/Footer'
 import { NotOurs, OtherMark } from '@/components/feed/Headlines'
+import { RightRail } from '@/components/layout/Shell'
 import { Container, TextLink } from '@/components/ui'
 import { STORIES, categoryName, newestFirst, storyPath } from '@/data'
 import { TIMEZONE_COUNTRY } from '@/data/geo'
@@ -77,13 +78,13 @@ export function NewsletterLanding() {
       <section className="relative overflow-hidden bg-ink text-white">
         {/* First light: a low dew-coloured glow rising from the foot of the hero, the hour the email lands. */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[60%] bg-[radial-gradient(120%_70%_at_20%_100%,rgb(242_180_65/0.16),transparent_70%)]" />
-        <Container className={`relative grid gap-10 pb-12 pt-8 lg:pb-16 lg:pt-14 ${showPreview ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-14 xl:grid-cols-[minmax(0,1fr)_500px]' : ''}`}>
+        <Container className={`relative grid gap-10 pb-12 pt-8 lg:pb-16 lg:pt-14 xl:pb-12 xl:pt-11 ${showPreview ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-14 xl:grid-cols-1' : ''}`}>
           <div className="min-w-0">
             <h1 className="rise text-[15px] font-semibold text-mirror-light">The MirrorActu morning email</h1>
             <p className="rise mt-5 text-[clamp(20px,2.2vw,28px)] font-semibold leading-tight tracking-[-0.02em] text-mirror-light" style={{ '--rise-delay': '60ms' } as React.CSSProperties}>
               {when}, in your inbox at
             </p>
-            <p className="rise font-display text-[clamp(96px,17vw,210px)] font-bold leading-[0.82] tracking-[-0.06em] text-dew [font-variant-numeric:tabular-nums]" style={{ '--rise-delay': '120ms' } as React.CSSProperties}>
+            <p className="rise font-display text-[clamp(96px,17vw,210px)] font-bold xl:text-[clamp(120px,11vw,168px)] leading-[0.82] tracking-[-0.06em] text-dew [font-variant-numeric:tabular-nums]" style={{ '--rise-delay': '120ms' } as React.CSSProperties}>
               <time dateTime="06:30">06:30</time>
             </p>
             <p className="rise mt-3 font-serif text-[clamp(22px,2.4vw,30px)] font-light leading-snug text-white" style={{ '--rise-delay': '180ms' } as React.CSSProperties}>
@@ -95,17 +96,18 @@ export function NewsletterLanding() {
             <SignUp />
           </div>
 
+          {/* From 1280px the preview moves to the shell's right rail, beside the hero. */}
           {showPreview && (
-            <div className="rise min-w-0" style={{ '--rise-delay': '260ms' } as React.CSSProperties}>
+            <RightRail className="rise min-w-0" style={{ '--rise-delay': '260ms' } as React.CSSProperties} defaults>
               <Preview items={items} loading={loading} edition={country.code === 'INT' ? null : country.name} />
-            </div>
+            </RightRail>
           )}
         </Container>
         <div aria-hidden="true" className="axis-x draw-x h-0.5" />
       </section>
 
-      <Container className="py-12 lg:py-16">
-        <dl className="grid gap-x-12 gap-y-8 md:grid-cols-2 xl:grid-cols-4">
+      <Container className="py-12 lg:py-16 xl:pb-12 xl:pt-10">
+        <dl className="grid gap-x-12 gap-y-8 md:grid-cols-2 xl:gap-x-10">
           {[
             ['What is in it', 'Our own stories from the last day first, each built the same way: what happened, what we know, what we do not know yet, why it matters. On a quiet morning, the freshest headlines from other newsrooms fill it, each clearly marked with the outlet that published it.'],
             ['When it arrives', 'At 06:30 every day, in the time zone of the edition you sign up from. Readers outside our country editions get the international edition at 06:30 West Africa time.'],
@@ -163,7 +165,7 @@ function Preview({ items, loading, edition }: { items: Item[]; loading: boolean;
   const hasOutside = items.some((i) => i.outside)
   const firstOutside = items.findIndex((i) => i.outside)
   return (
-    <figure className="overflow-hidden rounded-[6px] bg-white text-ink shadow-[0_30px_80px_-30px_rgb(0_0_0/0.7)] ring-1 ring-white/10">
+    <figure className="overflow-hidden rounded-[6px] bg-white text-ink shadow-[0_30px_80px_-30px_rgb(0_0_0/0.7)] ring-1 ring-white/10 xl:!p-0">
       <figcaption className="flex items-center justify-between gap-3 bg-ink-2 px-5 py-2.5 text-[12.5px] text-mirror">
         <span>If it left now{edition ? `, ${edition} edition` : ''}</span>
         <span>{date}</span>

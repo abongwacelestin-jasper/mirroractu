@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { RightRail } from '@/components/layout/Shell'
 import { WebTrends } from '@/components/feed/WebTrends'
 import { Headlines } from '@/components/feed/Headlines'
 import { CountUp } from '@/components/ui/CountUp'
@@ -81,8 +82,8 @@ export function TrendsPage() {
         </Container>
       </div>}
 
-      {ownTrends && <Container className="grid gap-x-10 gap-y-8 pb-10 pt-6 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-8">
+      {ownTrends && <Container className="grid gap-x-10 gap-y-8 pb-10 pt-6 lg:grid-cols-12 xl:pb-2">
+        <div className="min-w-0 lg:col-span-8 xl:col-span-12">
           <div className="mb-5">
             <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">{levelTitle(level)}</h2>
             <p className="mt-1 text-[14.5px] text-muted">
@@ -105,8 +106,7 @@ export function TrendsPage() {
             {rest.map((t) => <TrendRow key={`${level.level}-${t.id}`} trend={t} place={level.level === 'global' ? undefined : level.name} />)}
           </ol>
         </div>
-        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <div className="grid gap-8 md:grid-cols-2 md:items-start lg:sticky lg:top-[92px] lg:block lg:space-y-8">
+        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" defaults wrap={(c) => <div className="grid gap-8 md:grid-cols-2 md:items-start lg:sticky lg:top-[92px] lg:block lg:space-y-8">{c}</div>}>
             {activeNow.length > 0 && <div className="border-t-2 border-ink pt-3">
               <h2 className="mb-2 text-base tracking-normal">Active on the wire now</h2>
               <ul>
@@ -120,8 +120,7 @@ export function TrendsPage() {
               <p className="mt-3"><TextLink to="/live" className="text-[14.5px]">Open the wire</TextLink></p>
             </div>}
             <AdSlot format="mpu" slot={1} placement="the Trends page, right-hand column" />
-          </div>
-        </aside>
+        </RightRail>
       </Container>}
 
       <WebTrends level={level.level} />
@@ -236,7 +235,7 @@ export function VideoTrends() {
           <p className="hidden text-[13.5px] text-mirror sm:block">{videos.length} {videos.length === 1 ? 'video' : 'videos'} · public domain and Creative Commons footage</p>
         </div>
         <div className="grid gap-x-8 gap-y-8 lg:grid-cols-12">
-          <div className="min-w-0 lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8 xl:col-span-7">
             {/* The key remounts the player for each video, so the pre-roll and poster reset. */}
             <VideoPlayer key={video.id} video={video} autoStart={started} dark />
             <h3 className="mt-4 text-[26px] leading-tight sm:text-[30px]">{video.title}</h3>
@@ -246,7 +245,7 @@ export function VideoTrends() {
               </p>
             )}
           </div>
-          <ol className="min-w-0 lg:col-span-4">
+          <ol className="min-w-0 lg:col-span-4 xl:col-span-5">
             {videos.map((v, i) => (
               <li key={v.id} className="border-t border-rule-dark first:border-t-0 lg:first:border-t">
                 <button
@@ -256,7 +255,7 @@ export function VideoTrends() {
                     setCurrent(i)
                     setStarted(true)
                   }}
-                  className="group grid w-full grid-cols-[120px_minmax(0,1fr)] items-center gap-3.5 py-3 text-left transition-colors duration-150 hover:bg-white/5 aria-[current]:bg-white/10 sm:grid-cols-[140px_minmax(0,1fr)]"
+                  className="group grid w-full grid-cols-[120px_minmax(0,1fr)] items-center gap-3.5 py-3 text-left transition-colors duration-150 hover:bg-white/5 aria-[current]:bg-white/10 sm:grid-cols-[140px_minmax(0,1fr)] xl:grid-cols-[104px_minmax(0,1fr)] xl:gap-3"
                 >
                   <span className="relative block aspect-video overflow-hidden bg-ink-2">
                     <img src={v.poster} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
@@ -267,7 +266,7 @@ export function VideoTrends() {
                   </span>
                   <span className="min-w-0 pr-2">
                     <span className="block kicker text-mirror">{i === current ? 'Now showing' : `Video ${i + 1}`}</span>
-                    <span className="mt-0.5 block text-[15px] font-semibold leading-snug">{v.title}</span>
+                    <span className="mt-0.5 block text-[15px] font-semibold leading-snug xl:line-clamp-3 xl:text-[14px]">{v.title}</span>
                   </span>
                 </button>
               </li>

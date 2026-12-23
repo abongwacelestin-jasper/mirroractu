@@ -52,8 +52,8 @@ export function DeskHeader({
     <section aria-labelledby="desk-title" className="relative bg-ink text-white">
       <Container className="pb-6 pt-5 lg:pb-8 lg:pt-7">
         {/* The desk line */}
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-rule-dark pb-4 lg:flex-nowrap lg:pb-5">
-          <div className="flex min-w-0 flex-1 items-baseline gap-x-5 gap-y-1 max-sm:flex-col">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-rule-dark pb-4 lg:flex-nowrap lg:pb-5 xl:flex-wrap">
+          <div className="flex min-w-0 flex-1 items-baseline xl:basis-auto gap-x-5 gap-y-1 max-sm:flex-col">
             <h1 id="desk-title" className="rise flex-none text-[clamp(40px,4.6vw,64px)] font-bold leading-[0.9] tracking-[-0.045em]">{cat.name}</h1>
             <p className="min-w-0 font-serif text-[16px] font-light leading-snug text-mirror-light sm:text-[19px]">{cat.blurb}</p>
           </div>
@@ -116,7 +116,7 @@ function DeskHero({ desk, top, web }: { desk: CategoryId; top?: Headline; web: H
     <div className={twMerge('mt-5 grid gap-6 lg:mt-6 lg:gap-8', top && cells.length ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]' : '')}>
       {top && <TopHeadline h={top} />}
       {cells.length > 0 && (
-        <ul aria-label={`Live on this desk`} className={twMerge('no-scrollbar -mx-[18px] flex gap-px overflow-x-auto px-[18px] sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0', !top && 'lg:grid-cols-4')}>
+        <ul aria-label={`Live on this desk`} className={twMerge('no-scrollbar -mx-[18px] flex gap-px overflow-x-auto px-[18px] sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4 xl:grid-cols-2'][cells.length - 1])}>
           {cells}
         </ul>
       )}
@@ -168,10 +168,10 @@ export function SignalCell({ to, label, note, live = false, wide = false, childr
       <Link to={to} className="flex h-full flex-col px-4 py-3 transition-colors duration-150 hover:bg-white/[0.05]">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-mirror">
           {live && <LiveDot />}
-          <span className="truncate">{label}</span>
+          <span className="max-lg:truncate lg:min-w-0">{label}</span>
         </span>
         <span className="mt-1.5 block text-[15.5px] text-white">{children}</span>
-        {note && <span className="mt-auto block truncate pt-1.5 text-[11.5px] text-mirror/80">{note}</span>}
+        {note && <span className="mt-auto block pt-1.5 text-[11.5px] leading-snug text-mirror/80 max-lg:truncate lg:text-pretty">{note}</span>}
       </Link>
     </li>
   )

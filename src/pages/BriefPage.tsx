@@ -1,4 +1,5 @@
 import React from 'react'
+import { RightRail } from '@/components/layout/Shell'
 import { CountUp } from '@/components/ui/CountUp'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -84,7 +85,7 @@ export function BriefPage() {
         }
       />
       <Container className="grid gap-x-10 gap-y-8 pb-12 pt-4 lg:grid-cols-12 lg:pb-14">
-        <ol className="min-w-0 lg:col-span-8">
+        <ol className="min-w-0 lg:col-span-8 xl:col-span-12">
           {webBrief && (
             <>
               <li className="pb-1 pt-3"><NotOurs /></li>
@@ -150,15 +151,13 @@ export function BriefPage() {
             )}
           </li>}
         </ol>
-        <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+        <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail>{c}</StickyRail>}>
           {/* Stays in view beside the list, and carries what is moving now, so the column is never an empty strip. */}
-          <StickyRail>
             <div className="mb-8 border-t-2 border-ink pt-3 empty:hidden"><LiveWire max={4} /></div>
             <AdSlot format="mpu" slot={1} placement="The Brief, right-hand column" className="mb-8" />
             <TrendingList max={6} />
             <MostLiked max={4} className="mb-0" />
-          </StickyRail>
-        </aside>
+        </RightRail>
       </Container>
     </>
   )

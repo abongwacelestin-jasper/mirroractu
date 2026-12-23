@@ -24,7 +24,7 @@ export function SavedPage() {
   return (
     <>
       <PageHeader title="Saved" intro="Stories and headlines you keep are stored in this browser only." />
-      <Container className="pb-12 pt-5">
+      <Container className="pb-12 pt-5 xl:pt-4">
       {stories.length ? (
         <ul>
           {stories.map((s) => (
@@ -42,9 +42,9 @@ export function SavedPage() {
         </ul>
       ) : !headlines.length ? (
         <div className="grid gap-x-10 gap-y-8 border-t border-rule pt-6 lg:grid-cols-12">
-          <div className="min-w-0 lg:col-span-4">
+          <div className={fresh.length ? 'min-w-0 lg:col-span-4 xl:col-span-12' : 'min-w-0 lg:col-span-12'}>
             <b className="block text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink">Nothing saved yet</b>
-            <p className="mt-1.5 text-[16px] text-muted">Open any story or headline and choose Save to keep it here.{suggestions.length > 0 && ' A few to start with:'}</p>
+            <p className="mt-1.5 max-w-[52ch] text-[16px] text-muted">Open any story or headline and choose Save to keep it here.{suggestions.length > 0 && ' A few to start with:'}</p>
             {suggestions.length > 0 && (
               <div data-reveal className="mt-5">
                 <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold"><OursMark label /></p>
@@ -53,7 +53,7 @@ export function SavedPage() {
             )}
           </div>
           {fresh.length > 0 && (
-            <section aria-labelledby="saved-fresh" data-reveal className="min-w-0 lg:col-span-8 lg:border-l lg:border-rule lg:pl-8">
+            <section aria-labelledby="saved-fresh" data-reveal className="min-w-0 lg:col-span-8 lg:border-l lg:border-rule lg:pl-8 xl:col-span-12 xl:border-l-0 xl:border-t-2 xl:border-ink xl:pl-0 xl:pt-3">
               <h2 id="saved-fresh" className="text-[19px] font-bold tracking-[-0.015em]">The latest from other outlets</h2>
               <div className="mt-1.5"><NotOurs small /></div>
               <ul className="mt-2 grid border-t border-rule md:grid-cols-2 md:gap-x-8">
