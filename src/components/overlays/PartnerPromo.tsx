@@ -65,7 +65,7 @@ export function PartnerPromo({ enabled }: { enabled: boolean }) {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '110%', opacity: reduce ? 0 : 1 }}
           transition={{ duration: reduce ? 0 : 0.45, ease: EASE }}
-          className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[56] overflow-hidden bg-white text-ink shadow-[0_-24px_60px_-20px_rgba(14,20,36,.6)] sm:inset-x-auto sm:right-5 sm:w-[400px] sm:border sm:border-rule lg:bottom-5"
+          className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[56] max-h-[calc(100dvh-76px-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain bg-white text-ink shadow-[0_-24px_60px_-20px_rgba(14,20,36,.6)] sm:inset-x-auto sm:right-5 sm:w-[400px] sm:border sm:border-rule lg:bottom-5"
         >
           {/* A band of dew and signal draws across the top as the panel lands. */}
           <motion.div aria-hidden="true" className="h-1 origin-left bg-gradient-to-r from-dew via-signal to-ink" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: reduce ? 0 : 0.8, delay: 0.2, ease: EASE }} />
@@ -98,14 +98,14 @@ export function PartnerPromo({ enabled }: { enabled: boolean }) {
               >
                 {PARTNER.cta} <ArrowUpRight className="size-4 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </a>
-              <button type="button" onClick={close} className="text-[13.5px] font-semibold text-muted hover:text-ink">Not now</button>
+              <button type="button" onClick={close} className="min-h-10 px-1 text-[13.5px] font-semibold text-muted hover:text-ink">Not now</button>
             </motion.div>
             <motion.p {...item(4)} className="mt-2.5 text-[12.5px] text-muted">
               Opens <a href={PARTNER.url} target="_blank" rel="noopener noreferrer" onClick={close} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{PARTNER.displayUrl}</a> in a new tab.
             </motion.p>
             <motion.p {...item(5)} className="mt-4 border-t border-rule pt-3 text-[14.5px] font-extrabold tracking-[-0.01em]" translate="no">{PARTNER.poweredBy}</motion.p>
           </div>
-          <button type="button" onClick={close} aria-label="Close" className="absolute right-2 top-3 flex size-9 items-center justify-center rounded-full text-xl text-muted hover:bg-ink/5 hover:text-ink">×</button>
+          <button type="button" onClick={close} aria-label="Close" className="absolute right-1 top-2 flex size-11 items-center justify-center rounded-full text-2xl text-muted hover:bg-ink/5 hover:text-ink">×</button>
         </motion.aside>
       )}
     </AnimatePresence>

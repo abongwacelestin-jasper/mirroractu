@@ -107,10 +107,12 @@ export function QuickSearch({ query, onQuery, onClose }: { query: string; onQuer
           className="min-w-0 flex-1 bg-transparent text-[clamp(24px,3.4vw,36px)] font-extrabold tracking-[-0.03em] text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
-          <button type="button" onClick={() => (onQuery(''), input.current?.focus())} aria-label="Clear" className="grid size-9 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink">
+          <button type="button" onClick={() => (onQuery(''), input.current?.focus())} aria-label="Clear" className="grid size-10 flex-none place-items-center rounded-full text-muted hover:bg-paper hover:text-ink">
             <X className="size-5" />
           </button>
         )}
+        {/* Phones have no Escape key, and with results the panel fills the screen: a plain way out. */}
+        <button type="button" onClick={onClose} className="-mr-1.5 min-h-11 flex-none px-1.5 text-[15px] font-semibold text-ink sm:hidden">Cancel</button>
         <button type="button" onClick={onClose} className="hidden rounded-full border border-ink px-3.5 py-1.5 text-sm font-semibold hover:bg-ink hover:text-white sm:block">
           Close <kbd className="ml-1 font-mono text-[11px] font-normal text-muted">esc</kbd>
         </button>
@@ -125,7 +127,7 @@ export function QuickSearch({ query, onQuery, onClose }: { query: string; onQuer
                 <p className="mb-2 mt-5 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-muted">Searched on MirrorActu now</p>
                 <div className="flex flex-wrap gap-2">
                   {popular.map((p) => (
-                    <button key={p.q} data-quick type="button" onClick={() => onQuery(p.q)} className="rounded-full px-3 py-1.5 text-[14px] font-medium ring-1 ring-inset ring-rule transition-colors hover:ring-ink">
+                    <button key={p.q} data-quick type="button" onClick={() => onQuery(p.q)} className="min-h-10 rounded-full px-3.5 py-1.5 text-[14px] font-medium ring-1 ring-inset ring-rule transition-colors hover:ring-ink">
                       {p.q}
                     </button>
                   ))}

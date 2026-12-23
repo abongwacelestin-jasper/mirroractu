@@ -35,7 +35,7 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
     toast(message)
   }
 
-  const button = 'flex-1 rounded-full border-2 border-ink px-5 py-3 text-[15.5px] font-semibold transition-colors duration-150'
+  const button = 'min-h-12 flex-1 rounded-full border-2 border-ink px-4 py-2.5 text-[15.5px] font-semibold transition-colors duration-150 sm:px-5 sm:py-3'
 
   return (
     <Modal open={open} onClose={() => onSettings(false)} title="Your privacy choices" center dismissible={decided} className="sm:max-w-[560px]">
@@ -43,8 +43,8 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
         <span className="flex size-11 items-center justify-center rounded-full bg-ink"><Logo className="size-6" /></span>
         <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted"><ShieldCheck className="size-4" /> Your privacy</p>
       </div>
-      <h2 className="mt-4 pr-6 font-serif text-[36px] font-normal leading-[1.02] sm:text-[42px]">Your data, your choice.</h2>
-      <p className="mt-3 text-[15.5px] text-muted">
+      <h2 className="mt-4 pr-6 font-serif text-[32px] font-normal leading-[1.02] min-[400px]:text-[36px] sm:text-[42px]">Your data, your choice.</h2>
+      <p className="mt-3 text-[15px] text-muted sm:text-[15.5px]">
         MirrorActu works without tracking you. Saved stories, your edition and your likes stay in this browser. With your permission we would also
         use the services below. Say no and the site still works in full.
       </p>
@@ -76,9 +76,9 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
                 aria-checked={choice[p.id]}
                 aria-label={p.name}
                 onClick={() => setChoice((c) => ({ ...c, [p.id]: !c[p.id] }))}
-                className={`relative mt-1 h-7 w-12 flex-none rounded-full transition-colors duration-150 ${choice[p.id] ? 'bg-ink' : 'bg-paper-2'}`}
+                className={`relative mt-1 h-7 w-12 flex-none rounded-full transition-colors duration-150 before:absolute before:-inset-2 before:content-[''] ${choice[p.id] ? 'bg-ink' : 'bg-paper-2'}`}
               >
-                <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-transform duration-150 ease-out ${choice[p.id] ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+                <span className={`absolute left-0 top-0.5 size-6 rounded-full bg-white shadow transition-transform duration-150 ease-out ${choice[p.id] ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
               </button>
             </li>
           ))}
@@ -94,8 +94,9 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
         </ul>
       )}
 
-      {/* Deny and Accept are deliberately identical in size and weight. */}
-      <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+      {/* Deny and Accept are deliberately identical in size and weight. On a phone the pair stays
+          pinned to the foot of the dialog, so the choice is in reach without scrolling. */}
+      <div className="sticky -bottom-6 z-[1] -mx-6 mt-5 flex gap-2.5 border-t border-rule bg-white px-6 pb-6 pt-3.5 sm:static sm:mx-0 sm:border-0 sm:p-0">
         <button type="button" onClick={() => finish(denyAll, 'Only essential storage is on')} className={`${button} bg-white text-ink hover:bg-paper`}>Deny all</button>
         <button type="button" onClick={() => finish(acceptAll, 'All services allowed')} className={`${button} bg-white text-ink hover:bg-paper`}>Accept all</button>
       </div>
@@ -105,10 +106,10 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
             Save my choices
           </button>
         ) : (
-          <button type="button" onClick={() => setDetails(true)} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Choose one by one</button>
+          <button type="button" onClick={() => setDetails(true)} className="min-h-10 font-semibold underline decoration-signal decoration-2 underline-offset-4">Choose one by one</button>
         )}
-        <span className="text-[13px] text-muted">
-          Change it any time under Cookie settings. <Link to="/legal#your-data" onClick={() => decided && onSettings(false)} className="underline underline-offset-2 hover:text-ink">Your data</Link>
+        <span className="text-[13.5px] text-muted">
+          Change it any time under Cookie settings. <Link to="/legal#your-data" onClick={() => decided && onSettings(false)} className="inline-block py-2 underline underline-offset-2 hover:text-ink">Your data</Link>
         </span>
       </div>
     </Modal>

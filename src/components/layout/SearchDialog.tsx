@@ -41,7 +41,7 @@ export function SearchDialog({ open, query, onQueryChange, onClose }: Props) {
             transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
             className="max-h-[100dvh] overflow-y-auto overscroll-contain bg-white pt-[var(--safe-top)] shadow-[0_30px_60px_-20px_rgba(14,20,36,.5)] sm:max-h-[90vh]"
           >
-            <Container className="max-w-[860px] pb-7 pt-5 sm:pt-7">
+            <Container className="max-w-[860px] pb-[calc(1.75rem+env(safe-area-inset-bottom))] pt-4 sm:pb-7 sm:pt-7">
               <QuickSearch query={query} onQuery={onQueryChange} onClose={onClose} />
             </Container>
           </motion.div>

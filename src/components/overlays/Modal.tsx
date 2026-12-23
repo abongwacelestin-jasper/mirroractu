@@ -93,7 +93,10 @@ export function Modal({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.24, ease: EASE }}
             className={twMerge(
-              'relative max-h-[92vh] w-full overflow-auto p-7 shadow-[0_30px_60px_-20px_rgba(14,20,36,.5)] outline-none sm:max-w-[520px] sm:p-9',
+              // dvh: the height left by the phone's browser bars. Bottom sheets keep their foot clear of
+              // the home indicator on notched phones.
+              'relative max-h-[92dvh] w-full overflow-auto overscroll-contain p-6 shadow-[0_30px_60px_-20px_rgba(14,20,36,.5)] outline-none sm:max-w-[520px] sm:p-9',
+              !center && 'pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:rounded-t-[14px] sm:pb-9',
               tone === 'dark' ? 'bg-ink text-white' : 'bg-white text-ink',
               className
             )}
@@ -103,9 +106,10 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
+                // Sticky in the corner, so a long dialog scrolled on a phone can still be closed.
                 className={twMerge(
-                  'absolute right-4 top-4 flex size-9 items-center justify-center rounded-full text-xl transition-colors duration-150',
-                  tone === 'dark' ? 'text-mirror hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-ink/5 hover:text-ink'
+                  'sticky top-0 z-10 float-right -mr-3 -mt-3 ml-2 flex size-11 items-center justify-center rounded-full text-2xl transition-colors duration-150 sm:-mr-5 sm:-mt-5',
+                  tone === 'dark' ? 'bg-ink/85 text-mirror hover:bg-white/10 hover:text-white' : 'bg-white/85 text-muted hover:bg-ink/5 hover:text-ink'
                 )}
               >
                 ×
