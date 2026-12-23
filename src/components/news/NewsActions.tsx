@@ -68,15 +68,15 @@ export function Reactions({ id, initial, dark = false, quiet = false, onReact, c
     }
   }
   const n = (x: number | undefined) => (x === undefined ? '' : numberFormat('en', { notation: 'compact' }).format(x))
-  const base = twMerge('flex h-10 items-center gap-2 px-3.5 text-[14px] lg:h-9 lg:px-3 lg:text-[13.5px] font-semibold tabular-nums transition-colors duration-150', dark ? 'text-mirror-light hover:text-white' : 'text-ink hover:bg-paper')
+  const base = twMerge('flex h-10 items-center gap-2 px-3.5 max-[379px]:gap-1.5 max-[379px]:px-3 text-[14px] lg:h-9 lg:px-3 lg:text-[13.5px] font-semibold tabular-nums transition-colors duration-150', dark ? 'text-mirror-light hover:text-white' : 'text-ink hover:bg-paper')
   return (
     <div role="group" aria-label="Your reaction" className={twMerge('inline-flex flex-none items-stretch overflow-hidden rounded-full border', dark ? 'border-rule-dark' : 'border-rule-strong', className)}>
-      <button type="button" aria-pressed={mine === 1} aria-label={`Like${counts ? `, ${counts.up} so far` : ''}`} onClick={() => press(1)} data-track="news:like" className={twMerge(base, 'pl-4', mine === 1 && 'bg-ink text-white hover:bg-ink-3')}>
+      <button type="button" aria-pressed={mine === 1} aria-label={`Like${counts ? `, ${counts.up} so far` : ''}`} onClick={() => press(1)} data-track="news:like" className={twMerge(base, 'pl-4 max-[379px]:pl-3', mine === 1 && 'bg-ink text-white hover:bg-ink-3')}>
         <ThumbsUp key={String(mine === 1)} className={twMerge('size-[17px]', mine === 1 && 'pop')} fill={mine === 1 ? 'currentColor' : 'none'} aria-hidden="true" />
         <span aria-hidden="true">{n(counts?.up)}</span>
       </button>
       <span aria-hidden="true" className={twMerge('w-px', dark ? 'bg-rule-dark' : 'bg-rule-strong')} />
-      <button type="button" aria-pressed={mine === -1} aria-label={`Dislike${counts ? `, ${counts.down} so far` : ''}`} onClick={() => press(-1)} data-track="news:dislike" className={twMerge(base, 'pr-4', mine === -1 && 'bg-ink text-white hover:bg-ink-3')}>
+      <button type="button" aria-pressed={mine === -1} aria-label={`Dislike${counts ? `, ${counts.down} so far` : ''}`} onClick={() => press(-1)} data-track="news:dislike" className={twMerge(base, 'pr-4 max-[379px]:pr-3', mine === -1 && 'bg-ink text-white hover:bg-ink-3')}>
         <ThumbsDown key={String(mine === -1)} className={twMerge('size-[17px]', mine === -1 && 'pop')} fill={mine === -1 ? 'currentColor' : 'none'} aria-hidden="true" />
         <span aria-hidden="true">{n(counts?.down)}</span>
       </button>
@@ -204,13 +204,13 @@ export function ActionMenu({ label, items, dark = false, compact = false, classN
         onClick={() => setOpen((o) => !o)}
         className={twMerge(
           'flex items-center justify-center rounded-full transition-colors duration-150',
-          compact ? 'size-8' : 'h-10 gap-2 px-3 text-[14px] font-semibold lg:h-9 lg:text-[13.5px]',
+          compact ? 'size-8' : 'h-10 min-w-10 gap-2 px-3 max-[379px]:px-2.5 text-[14px] font-semibold lg:h-9 lg:text-[13.5px]',
           dark ? 'text-mirror hover:bg-white/10 hover:text-white' : 'text-muted hover:bg-paper hover:text-ink',
           open && (dark ? 'bg-white/10 text-white' : 'bg-paper text-ink')
         )}
       >
         <MoreHorizontal className="size-[18px]" aria-hidden="true" />
-        {!compact && <span>More</span>}
+        {!compact && <span className="max-sm:hidden">More</span>}
       </button>
       {open && (
         <ul
@@ -337,7 +337,7 @@ function BarButton({ label, icon, pressed, onClick, className, hideLabel = false
       aria-pressed={pressed}
       onClick={onClick}
       data-track={`news:${label.toLowerCase().split(' ')[0]}`}
-      className={twMerge('flex h-10 flex-none items-center gap-2 rounded-full px-3 text-[14px] font-semibold lg:h-9 lg:text-[13.5px] text-muted transition-colors duration-150 hover:bg-paper hover:text-ink', pressed && 'text-ink', className)}
+      className={twMerge('flex h-10 min-w-10 flex-none items-center justify-center gap-2 rounded-full px-3 max-[379px]:px-2.5 text-[14px] font-semibold lg:h-9 lg:text-[13.5px] text-muted transition-colors duration-150 hover:bg-paper hover:text-ink', pressed && 'text-ink', className)}
     >
       {icon}
       <span className={hideLabel ? 'sr-only' : 'max-sm:sr-only'}>{label}</span>

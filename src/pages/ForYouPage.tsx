@@ -188,7 +188,7 @@ export function ForYouPage() {
 
 function Header({ streak, newSince, firstVisit, country }: { streak: number; newSince: number; firstVisit: boolean; country: string }) {
   return (
-    <header className="pl-[52px] sm:pl-[64px]">
+    <header className="sm:pl-[64px]">
       <h1 className="font-display text-[clamp(40px,7vw,64px)] font-extrabold leading-[0.95] tracking-[-0.045em] text-ink">For you</h1>
       <p className="mt-3 max-w-[52ch] font-serif text-[18px] leading-[1.45] text-muted">
         {firstVisit
@@ -214,8 +214,8 @@ const MODES: { id: Mode; label: string }[] = [
 
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-4 mt-6 bg-paper/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
-      <div role="tablist" aria-label="Show" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-rule py-2.5 pl-[52px] sm:pl-[64px]">
+    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-6 bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
+      <div role="tablist" aria-label="Show" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-rule py-1.5 sm:py-2.5 sm:pl-[64px]">
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -227,7 +227,7 @@ function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) 
               window.scrollTo({ top: 0 })
             }}
             className={twMerge(
-              'flex-none rounded-full px-3.5 py-1.5 text-[14px] font-semibold transition-colors duration-150',
+              'flex min-h-10 flex-none items-center rounded-full px-3.5 text-[14px] font-semibold transition-colors sm:min-h-0 sm:py-1.5 duration-150',
               mode === m.id ? 'bg-ink text-white' : 'text-muted hover:bg-paper-2 hover:text-ink',
               m.id === 'latest' && 'mr-2'
             )}

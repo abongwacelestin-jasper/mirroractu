@@ -113,7 +113,7 @@ export function StoryPage() {
           <span>{minutes} min read</span>
           <span>{story.updatedAt ? `Updated ${formatDate(story.updatedAt.slice(0, 10), true)}` : 'Compiled'} from {story.src.length} {story.src.length > 1 ? 'sources' : 'source'}</span>
           <span className="flex w-full items-center justify-between gap-2 lg:ml-auto lg:w-auto">
-            <span role="group" aria-label="Text size" className="inline-flex overflow-hidden rounded-full border border-ink">
+            <span role="group" aria-label="Text size" className="inline-flex flex-none overflow-hidden rounded-full border border-ink">
               {(['m', 'l'] as const).map((s) => (
                 <button
                   key={s}
@@ -121,7 +121,7 @@ export function StoryPage() {
                   aria-pressed={size === s}
                   aria-label={s === 'm' ? 'Standard text' : 'Larger text'}
                   onClick={() => setSize(s)}
-                  className={twMerge('px-[13px] py-1.5 font-semibold', s === 'l' ? 'border-l border-ink text-[17px]' : 'text-sm', size === s && 'bg-ink text-white')}
+                  className={twMerge('min-h-10 min-w-10 px-[13px] font-semibold', s === 'l' ? 'border-l border-ink text-[17px]' : 'text-sm', size === s && 'bg-ink text-white')}
                 >
                   A
                 </button>
@@ -131,7 +131,7 @@ export function StoryPage() {
               <button type="button" onClick={() => setCiteOpen(true)} data-track="story:cite" className="flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-[13.5px] font-semibold text-muted transition-colors duration-150 hover:bg-paper hover:text-ink sm:px-3">
                 <Quote className="size-[18px]" aria-hidden="true" /><span className="max-[400px]:sr-only">Cite</span>
               </button>
-              <StoryActions story={story} onShare={() => setShareOpen(true)} className="-mr-2.5 gap-0 sm:gap-1" />
+              <StoryActions story={story} tight onShare={() => setShareOpen(true)} className="-mr-2.5 gap-0 sm:gap-1" />
             </span>
           </span>
         </div>

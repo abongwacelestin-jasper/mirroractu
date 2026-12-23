@@ -288,9 +288,16 @@ export function AnchorAd({ enabled }: { enabled: boolean }) {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  // While the advert is up, the page gets room under it so the footer's last row is not covered.
+  const shown = enabled && scrolled && !closed
+  useEffect(() => {
+    document.documentElement.classList.toggle('anchor-ad-on', shown)
+    return () => document.documentElement.classList.remove('anchor-ad-on')
+  }, [shown])
+
   return (
     <AnimatePresence>
-      {enabled && scrolled && !closed && (
+      {shown && (
         <motion.aside
           aria-label={`Advertisement: ${ad.name}`}
           initial={{ y: 80, opacity: 0 }}

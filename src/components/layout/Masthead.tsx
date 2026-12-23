@@ -150,7 +150,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           }
         }}
       >
-        <Container className={twMerge('flex flex-wrap items-center gap-x-4 pt-2.5 transition-[height] duration-200 ease-out lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9', scrolled ? 'lg:h-[58px]' : 'lg:h-[68px]')}>
+        <Container className={twMerge('flex flex-wrap items-center gap-x-4 pt-1.5 transition-[height] duration-200 ease-out lg:flex-nowrap lg:gap-[22px] lg:pt-0 xl:gap-9', scrolled ? 'lg:h-[58px]' : 'lg:h-[68px]')}>
           <Link to="/" aria-label="MirrorActu, home" onMouseEnter={() => hover(null)} className="mr-auto flex items-center gap-2 sm:gap-2.5 lg:mr-0">
             <Logo className="size-7 sm:size-8" />
             <span aria-hidden="true" className="whitespace-nowrap text-[21px] font-extrabold leading-[0.9] tracking-[-0.035em] sm:text-[26px]">
@@ -194,7 +194,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
               type="button"
               onClick={onSearch}
               aria-label="Search stories"
-              className="flex items-center gap-2.5 rounded-full border border-transparent bg-mirror/12 px-2.5 py-2 text-sm sm:px-3 text-mirror-light transition-colors duration-150 hover:border-mirror hover:text-white xl:min-w-[190px] xl:pl-3.5"
+              className="flex items-center gap-2.5 rounded-full border border-transparent bg-mirror/12 px-2.5 py-2 text-sm max-lg:size-10 max-lg:justify-center max-lg:p-0 sm:px-3 text-mirror-light transition-colors duration-150 hover:border-mirror hover:text-white xl:min-w-[190px] xl:pl-3.5"
             >
               <SearchIcon className="size-[15px] flex-none" />
               <span className="hidden xl:inline">Search stories</span>

@@ -30,10 +30,13 @@ export function StoryActions({
   story,
   canHide = false,
   onShare,
+  tight = false,
   className,
 }: {
   story: Story
   canHide?: boolean
+  /** Icons only on narrow phones, where the row shares its line with other controls. */
+  tight?: boolean
   /** Open a share dialog instead of the device share sheet. */
   onShare?: () => void
   className?: string
@@ -49,6 +52,7 @@ export function StoryActions({
   return (
     <div className={twMerge('flex items-center justify-between gap-1 sm:justify-start sm:gap-2', className)}>
       <Action
+        tight={tight}
         label={isLiked ? 'Liked' : 'Like'}
         pressed={isLiked}
         tone="signal"
@@ -63,6 +67,7 @@ export function StoryActions({
         </span>
       </Action>
       <Action
+        tight={tight}
         label={isSaved ? 'Saved' : 'Save'}
         pressed={isSaved}
         onClick={() => {
@@ -72,7 +77,7 @@ export function StoryActions({
       >
         <Bookmark key={String(isSaved)} className={twMerge('size-[18px]', isSaved && 'pop')} fill={isSaved ? 'currentColor' : 'none'} />
       </Action>
-      <Action label="Share" onClick={() => (onShare ? onShare() : share(story.h, storyPath(story.id)))}>
+      <Action tight={tight} label="Share" onClick={() => (onShare ? onShare() : share(story.h, storyPath(story.id)))}>
         <Share2 className="size-[18px]" />
       </Action>
       {canHide && (
@@ -90,20 +95,20 @@ export function StoryActions({
   )
 }
 
-function Action({ label, pressed, tone, children, ...rest }: { label: string; pressed?: boolean; tone?: 'signal' } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+function Action({ label, pressed, tone, tight, children, ...rest }: { label: string; pressed?: boolean; tone?: 'signal'; tight?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       data-track={`story:${label.toLowerCase()}`}
       className={twMerge(
-        'flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-[13.5px] font-semibold text-muted transition-colors duration-150 hover:bg-paper hover:text-ink sm:px-3',
+        'flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13.5px] font-semibold text-muted transition-colors duration-150 hover:bg-paper hover:text-ink sm:px-3',
         pressed && (tone === 'signal' ? 'text-signal hover:text-signal' : 'text-ink')
       )}
       {...rest}
     >
       {children}
-      <span className="max-[350px]:sr-only">{label}</span>
+      <span className={tight ? 'max-[400px]:sr-only' : 'max-[350px]:sr-only'}>{label}</span>
     </button>
   )
 }
@@ -142,7 +147,7 @@ export function FeedCard({ story }: { story: Story }) {
               toggleFollow(desk)
               toast(`Following ${deskName}. It now leads your feed.`)
             }}
-            className="rounded-full border border-ink px-3 py-1 text-[13px] font-semibold transition-colors duration-150 hover:bg-ink hover:text-white"
+            className="relative rounded-full border border-ink px-3 py-1 text-[13.5px] font-semibold after:absolute after:-inset-y-[6px] after:inset-x-0 transition-colors duration-150 hover:bg-ink hover:text-white"
           >
             Follow
           </button>

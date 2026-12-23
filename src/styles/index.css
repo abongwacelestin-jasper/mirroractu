@@ -389,3 +389,11 @@ body {
     animation: ma-comment-arrive 3.2s var(--ease-out-strong) both;
   }
 }
+
+/* The anchored advert (ads/AdSlot.tsx) sits above the tab bar on phones and tablets; while it is
+   up, the page ends that much lower so nothing is left underneath it. */
+@media (width < 64rem) {
+  html.anchor-ad-on body {
+    padding-bottom: 58px;
+  }
+}
