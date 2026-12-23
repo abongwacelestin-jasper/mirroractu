@@ -35,6 +35,8 @@ const PUBLIC_TOPICS = new Set(['wire', 'trends', 'webtrends', 'content', 'sport'
 PUBLIC_TOPICS.add('weather')
 // Headlines from around the web: a list changed (pages refetch only their own list).
 PUBLIC_TOPICS.add('headlines')
+// Reader polls (server/src/polls): 'poll' says which poll's counts changed, as { t: 'poll', id }.
+PUBLIC_TOPICS.add('poll')
 // Live sport: 'sport.live' carries the matches that just changed (scores, minute, status; no reader
 // data, nothing private), sent at once rather than as a nudge. 'sport-detail': a match centre's
 // stats or timeline were updated.
@@ -75,7 +77,22 @@ setInterval(() => {
   dropped = 0
 }, 500).unref()
 
+// One message per poll per second at most, however many votes arrive.
+const pollPending = new Map<number, NodeJS.Timeout>()
+const pollChanged = (id: number) => {
+  if (pollPending.has(id) || pollPending.size > 200) return
+  pollPending.set(id, setTimeout(() => {
+    pollPending.delete(id)
+    broadcast({ t: 'poll', id, d: { id } } as BusMessage, 'all')
+  }, 1000))
+}
+
 function onMessage(m: BusMessage) {
+  if (m.t === 'poll') {
+    const id = Number((m.d as any)?.id)
+    if (Number.isInteger(id) && id > 0) pollChanged(id)
+    return
+  }
   // A comment appeared or was taken down: only pages showing that story are told, at once,
   // and only its id. The text never travels here (see comments/service.ts).
   if (m.t === 'comments' && typeof (m.d as any)?.storyId === 'string') {
