@@ -7,7 +7,8 @@ import { Link } from 'react-router-dom'
 import { AdSlot } from '@/components/ads/AdSlot'
 import { Feed } from '@/components/feed/Feed'
 import { NearYou } from '@/components/feed/NearYou'
-import { DeskStrip, HappeningRail, YourRail } from '@/components/feed/Rails'
+import { DeskStrip, HappeningRail } from '@/components/feed/Rails'
+import { RightRail } from '@/components/layout/Shell'
 import { LiveWire, MarketTicker } from '@/components/live/LiveFeed'
 import { useMarkets } from '@/live/feed'
 import { LiveHub } from '@/components/live/LiveHub'
@@ -84,10 +85,10 @@ export function HomePage() {
           </Container>
         ) : (
         <Container className="grid gap-y-7 pb-8 pt-6 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
-          <div className="min-w-0 lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5 xl:col-span-7">
             {!fresh && <p className="mb-2 kicker text-signal">Earlier from MirrorActu, {longDate(lead.d)}</p>}
             <Kicker story={lead} dark className="text-sm" />
-            <h1 className="mb-4 mt-3 text-[clamp(32px,3.9vw,60px)] leading-none tracking-[-0.035em] lg:my-[18px] lg:mb-[22px]">
+            <h1 className="mb-4 mt-3 text-[clamp(32px,3.9vw,60px)] xl:text-[clamp(38px,3.2vw,50px)] leading-none tracking-[-0.035em] lg:my-[18px] lg:mb-[22px]">
               <Link to={storyPath(lead.id)} className="decoration-signal decoration-[3px] underline-offset-8 hover:underline">
                 {lead.h}
               </Link>
@@ -103,21 +104,21 @@ export function HomePage() {
             <span className="flex items-center gap-1.5 text-mirror"><i aria-hidden="true" className="hatch inline-block size-2.5" />{lead.un.length} still open</span>
             <span className="ml-auto font-semibold text-signal underline decoration-2 underline-offset-4">See both sides</span>
           </Link>
-          <div className="hidden min-w-0 lg:col-span-4 lg:block lg:border-l lg:border-rule-dark lg:pl-8">
+          <div className="hidden min-w-0 lg:col-span-4 lg:block lg:border-l lg:border-rule-dark lg:pl-8 xl:col-span-5">
             <Ledger confirmed={lead.ok.slice(0, 3)} open={lead.un} dark stacked />
           </div>
-          <aside aria-label="Also leading" className="min-w-0 lg:col-span-3 lg:border-l lg:border-rule-dark lg:pl-8">
-            <p className="mb-1.5 text-sm text-mirror">{fresh ? 'Also leading today' : 'Also from MirrorActu'}</p>
+          <aside aria-label="Also leading" className="min-w-0 lg:col-span-3 lg:border-l lg:border-rule-dark lg:pl-8 xl:col-span-12 xl:grid xl:grid-cols-3 xl:gap-x-6 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-5">
+            <p className="mb-1.5 text-sm text-mirror xl:col-span-3 xl:mb-3">{fresh ? 'Also leading today' : 'Also from MirrorActu'}</p>
             {rail.map((s, i) => (
-              <Link key={s.id} to={storyPath(s.id)} className={`group grid grid-cols-[116px_minmax(0,1fr)] items-start gap-x-3.5 py-4 lg:block lg:py-5 ${i === 0 ? 'pt-2.5' : 'border-t border-rule-dark'}`}>
+              <Link key={s.id} to={storyPath(s.id)} className={`group grid grid-cols-[116px_minmax(0,1fr)] items-start gap-x-3.5 py-4 lg:block lg:py-5 xl:py-0 ${i === 0 ? 'pt-2.5' : 'border-t border-rule-dark xl:border-t-0'}`}>
                 <StoryImage story={s} caption={false} ratio="aspect-[4/3] lg:aspect-[2/1]" className="lg:mb-3.5" />
                 <div>
                   <Kicker story={s} dark />
-                  <h3 className="mt-1.5 text-[18px] leading-[1.16] lg:mt-2 lg:text-[21px]"><Hl>{s.h}</Hl></h3>
+                  <h3 className="mt-1.5 text-[18px] leading-[1.16] lg:mt-2 lg:text-[21px] xl:text-[18px]"><Hl>{s.h}</Hl></h3>
                 </div>
               </Link>
             ))}
-            <LiveWire dark max={3} className="hidden border-t border-rule-dark pt-5 lg:block" />
+            <LiveWire dark max={3} className="hidden border-t border-rule-dark pt-5 lg:block xl:hidden" />
           </aside>
         </Container>
         )}
@@ -156,18 +157,15 @@ export function HomePage() {
           />
         </Container>
       )}
-      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-10 pt-4 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
-        <aside aria-label="Your edition" className="hidden xl:block">
-          <StickyRail offset={92}><YourRail /></StickyRail>
-        </aside>
+      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-10 pt-4 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-1">
         <div className="min-w-0">
           <NearYou />
           <div className="xl:hidden"><DeskStrip /></div>
           <Feed />
         </div>
-        <aside aria-label="Happening now" className="mt-10 lg:mt-0">
-          <StickyRail offset={92} from={1024}><HappeningRail /></StickyRail>
-        </aside>
+        <RightRail aria-label="Happening now" className="mt-10 lg:mt-0" defaults="first" wrap={(c) => <StickyRail offset={92} from={1024}>{c}</StickyRail>}>
+          <HappeningRail />
+        </RightRail>
       </Container>}
 
       <section className="bg-paper py-9 lg:py-12">
@@ -242,10 +240,10 @@ export function HomePage() {
 
       <section className="bg-paper py-9 lg:py-12">
         <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
-          <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6">
+          <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6 xl:col-span-12 xl:max-w-[24em] xl:text-[34px]">
             Every story shows what is confirmed, what is still open, and where it came from.
           </h2>
-          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:grid-cols-3">
+          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:col-span-12 xl:grid-cols-3">
             {[
               ['Sources you can open', 'Up to three per story, each labelled with the part it plays.'],
               ['Editors decide sensitive stories', 'Elections, conflict, health and money claims need a named editor.'],

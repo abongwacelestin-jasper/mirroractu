@@ -397,9 +397,10 @@ export function LiveHub({ surface = 'white' }: { surface?: 'white' | 'paper' }) 
 
   const spans = SPANS[tiles.length] ?? tiles.map(() => 6)
   return (
-    <div className="grid gap-8 lg:grid-cols-12 lg:gap-y-10">
+    // From 1280px the page sits between the shell's two rails: two tiles a row there.
+    <div className="grid gap-8 lg:grid-cols-12 lg:gap-y-10 xl:grid-cols-2 xl:gap-6">
       {tiles.map((t, i) => (
-        <Tile key={t.key} surface={surface} title={t.title} className={SPAN_CLASS[spans[i]] ?? 'lg:col-span-6'}>
+        <Tile key={t.key} surface={surface} title={t.title} className={twMerge(SPAN_CLASS[spans[i]] ?? 'lg:col-span-6', i === tiles.length - 1 && tiles.length % 2 ? 'xl:col-span-2' : 'xl:col-span-1')}>
           {t.body}
         </Tile>
       ))}

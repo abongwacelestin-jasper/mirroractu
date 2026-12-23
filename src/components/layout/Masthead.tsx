@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useWide } from '@/components/layout/Shell'
 import { AnimatePresence, m as motion, useIsPresent, useReducedMotion } from 'framer-motion'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -23,6 +24,8 @@ import { Container, Hl, LiveDot, MonoDate, TextLink, buttonClass } from '@/compo
 
 export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSubscribe: () => void }) {
   const [saved] = useSavedStories()
+  // From SHELL_PX the left rail carries the desks and reader tools, so the masthead leaves them out.
+  const shell = useWide()
   const { reader } = useReader()
   const [country] = useEdition()
   const { openEdition } = useSiteActions()
@@ -126,15 +129,15 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             <WeatherChip country={country.code} />
           </span>
           <nav aria-label="Reader tools" className="flex flex-none gap-5 xl:gap-6">
-            <NavLink to="/saved" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Saved stories{saved.length ? ` (${saved.length})` : ''}</NavLink>
-            <NavLink to="/for-you" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>For you</NavLink>
-            <NavLink to="/trends" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Trends</NavLink>
-            <NavLink to="/brief" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>The Brief</NavLink>
-            <NavLink to="/coming-up" className={({ isActive }) => `hidden hover:text-white xl:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Coming up</NavLink>
-            <NavLink to="/live" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Live data</NavLink>
+            <NavLink to="/saved" className={({ isActive }) => `hover:text-white xl:hidden ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Saved stories{saved.length ? ` (${saved.length})` : ''}</NavLink>
+            <NavLink to="/for-you" className={({ isActive }) => `hidden hover:text-white md:inline xl:hidden ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>For you</NavLink>
+            <NavLink to="/trends" className={({ isActive }) => `hidden hover:text-white md:inline xl:hidden ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Trends</NavLink>
+            <NavLink to="/brief" className={({ isActive }) => `hidden hover:text-white md:inline xl:hidden ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>The Brief</NavLink>
+            <NavLink to="/coming-up" className={({ isActive }) => `hidden hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Coming up</NavLink>
+            <NavLink to="/live" className={({ isActive }) => `hidden hover:text-white md:inline xl:hidden ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Live data</NavLink>
             <NavLink to="/how-we-work" className={({ isActive }) => `hidden hover:text-white xl:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>How we work</NavLink>
             {OFFERS && <NavLink to="/offers" className={({ isActive }) => `hidden hover:text-white md:inline ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>Offers <span className="ml-1 rounded-[3px] bg-mirror/20 px-1 py-px text-[10.5px] font-semibold">Ad</span></NavLink>}
-            <NavLink to="/account" className={({ isActive }) => `hover:text-white ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</NavLink>
+            <NavLink to="/account" className={({ isActive }) => `hover:text-white xl:hidden ${isActive ? 'font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px]' : ''}`}>{reader ? (reader.displayName ?? 'Your account') : 'Sign in'}</NavLink>
           </nav>
         </Container>
       </div>
@@ -161,7 +164,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           {/* The desks. On wide screens every desk that fits is shown and the rest go under "More", so
               the row never runs into the tools beside it, whatever the width, font or language. */}
           <div ref={wrapRef} className="order-last -mx-[18px] mt-1 flex h-10 min-w-0 basis-full sm:-mx-6 lg:order-none lg:mx-0 lg:mt-0 lg:h-full lg:flex-1 lg:basis-auto">
-            <ul ref={navRef} className="no-scrollbar flex min-w-0 overflow-x-auto px-[9px] sm:px-[15px] lg:h-full lg:flex-none lg:overflow-visible lg:px-0">
+            <ul ref={navRef} className="no-scrollbar flex min-w-0 overflow-x-auto px-[9px] sm:px-[15px] lg:h-full lg:flex-none lg:overflow-visible lg:px-0 xl:hidden">
               {CATEGORIES.map((c, i) => (
                 <li key={c.id} data-nav={c.id} className={twMerge('flex', i >= shown && 'lg:hidden')} onMouseEnter={() => hover(c.id)} onFocus={() => (keep(), setMenu(c.id))}>
                   <NavLink
@@ -180,7 +183,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
                 </li>
               ))}
             </ul>
-            {shown < CATEGORIES.length && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} />}
+            {shown < CATEGORIES.length && !shell && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} />}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)}>

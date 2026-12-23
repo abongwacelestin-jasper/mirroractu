@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { RightRail } from '@/components/layout/Shell'
 import { safeHref } from '@/lib/url'
 import { ArrowUpRight, Lock } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -298,7 +299,7 @@ export function NewsPage() {
 
       <Container className="pb-12 pt-6 lg:pb-16 lg:pt-7">
         <div className="grid gap-9 lg:grid-cols-12 lg:gap-x-10">
-          <div className="min-w-0 lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8 xl:col-span-12">
             {/* Not ours, and what the outlet says: one block, the disclosure first. */}
             <section aria-labelledby="outlet-says" className="overflow-hidden rounded-[var(--radius-media)] border border-rule">
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule bg-paper px-4 py-2 sm:px-5">
@@ -367,10 +368,9 @@ export function NewsPage() {
             <Credit list={{ credit: data.credit, fetchedAt: null, stale: false }} className="mt-6" />
           </div>
 
-          <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <RightRail defaults className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" wrap={(c) => <StickyRail offset={124} className="[&>*]:mb-8">{c}</StickyRail>}>
             {/* Follows the scroll: sticks under the masthead and the action bar, or scrolls until its foot shows. */}
-            <StickyRail offset={124} className="[&>*]:mb-8">
-              <AtAGlance facts={facts} note={glanceNote} footer={glanceFooter} className="max-lg:hidden" />
+              <AtAGlance facts={facts} note={glanceNote} footer={glanceFooter} className="max-lg:hidden xl:[&>*]:px-0 xl:[&>div:first-child]:pt-0 xl:[&>div:last-child:not(:first-child)]:bg-transparent xl:[&>div:last-child:not(:first-child)]:pb-0" />
 
               <MostLiked exclude={item.id} />
               <MostDiscussed exclude={item.id} />
@@ -394,8 +394,7 @@ export function NewsPage() {
               <TrendingList max={5} />
 
               <AdSlot format="mpu" slot={2} placement="a headline page from another outlet, right-hand column" />
-            </StickyRail>
-          </aside>
+          </RightRail>
         </div>
       </Container>
 

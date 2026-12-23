@@ -23,6 +23,7 @@ import { Match, hasScore, inPlay, useSport } from '@/live/sport'
 import { Poll, TimelineHeadline, usePolls, useTimeline, votePoll } from '@/live/timeline'
 import { useTrendLevels } from '@/live/trends'
 import { useToast } from '@/components/overlays/Toast'
+import { RightRail, useWide } from '@/components/layout/Shell'
 
 /*
  * For you: one endless column of what is happening, newest first, bent a little towards what this
@@ -54,6 +55,7 @@ export function ForYouPage() {
   const [mode, setMode] = useState<Mode>('for-you')
   const sport = useSport()
   const levels = useTrendLevels()
+  const wide = useWide()
   const talk = useDiscussions('active', 4)
 
   // Where the reader was last time, fixed for this visit so the marker does not move as they read.
@@ -134,14 +136,7 @@ export function ForYouPage() {
 
   return (
     <div className="bg-paper">
-      <Container className="grid gap-x-10 pb-16 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[208px_minmax(0,1fr)_300px]">
-        {/* Left: where to look, and how the timeline is moving. Wide screens only. */}
-        <aside className="hidden xl:block" aria-label="Desks">
-          <div className="sticky top-[82px] space-y-4">
-            <DeskNav mode={mode} setMode={setMode} aff={aff} />
-            <Pulse items={all} />
-          </div>
-        </aside>
+      <Container className="grid gap-x-10 pb-16 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-1">
 
         <div className="min-w-0">
           <Header streak={streak.days} newSince={newSince} firstVisit={!since.current} country={country.name} lastHour={lastHour} outlets={outlets} />
@@ -196,15 +191,15 @@ export function ForYouPage() {
           )}
         </div>
 
-        {/* Right: what is moving on the web, and the reader's say over the mix. */}
-        <aside className="hidden lg:block" aria-label="Your timeline">
-          <div className="sticky top-[82px] space-y-4">
-            <StreakCard days={streak.days} best={streak.best} />
-            <TrendsRail max={5} className="rounded-[10px] bg-white p-4 ring-1 ring-rule" />
-            <div className="xl:hidden"><InterestsCard aff={aff} /></div>
-            <div className="hidden xl:block"><NotOurs small /></div>
-          </div>
-        </aside>
+        {/* Right: how the timeline is moving, the reader's run, their say over the mix, and what
+            is moving on the web. From 1280px it sits in the shell's right rail. */}
+        <RightRail className="hidden lg:block" aria-label="Your timeline" wrap={(c) => <div className="sticky top-[82px] space-y-4">{c}</div>}>
+          <StreakCard days={streak.days} best={streak.best} />
+          {wide && <Pulse items={all} />}
+          {wide && <InterestsCard aff={aff} />}
+          <TrendsRail max={5} className="rounded-[10px] bg-white p-4 ring-1 ring-rule" />
+          {!wide && <InterestsCard aff={aff} />}
+        </RightRail>
       </Container>
     </div>
   )
@@ -247,7 +242,7 @@ const MODES: { id: Mode; label: string }[] = [
 
 function ModeBar({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   return (
-    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule xl:hidden bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
+    <div className="sticky top-[90px] z-20 lg:top-[58px] -mx-[18px] mt-4 border-b border-rule bg-paper/95 px-[18px] backdrop-blur supports-[backdrop-filter]:bg-paper/80 sm:mx-0 sm:px-0">
       <div role="tablist" aria-label="Show" className="no-scrollbar flex snap-x gap-1 overflow-x-auto py-2 pr-10 [mask-image:linear-gradient(to_right,#000_calc(100%-48px),transparent)]">
         {MODES.map((m) => (
           <button
@@ -600,66 +595,6 @@ function Notice({ title, body, children }: { title: string; body: string; childr
 
 /* ---------- The side columns ---------- */
 
-/**
- * The desks as a list, for wide screens: all in view, no scrolling. Each desk also carries the
- * reader's say over the mix (more of it, less of it, or as they read), so there is one list, not two.
- */
-function DeskNav({ mode, setMode, aff }: { mode: Mode; setMode: (m: Mode) => void; aff: ReturnType<typeof useAffinity> }) {
-  const level = (d: string) => aff.scores.desk[d] ?? 0
-  return (
-    <nav aria-label="Show">
-      <ul role="tablist" className="space-y-px">
-        {MODES.map((m) => {
-          const on = mode === m.id
-          const desk = m.id !== 'for-you' && m.id !== 'latest'
-          const v = desk ? level(m.id) : 0
-          const tune = v >= 2 ? 'more' : v <= -2 ? 'less' : 'auto'
-          return (
-            <li key={m.id} className={twMerge('group relative flex items-center', m.id === 'latest' && 'mb-1.5 border-b border-rule pb-1.5')}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => {
-                  setMode(m.id)
-                  window.scrollTo({ top: 0 })
-                }}
-                className={twMerge(
-                  'flex h-8 w-full items-center rounded-full px-3 text-left text-[14px] font-semibold transition-colors duration-150',
-                  on ? 'bg-ink text-white' : 'text-muted hover:bg-paper-2 hover:text-ink',
-                  tune === 'less' && !on && 'text-faint'
-                )}
-              >
-                {m.label}
-              </button>
-              {desk && (
-                <button
-                  type="button"
-                  onClick={() => aff.setDesk(m.id, tune === 'more' ? -6 : tune === 'less' ? 0 : 6)}
-                  title={tune === 'more' ? `Showing more ${m.label}. Tap for less.` : tune === 'less' ? `Showing less ${m.label}. Tap to reset.` : `More ${m.label}`}
-                  aria-label={`${m.label}: ${tune === 'more' ? 'more of it' : tune === 'less' ? 'less of it' : 'as you read'}. Change`}
-                  className={twMerge(
-                    'absolute right-1 flex size-6 items-center justify-center rounded-full text-[12px] transition-[opacity,background-color] duration-150',
-                    tune === 'auto' ? 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100' : 'opacity-100',
-                    tune === 'more' ? 'bg-signal text-ink' : on ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-paper-2 text-muted hover:bg-ink hover:text-white'
-                  )}
-                >
-                  {tune === 'less' ? <Minus className="size-3.5" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />}
-                </button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      <p className="mt-2 px-3 text-[12px] leading-snug text-faint">Use + on a desk to see more of it.</p>
-      {aff.learned && (
-        <button type="button" onClick={aff.reset} className="mt-1 inline-flex items-center gap-1.5 px-3 text-[12px] font-semibold text-muted hover:text-ink">
-          <RotateCcw className="size-3" aria-hidden="true" /> Start again
-        </button>
-      )}
-    </nav>
-  )
-}
 
 /**
  * How fast the timeline is moving: posts per hour over the last twelve hours, from the headlines

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { RightRail } from '@/components/layout/Shell'
 import { safeHref } from '@/lib/url'
 import { eventContext } from '@/lib/track'
 import { Link, Navigate, useParams } from 'react-router-dom'
@@ -100,7 +101,7 @@ export function StoryPage() {
   return (
     <article>
       <div aria-hidden="true" className="fixed left-0 top-0 z-40 h-[3px] bg-signal" style={{ width: `${progress * 100}%` }} />
-      <Container className="pb-12 pt-6 lg:pb-14 lg:pt-9">
+      <Container className="pb-12 pt-6 lg:pb-14 lg:pt-9 xl:pt-0">
         <header className="max-w-[1100px]">
           <TextLink to={sectionPath(section)} className="text-sm">{sectionName}</TextLink>
           <h1 className="rise mb-3 mt-2.5 text-[clamp(30px,4.2vw,56px)] leading-[1.02] tracking-[-0.035em] lg:mb-4 lg:mt-3.5">{story.h}</h1>
@@ -137,7 +138,7 @@ export function StoryPage() {
         </div>
 
         <div className="mt-6 grid gap-10 lg:mt-8 lg:grid-cols-12 lg:gap-x-8">
-          <div className="min-w-0 lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8 xl:col-span-12">
             <StoryImage story={story} eager className="-mx-[18px] mb-6 sm:mx-0 lg:mb-7 [&_figcaption]:px-[18px] sm:[&_figcaption]:px-0" />
             <p className={twMerge('max-w-[34em] leading-[1.5]', large ? 'text-[23px] sm:text-[26px]' : 'text-[19px] sm:text-[22px]')}>{story.what}</p>
 
@@ -230,7 +231,7 @@ export function StoryPage() {
             </nav>
           </div>
 
-          <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
+          <RightRail className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8" defaults>
             <SideBlock title="Editorial record">
               <dl className="grid grid-cols-[auto_1fr] gap-x-[18px] gap-y-[9px] pt-2 text-[14.5px]">
                 <dt className="text-muted">Topic</dt><dd>{story.sub}</dd>
@@ -254,7 +255,7 @@ export function StoryPage() {
             <div className="hidden lg:sticky lg:top-24 lg:block">
               <AdSlot format="halfpage" slot={3} placement={`the ${sectionName} story page, right-hand column`} />
             </div>
-          </aside>
+          </RightRail>
         </div>
       </Container>
       <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} title={story.h} path={storyPath(story.id)} onCopied={(m) => toast(m)} />

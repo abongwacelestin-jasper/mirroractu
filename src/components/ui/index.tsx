@@ -5,7 +5,7 @@ import { twMerge } from 'tailwind-merge'
 /** Page-width container: 1440px max, 40/24/18px gutters. */
 export function Container({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={twMerge('mx-auto w-full max-w-[1440px] px-[18px] sm:px-6 lg:px-10', className)} {...rest}>
+    <div className={twMerge('ma-container mx-auto w-full max-w-[1440px] px-[18px] sm:px-6 lg:px-10', className)} {...rest}>
       {children}
     </div>
   )

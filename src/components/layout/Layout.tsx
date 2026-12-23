@@ -18,6 +18,7 @@ import { LiveAlert, LiveBar } from '@/components/live/LiveFeed'
 import { BrandSplash, PageSkeleton, SkeletonKind } from '@/components/loading/Loading'
 import { Masthead } from '@/components/layout/Masthead'
 import { TabBar } from '@/components/layout/TabBar'
+import { Shell } from '@/components/layout/Shell'
 import { ConsentModal } from '@/components/overlays/ConsentModal'
 import { AppStatusBars, InstallPrompt } from '@/components/overlays/AppPrompts'
 // Not on demand: the translation bar and language offer from the same file show on most visits.
@@ -204,6 +205,7 @@ export function Layout() {
             onQueryChange={(query) => setSearch((s) => ({ ...s, query }))}
             onClose={() => setSearch((s) => ({ ...s, open: false }))}
           />
+          <Shell loading={showSkeleton}>
           <main id="content" tabIndex={-1} className="min-h-[60vh] outline-none" aria-busy={showSkeleton}>
             {/* Pages are code-split: Suspense shows the same skeleton while a page's code downloads. */}
             {showSkeleton ? (
@@ -218,6 +220,7 @@ export function Layout() {
               </Suspense>
             )}
           </main>
+          </Shell>
           <Footer formRef={footerForm} onSearch={actions.openSearch} onTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
 
           <NewsletterModal
