@@ -82,10 +82,10 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
   },
   '/for-you': {
     title: 'For you: the news as it happens, with polls and live scores',
-    description: 'One endless timeline of what is happening now: headlines from every desk, our own reporting, reader polls, live scores and what is trending. It learns what you follow, in your browser only.',
+    description: 'One endless timeline of what is happening now: headlines from every desk, our own reporting, reader polls, live scores and what is trending. It learns what you follow, in your browser, and with your account when you are signed in.',
     keywords: ['latest news', 'news feed', 'live news timeline', 'Africa news today', 'news polls'],
   },
-  '/saved': { title: 'Saved stories', description: 'Stories you have saved on this device.', keywords: [], noindex: true },
+  '/saved': { title: 'Saved stories', description: 'Stories you have saved, on this device and with your account when you are signed in.', keywords: [], noindex: true },
 }
 
 /** Sections: a searchable title, a fuller description than the on-page blurb, and what the desk covers. */

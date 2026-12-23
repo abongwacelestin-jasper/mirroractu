@@ -74,3 +74,9 @@ export async function setBlocked(readerId: number, block: boolean) {
 export const updateReader = (reader: Reader | null) => set({ reader })
 /** The signed-in reader right now, outside React (null when signed out or not yet loaded). */
 export const currentReader = () => state.reader
+/** Told whenever the answer to "who is signed in" changes, outside React (src/lib/sync.ts). */
+export function onReader(fn: (s: ReaderState) => void) {
+  const w = () => fn(state)
+  watchers.add(w)
+  return () => void watchers.delete(w)
+}

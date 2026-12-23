@@ -83,7 +83,7 @@ export function CorrectionModal({ open, storyTitle, onClose }: { open: boolean; 
 
 /**
  * First-visit welcome: pick the desks to follow. Shown once, after the cookie choice, and
- * reopened from "Edit your desks". Choices are stored in this browser only.
+ * reopened from "Edit your desks". Choices are stored in this browser, and with the reader's account while signed in.
  */
 export function WelcomeModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [follows, toggle] = useFollowedSections()
@@ -113,7 +113,7 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: () => 
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Button onClick={onClose}>{follows.length ? `Start reading with ${follows.length} ${follows.length > 1 ? 'desks' : 'desk'}` : 'Start reading'}</Button>
-        <span className="text-[13px] text-mirror">No account needed. Stored in this browser only.</span>
+        <span className="text-[13px] text-mirror">No account needed. Stored in this browser, and with your account if you are signed in.</span>
       </div>
     </Modal>
   )
