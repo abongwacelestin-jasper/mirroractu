@@ -243,6 +243,43 @@ export type Edition = {
   trendsTitle: string
   trends: { label: string; note: string }[]
   unsubscribeUrl: string
+  /**
+   * Headlines from other outlets, when we have few stories of our own. Each is labelled with the
+   * outlet's name and shows only the outlet's own short summary, never the article's text.
+   */
+  outside?: OutsideLine[]
+  /** The date in the header, in the reader's edition's time zone. Default: today, UTC. */
+  date?: string
+}
+
+/** A headline from another outlet: `url` is its page on MirrorActu, `source` the original article. */
+export type OutsideLine = { title: string; outlet: string; summary: string | null; url: string; source: string }
+
+/** At most `max` characters, cut at a word. The outlet's summary is already short; this keeps the email tidy. */
+const clip = (t: string, max: number) => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')}…`)
+
+function outsideBlock(items: OutsideLine[], first: boolean) {
+  if (!items.length) return { html: '', text: [] as string[] }
+  const html =
+    (first ? '' : rule(6)) +
+    kicker('From other newsrooms', C.muted) +
+    small('Headlines from other outlets, not MirrorActu reporting. Each is labelled with the outlet that published it and shows its own short summary; open one for its page, with a link to the original.') +
+    '<div style="height:6px;line-height:6px;font-size:0;">&nbsp;</div>' +
+    items
+      .map(
+        (x) =>
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;"><tr>` +
+          `<td valign="top" width="4" bgcolor="${C.rule}" style="background:${C.rule};font-size:0;line-height:0;">&nbsp;</td>` +
+          `<td valign="top" style="padding:0 0 0 14px;">` +
+          `<p style="margin:0 0 4px;font-family:${MONO};font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:${C.signal};">Reported by ${esc(x.outlet)}</p>` +
+          `<p style="margin:0 0 5px;font-family:${SANS};font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.015em;"><a href="${esc(x.url)}" style="color:${C.ink};text-decoration:none;">${esc(x.title)}</a></p>` +
+          (x.summary ? `<p style="margin:0 0 4px;font-family:${SANS};font-size:14.5px;line-height:1.5;color:${C.muted};">${esc(clip(x.summary, 240))}</p>` : '') +
+          `<p style="margin:0;font-family:${SANS};font-size:13px;line-height:1.5;color:${C.faint};"><a href="${esc(x.source)}" style="color:${C.faint};text-decoration:underline;">Read it at ${esc(x.outlet)}</a></p>` +
+          `</td></tr></table>`
+      )
+      .join('')
+  const text = ['FROM OTHER NEWSROOMS (not MirrorActu reporting)', ...items.flatMap((x) => [`- ${x.title} (${x.outlet})`, ...(x.summary ? [`  ${clip(x.summary, 240)}`] : []), `  ${x.url}`]), '']
+  return { html, text }
 }
 
 export function newsletter(s: Site, e: Edition): Mail {
@@ -279,6 +316,7 @@ export function newsletter(s: Site, e: Edition): Mail {
         )
         .join('')
     : ''
+  const outside = outsideBlock(e.outside ?? [], !lead && !e.intro)
   const trendsHtml = e.trends.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0 22px;"><tr><td bgcolor="${C.ink}" style="background:${C.ink};padding:22px 22px 12px;">` +
       `<p style="margin:0 0 14px;font-family:${MONO};font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:${C.dew};">${esc(e.trendsTitle)}</p>` +
@@ -297,20 +335,21 @@ export function newsletter(s: Site, e: Edition): Mail {
     subject: e.subject,
     html: frame({
       site: s,
-      preheader: lead ? `${lead.st}${rest.length ? ` Plus ${rest.length} more ${rest.length === 1 ? 'story' : 'stories'}.` : ''}` : e.subject,
+      preheader: lead ? `${lead.st}${rest.length ? ` Plus ${rest.length} more ${rest.length === 1 ? 'story' : 'stories'}.` : ''}` : e.outside?.length ? `${e.outside[0].title} (${e.outside[0].outlet}), and more from other newsrooms.` : e.subject,
       why,
-      stamp: longDate(),
+      stamp: e.date ?? longDate(),
       footerLinks: [['Unsubscribe', e.unsubscribeUrl]],
       postal: true,
-      body: (e.intro ? p(esc(e.intro).replace(/\n/g, '<br>'), `font-family:${SERIF};font-size:20px;line-height:1.45;color:${C.ink2};`) + rule(4) + '<div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>' : '') + leadHtml + restHtml + trendsHtml + small(`Something wrong in a story? Open it and use “Report a correction”. We answer every report.`),
+      body: (e.intro ? p(esc(e.intro).replace(/\n/g, '<br>'), `font-family:${SERIF};font-size:20px;line-height:1.45;color:${C.ink2};`) + rule(4) + '<div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>' : '') + leadHtml + restHtml + outside.html + trendsHtml + small(`Something wrong in a story? Open it and use “Report a correction”. We answer every report.`),
     }),
     text: plain(
       [
-        `The morning email, ${longDate()}`,
+        `The morning email, ${e.date ?? longDate()}`,
         '',
         ...(e.intro ? [e.intro, ''] : []),
         ...(lead ? [`${lead.section.toUpperCase()}: ${lead.h}`, lead.st, '', lead.what, '', 'What we know:', ...lead.ok.slice(0, 3).map((t) => `- ${t}`), ...(lead.un.length ? ['Not known yet:', ...lead.un.slice(0, 2).map((t) => `- ${t}`)] : []), '', `Why it matters: ${lead.why}`, `Read it: ${lead.url}`, ''] : []),
         ...(rest.length ? ['ALSO TODAY', ...rest.flatMap((x, i) => [`${i + 2}. ${x.h}`, `   ${x.why}`, `   ${x.url}`]), ''] : []),
+        ...outside.text,
         ...(e.trends.length ? [e.trendsTitle.toUpperCase(), ...e.trends.map((t, i) => `${i + 1}. ${t.label} (${t.note})`), `${s.site}/trends`] : []),
       ],
       why,

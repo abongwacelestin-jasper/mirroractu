@@ -28,6 +28,9 @@
  *                         Anti-spam law in several countries requires one in marketing email.
  *   RESEND_WEBHOOK_SECRET signing secret of a Resend webhook pointed at /api/v1/hooks/resend.
  *                         With it, bounced addresses and spam complaints stop receiving email.
+ *   MORNING_EDITION       "true" sends the morning email by itself, every day at about 06:30 in each
+ *                         edition's time zone (server/src/mail/schedule.ts). Default: off, and the
+ *                         morning email goes out only when an editor sends it from the dashboard.
  *
  * Money
  *   RATES_URL             where exchange rates come from (JSON with a "rates" object, base USD).
@@ -208,6 +211,8 @@ export const config = {
   redisUrl: env.REDIS_URL ?? '',
 
   resendApiKey: env.RESEND_API_KEY ?? '',
+  /** The morning email sends itself each day (mail/schedule.ts). Off unless MORNING_EDITION=true. */
+  morningEdition: /^(true|on|1|yes)$/i.test((env.MORNING_EDITION ?? '').trim()),
   /** Resend's shared test sender only delivers to the Resend account's own address. */
   mailFrom: env.MAIL_FROM || 'MirrorActu <onboarding@resend.dev>',
   mailFromSet: !!env.MAIL_FROM,

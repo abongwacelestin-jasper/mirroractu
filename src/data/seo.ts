@@ -55,6 +55,11 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'How MirrorActu decides what to publish, credits every source, labels what is not yet known, separates advertising from news and corrects its mistakes in the open.',
     keywords: ['editorial standards', 'editorial policy', 'corrections policy', 'news sources', 'fact checking', 'media ethics', 'how news is verified', 'journalism standards', 'advertising policy', 'trust in news'],
   },
+  '/newsletter': {
+    title: 'The morning email: today’s news by 06:30, free',
+    description: 'One email a day at 06:30 in your time zone: what happened, what is confirmed, what is still open and why it matters. Free, with a one-tap unsubscribe.',
+    keywords: ['morning news email', 'daily news newsletter', 'news newsletter', 'morning briefing', 'Africa news newsletter', 'daily news digest', 'free newsletter', 'news by email'],
+  },
   '/legal': {
     title: 'Legal, privacy and contact',
     description: 'Privacy, cookies, terms of use, your data rights, picture credits and how to contact MirrorActu.',

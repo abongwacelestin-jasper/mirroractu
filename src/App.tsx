@@ -134,6 +134,7 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="search" element={<SearchPage />} />
           <Route path="news/:itemId" element={<NewsPage />} />
           <Route path="legal" element={<LegalPage />} />
+          <Route path="newsletter" element={<NewsletterPage />} />
           <Route path="newsletter/:action" element={<NewsletterPage />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="account/:action" element={<AccountPage />} />

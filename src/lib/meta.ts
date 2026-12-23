@@ -51,7 +51,7 @@ export function metaFor(pathname: string, search = ''): PageMeta {
     const q = new URLSearchParams(search).get('q')
     if (q) return page(`“${q}”: search results`, `MirrorActu stories, videos and dates matching “${q}”.`, DEFAULT_IMAGE, 'website', [], true)
   }
-  if (first === 'newsletter') return page(second === 'unsubscribe' ? 'Unsubscribe from the morning email' : 'Your morning email', 'Confirm or stop the MirrorActu morning email.', DEFAULT_IMAGE, 'website', [], true)
+  if (first === 'newsletter' && second) return page(second === 'unsubscribe' ? 'Unsubscribe from the morning email' : 'Your morning email', 'Confirm or stop the MirrorActu morning email.', DEFAULT_IMAGE, 'website', [], true)
   const fixed = STATIC_PAGES[`/${first}`]
   if (fixed && !second) return page(fixed.title, fixed.description, DEFAULT_IMAGE, 'website', fixed.keywords, fixed.noindex)
   const section = getCategory(first)
