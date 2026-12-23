@@ -73,8 +73,8 @@ function List({ list }: { list: WebList }) {
         ))}
       </ol>
       <p className="mt-2.5 text-[12px] text-muted">
-        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{list.credit.name}</a>
-        {list.fetchedAt && <>, updated {ago(list.fetchedAt)}</>}
+        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">{list.credit.name}</a>
+        {list.fetchedAt ? ` (updated ${ago(list.fetchedAt)})` : ''}
       </p>
     </div>
   )
@@ -105,8 +105,8 @@ export function TrendingList({ max = 6 }: { max?: number }) {
         ))}
       </ol>
       <p className="mt-2 text-[12px] text-muted">
-        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]" translate="no">{list.credit.name}</a>
-        {list.fetchedAt && <>, updated {ago(list.fetchedAt)}</>}. Not MirrorActu reporting.
+        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">{list.credit.name}</a>
+        {`${list.fetchedAt ? ` (updated ${ago(list.fetchedAt)})` : ''}. Not MirrorActu reporting.`}
       </p>
     </section>
   )
@@ -159,8 +159,8 @@ export function TrendsRail({ max = 8, className }: { max?: number; className?: s
         ))}
       </ol>
       <p className="mt-1.5 text-[11.5px] text-muted">
-        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal underline-offset-[3px]" translate="no">{list.credit.name}</a>
-        {list.fetchedAt && <>, updated {ago(list.fetchedAt)}</>}. Not MirrorActu reporting.
+        Source: <a href={list.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal underline-offset-[3px]">{list.credit.name}</a>
+        {`${list.fetchedAt ? ` (updated ${ago(list.fetchedAt)})` : ''}. Not MirrorActu reporting.`}
       </p>
     </section>
   )

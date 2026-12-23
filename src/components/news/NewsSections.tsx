@@ -143,7 +143,7 @@ export function WhyNow({ signals, title, country, desk }: { signals: Signal[]; t
               <span className="decoration-signal decoration-2 underline-offset-4 group-hover:underline" translate="no">{s.title}</span>
               <ArrowUpRight className="mt-0.5 size-4 flex-none text-muted" aria-hidden="true" />
             </a>
-            <p className="mt-0.5 text-[12px] text-muted">{s.note} · Source: <a href={s.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2" translate="no">{s.credit.name}</a></p>
+            <p className="mt-0.5 text-[12px] text-muted">{`${s.note} · Source: `}<a href={s.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2">{s.credit.name}</a></p>
           </li>
         ))}
         {money && <li className="bg-white px-3.5 py-3">{money}</li>}

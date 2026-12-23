@@ -185,7 +185,7 @@ function Account() {
 
   return (
     <>
-      <PageHeader title="Your account" intro={reader.displayName ? <>Signed in as <span translate="no">{reader.displayName}</span>.</> : 'Choose a display name to start commenting.'} />
+      <PageHeader title="Your account" intro={reader.displayName ? <>Signed in as<span translate="no">{` ${reader.displayName}`}</span>.</> : 'Choose a display name to start commenting.'} />
       <Container className="py-8 lg:py-10">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-x-8">
           <div className="min-w-0 lg:col-span-7">
@@ -244,7 +244,7 @@ function MyComment({ comment: c, highlight, onChanged }: { comment: Mine; highli
         <span className="text-muted">{timeAgo(c.createdAt)}</span>
         <span className="min-w-0 text-muted">
           on <Link to={c.status === 'published' ? `${c.page.path}?c=${c.id}#c${c.id}` : c.page.path} className="underline underline-offset-2 hover:text-ink">{c.page.title}</Link>
-          {c.page.kind === 'headline' && <span>{c.page.outlet ? <>, a headline from <span translate="no">{c.page.outlet}</span></> : ', a headline from another outlet'}</span>}
+          {c.page.kind === 'headline' && <span>{c.page.outlet ? <>, a headline from<span translate="no">{` ${c.page.outlet}`}</span></> : ', a headline from another outlet'}</span>}
         </span>
       </p>
       <p className="mt-1.5 whitespace-pre-wrap break-words text-[15.5px] leading-relaxed">{c.body}</p>

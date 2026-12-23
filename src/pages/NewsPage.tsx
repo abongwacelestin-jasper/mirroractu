@@ -179,7 +179,7 @@ export function NewsPage() {
     { term: 'Coverage', value: outlets > 1 ? `${outlets} outlets reporting this` : 'Only this outlet so far' },
   ]
   const share = () => shareOrOpen(item.title, `/news/${item.id}`, () => setShareOpen(true))
-  const glanceNote = <>From <span translate="no">{outlet}</span>’s page</>
+  const glanceNote = `From ${outlet}’s page`
   const glanceFooter = <button type="button" onClick={() => setCiteOpen(true)} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">Cite the original article</button>
 
   return (
@@ -245,11 +245,11 @@ export function NewsPage() {
                   data-track="headline:out"
                   className="group inline-flex items-center justify-center gap-2 rounded-full bg-signal py-2.5 pl-5 pr-4 text-[15px] font-semibold text-ink transition-colors duration-150 hover:bg-signal-hover"
                 >
-                  <span>Read the full story at <span translate="no">{outlet}</span></span>
+                  <span>Read the full story at<span translate="no">{` ${outlet}`}</span></span>
                   <ArrowUpRight className="size-[17px] transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
                 </a>
                 {meta?.paywalled ? (
-                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-white"><Lock className="size-3.5 text-signal" aria-hidden="true" /> Paywalled at <span translate="no">{outlet}</span>: you may need a subscription.</span>
+                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-white"><Lock className="size-3.5 text-signal" aria-hidden="true" /> {`Paywalled at ${outlet}: you may need a subscription.`}</span>
                 ) : (
                   <span className="text-[12.5px] text-mirror">Opens {domain ?? 'their site'} in a new tab.</span>
                 )}
@@ -262,7 +262,7 @@ export function NewsPage() {
                   <HeadlineImage h={item} ratio="aspect-[16/10]" dark eager credit={false} className="rounded-none sm:rounded-[var(--radius-media)]" />
                 </a>
                 <figcaption className="mt-1.5 px-[18px] text-[12px] text-mirror sm:px-0">
-                  Image: <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-signal decoration-2 underline-offset-[3px] hover:text-white" translate="no">{outlet}</a>, shown from {outlet}’s own site.
+                  Image: <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-signal decoration-2 underline-offset-[3px] hover:text-white">{outlet}</a>{` (shown from ${outlet}’s own site)`}
                 </figcaption>
               </figure>
             )}
@@ -304,7 +304,7 @@ export function NewsPage() {
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-rule bg-paper px-4 py-2 sm:px-5">
                 <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink"><OtherMark /> Not MirrorActu reporting</p>
                 <h2 id="outlet-says" className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold tracking-normal text-muted">
-                  <OutletIcon h={item} size={14} /> <span>What <span translate="no">{outlet}</span> says</span>
+                  <OutletIcon h={item} size={14} /> <span>{`What ${outlet} says`}</span>
                 </h2>
               </div>
               <div className="px-4 pb-3.5 pt-4 sm:px-5">
@@ -314,12 +314,11 @@ export function NewsPage() {
                   </blockquote>
                 ) : (
                   <p className="max-w-[52ch] font-serif text-[18px] leading-[1.5] text-muted sm:text-[19px]">
-                    <span translate="no">{outlet}</span> shared its headline without a summary. The full story, with everything the outlet reported, is on {domain ?? 'its site'}.
+                    {`${outlet} shared its headline without a summary. The full story, with everything the outlet reported, is on ${domain ?? 'its site'}.`}
                   </p>
                 )}
                 <p className="mt-3 text-[12.5px] leading-[1.5] text-muted">
-                  This is {outlet}’s headline{summary ? ' and its own short summary, as they published them' : ', as they published it'}
-                  {summary && details?.publisher.description && details.publisher.description !== item.description ? ' (the summary is the preview on its page)' : ''}. We have not checked it.{' '}
+                  {`This is ${outlet}’s headline${summary ? ' and its own short summary, as they published them' : ', as they published it'}${summary && details?.publisher.description && details.publisher.description !== item.description ? ' (the summary is the preview on its page)' : ''}. We have not checked it. `}
                   <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">The full story is at {outlet}</a>.{' '}
                   <Link to="/how-we-work" className="font-semibold text-ink underline decoration-rule-strong decoration-2 underline-offset-[3px] hover:decoration-signal">How we work</Link>
                 </p>

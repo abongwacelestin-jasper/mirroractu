@@ -613,7 +613,7 @@ function Side({ go, pool, short = false }: { go: (q: string) => void; pool: Head
               </li>
             ))}
           </ol>
-          <p className="mt-2 text-[12px] text-muted">From <a href={google.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-2">{google.credit.name}</a>{google.at ? `, updated ${ago(google.at)}` : ''}. Tap one to search our headlines for it.</p>
+          <p className="mt-2 text-[12px] text-muted">From <a href={google.credit.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-2">{google.credit.name}</a>{`${google.at ? ` (updated ${ago(google.at)})` : ''}. Tap one to search our headlines for it.`}</p>
         </section>
       )}
     </div>
