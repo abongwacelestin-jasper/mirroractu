@@ -58,7 +58,7 @@ export function TrendsPage() {
       />
 
       {/* The ladder: your country, your region, the world */}
-      {ownTrends && <div className="sticky top-[calc(96px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
+      {ownTrends && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] border-b border-rule bg-white lg:top-[calc(68px+var(--safe-top))]">
         <Container className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5">
           <div role="tablist" aria-label="Where" className="no-scrollbar flex min-w-0 gap-2 overflow-x-auto">
             {levels.map((l) => (
@@ -68,14 +68,14 @@ export function TrendsPage() {
                 type="button"
                 aria-selected={l.level === level.level}
                 onClick={() => setPicked(l.level)}
-                className="flex flex-none items-center gap-2 whitespace-nowrap rounded-full border border-rule px-4 py-2 text-[14.5px] font-semibold transition-colors duration-150 hover:border-ink aria-selected:border-ink aria-selected:bg-ink aria-selected:text-white"
+                className="flex flex-none items-center gap-2 whitespace-nowrap min-h-10 rounded-full border border-rule px-4 py-2 text-[14.5px] font-semibold transition-colors duration-150 hover:border-ink aria-selected:border-ink aria-selected:bg-ink aria-selected:text-white"
               >
                 {l.level === 'country' ? <MapPin className="size-4" /> : l.level === 'region' ? <Map className="size-4" /> : <Globe className="size-4" />}
                 {l.level === 'global' ? 'Global' : l.name}
               </button>
             ))}
           </div>
-          <button type="button" onClick={openEdition} className="whitespace-nowrap text-[13.5px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
+          <button type="button" onClick={openEdition} className="min-h-10 whitespace-nowrap text-[13.5px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
             {country.code === 'INT' ? 'Choose your country' : `Not in ${country.name}? Change`}
           </button>
         </Container>
@@ -106,14 +106,14 @@ export function TrendsPage() {
           </ol>
         </div>
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <div className="space-y-8 lg:sticky lg:top-[92px]">
+          <div className="grid gap-8 md:grid-cols-2 md:items-start lg:sticky lg:top-[92px] lg:block lg:space-y-8">
             {activeNow.length > 0 && <div className="border-t-2 border-ink pt-3">
               <h2 className="mb-2 text-base tracking-normal">Active on the wire now</h2>
               <ul>
                 {activeNow.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 border-b border-rule py-2.5 text-[15px]">
-                    <a href={`#trend-${t.id}`} className="font-semibold decoration-signal decoration-2 underline-offset-4 hover:underline">{t.label}</a>
-                    <span className="text-[12.5px] text-muted tabular-nums"><CountUp value={t.wireCount} /> updates</span>
+                    <a href={`#trend-${t.id}`} className="-my-2.5 py-2.5 font-semibold decoration-signal decoration-2 underline-offset-4 hover:underline">{t.label}</a>
+                    <span className="text-[12.5px] text-muted tabular-nums"><CountUp value={t.wireCount} /> {t.wireCount === 1 ? 'update' : 'updates'}</span>
                   </li>
                 ))}
               </ul>
@@ -196,13 +196,13 @@ function TrendRow({ trend, place }: { trend: Trend; place?: string }) {
   const { openSearch } = useSiteActions()
   const lead = trend.stories[0]
   return (
-    <li id={`trend-${trend.id}`} data-reveal className="grid scroll-mt-28 grid-cols-[44px_minmax(0,1fr)_96px] items-start gap-x-3 border-b border-rule py-4 sm:grid-cols-[64px_minmax(0,1fr)_150px] sm:gap-x-5">
+    <li id={`trend-${trend.id}`} data-reveal className="grid scroll-mt-28 grid-cols-[36px_minmax(0,1fr)_80px] items-start gap-x-3 min-[400px]:grid-cols-[44px_minmax(0,1fr)_96px] border-b border-rule py-4 sm:grid-cols-[64px_minmax(0,1fr)_150px] sm:gap-x-5">
       <div>
-        <span className="block text-[38px] font-extrabold leading-[0.85] tracking-[-0.05em] tabular-nums sm:text-[50px]">{trend.rank}</span>
+        <span className="block text-[34px] font-extrabold leading-[0.85] min-[400px]:text-[38px] tracking-[-0.05em] tabular-nums sm:text-[50px]">{trend.rank}</span>
         <span className="mt-1.5 block"><Moved n={trend.moved} /></span>
       </div>
       <div className="min-w-0">
-        <h2 className="text-[22px] leading-tight sm:text-[26px]">
+        <h2 className="text-[21px] leading-tight min-[400px]:text-[22px] sm:text-[26px]">
           <button type="button" onClick={() => openSearch(trend.query)} className="text-left decoration-signal decoration-2 underline-offset-[5px] hover:underline">{trend.label}</button>
         </h2>
         <div className="mt-1"><TrendMeta trend={trend} place={place} /></div>

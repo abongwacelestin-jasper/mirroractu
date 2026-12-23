@@ -64,7 +64,7 @@ export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => v
 
       <div className="mt-5 flex flex-wrap items-center gap-4">
         <ButtonLink to="/trends" onClick={onClose}>See all trends</ButtonLink>
-        <button type="button" onClick={onClose} className="text-[14px] text-muted hover:text-ink">Not now</button>
+        <button type="button" onClick={onClose} className="min-h-10 px-1 text-[14px] text-muted hover:text-ink">Not now</button>
       </div>
     </Modal>
   )

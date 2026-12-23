@@ -111,18 +111,18 @@ export function SignInDialog({ open, onClose, next, reason }: { open: boolean; o
           <label htmlFor="ma-signin-email" className="mt-5 block text-sm font-semibold">Email address</label>
           <input id="ma-signin-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5 w-full border border-ink/35 bg-white px-3 py-2.5 text-[15px]" />
           <label className="mt-4 flex gap-3 text-[14.5px]">
-            <input type="checkbox" checked={over18} onChange={(e) => setOver18(e.target.checked)} className="mt-1 size-4 flex-none accent-ink" />
+            <input type="checkbox" checked={over18} onChange={(e) => setOver18(e.target.checked)} className="mt-0.5 size-5 flex-none accent-ink" />
             <span>I am 18 or over.</span>
           </label>
           <label className="mt-2.5 flex gap-3 text-[14.5px]">
-            <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1 size-4 flex-none accent-ink" />
+            <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5 size-5 flex-none accent-ink" />
             <span>
               I accept the <Link to="/legal" target="_blank" className="font-semibold underline decoration-signal underline-offset-2">terms and privacy notice</Link> and the{' '}
               <Link to="/community" target="_blank" className="font-semibold underline decoration-signal underline-offset-2">community guidelines</Link>.
             </span>
           </label>
           <label className="mt-2.5 flex gap-3 text-[14.5px] text-muted">
-            <input type="checkbox" checked={subscribe} onChange={(e) => setSubscribe(e.target.checked)} className="mt-1 size-4 flex-none accent-ink" />
+            <input type="checkbox" checked={subscribe} onChange={(e) => setSubscribe(e.target.checked)} className="mt-0.5 size-5 flex-none accent-ink" />
             <span>Also send me the morning email. (We send a separate email to confirm.)</span>
           </label>
           <button type="submit" disabled={state === 'sending'} className={buttonClass({ className: 'mt-5 disabled:opacity-60' })}>

@@ -123,7 +123,7 @@ export function AdSlot({
         <button
           type="button"
           onClick={() => openAdInfo({ sponsor: google ? 'An advertiser chosen by Google' : ad.name, sample: !google && DEMO, format: spec.name, size: spec.size, placement, onHide: () => setHidden(true) })}
-          className="ml-auto flex flex-none items-center gap-1.5 whitespace-nowrap text-[12.5px] font-semibold text-muted transition-colors duration-150 hover:text-ink"
+          className="-my-2.5 ml-auto flex min-h-10 flex-none items-center gap-1.5 whitespace-nowrap text-[12.5px] font-semibold text-muted transition-colors duration-150 hover:text-ink"
         >
           <span aria-hidden="true" className="flex size-4 items-center justify-center rounded-full border border-current font-serif text-[11px] italic leading-none">i</span>
           About this advert
@@ -323,11 +323,11 @@ export function AnchorAd({ enabled }: { enabled: boolean }) {
             type="button"
             onClick={() => openAdInfo({ sponsor: ad.name, sample: DEMO, format: 'Anchor', size: '320 × 50', placement: 'the bottom edge of the screen, phones and tablets', onHide: () => setClosed(true) })}
             aria-label="About this advert"
-            className="flex w-9 flex-none items-center justify-center font-serif text-[15px] italic opacity-80 hover:opacity-100"
+            className="flex w-10 flex-none items-center justify-center font-serif text-[15px] italic opacity-80 hover:opacity-100"
           >
             i
           </button>
-          <button type="button" onClick={() => setClosed(true)} aria-label="Close advert" className="flex w-10 flex-none items-center justify-center text-xl opacity-80 hover:opacity-100">
+          <button type="button" onClick={() => setClosed(true)} aria-label="Close advert" className="flex w-11 flex-none items-center justify-center text-xl opacity-80 hover:opacity-100">
             ×
           </button>
         </motion.aside>

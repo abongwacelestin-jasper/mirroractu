@@ -70,7 +70,7 @@ export function HousePromo({ enabled }: { enabled: boolean }) {
           animate={{ y: 0 }}
           exit={{ y: '110%' }}
           transition={{ duration: reduce ? 0 : 0.42, ease: EASE }}
-          className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[56] overflow-hidden bg-ink text-white shadow-[0_-24px_60px_-20px_rgba(14,20,36,.7)] sm:inset-x-auto sm:left-5 sm:w-[400px] sm:border sm:border-mirror/30 lg:bottom-5"
+          className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[56] max-h-[calc(100dvh-76px-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain bg-ink text-white shadow-[0_-24px_60px_-20px_rgba(14,20,36,.7)] sm:inset-x-auto sm:left-5 sm:w-[400px] sm:border sm:border-mirror/30 lg:bottom-5"
         >
           {/* The signal axis sweeps across the top as the panel lands. */}
           <motion.div
@@ -100,11 +100,11 @@ export function HousePromo({ enabled }: { enabled: boolean }) {
               >
                 {promo.cta}
               </Button>
-              <button type="button" onClick={close} className="text-[13.5px] text-mirror hover:text-white">Not now</button>
+              <button type="button" onClick={close} className="min-h-10 px-1 text-[13.5px] text-mirror hover:text-white">Not now</button>
             </motion.div>
             <p className="mt-4 kicker text-faint">From MirrorActu · not a paid advert</p>
           </div>
-          <button type="button" onClick={close} aria-label="Close" className="absolute right-2 top-3 flex size-9 items-center justify-center rounded-full text-xl text-mirror hover:bg-white/10 hover:text-white">
+          <button type="button" onClick={close} aria-label="Close" className="absolute right-1 top-2 flex size-11 items-center justify-center rounded-full text-2xl text-mirror hover:bg-white/10 hover:text-white">
             ×
           </button>
         </motion.aside>

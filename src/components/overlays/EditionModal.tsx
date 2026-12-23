@@ -47,7 +47,7 @@ export function EditionModal({ open, onClose }: { open: boolean; onClose: () => 
                 setCountry(c.code)
                 toast(`Edition set to ${c.name}`)
               }}
-              className="flex items-baseline justify-between gap-2 border border-rule px-3 py-2 text-left text-[14.5px] transition-colors duration-150 hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
+              className="flex min-h-11 items-center justify-between gap-2 border border-rule px-3 py-2 text-left text-[14.5px] transition-colors duration-150 hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
             >
               <span className="truncate font-semibold">{c.name}</span>
               {n > 0 && <span className="flex-none text-[12px] tabular-nums opacity-70">{n}</span>}
@@ -74,7 +74,7 @@ export function EditionModal({ open, onClose }: { open: boolean; onClose: () => 
               setLanguage(l.code)
             }}
             className={twMerge(
-              'rounded-full border border-rule px-3.5 py-1.5 text-[14.5px] font-semibold transition-colors duration-150 hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white'
+              'min-h-10 rounded-full border border-rule px-3.5 py-1.5 text-[14.5px] font-semibold transition-colors duration-150 hover:border-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white'
             )}
           >
             {l.native}
@@ -82,7 +82,7 @@ export function EditionModal({ open, onClose }: { open: boolean; onClose: () => 
           </button>
         ))}
         {!allLangs && (
-          <button type="button" onClick={() => setAllLangs(true)} className="px-2 py-1.5 text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
+          <button type="button" onClick={() => setAllLangs(true)} className="min-h-10 px-2 py-1.5 text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
             All {LANGUAGES.length} languages
           </button>
         )}
@@ -167,7 +167,7 @@ export function LanguageOffer({ enabled }: { enabled: boolean }) {
           exit={{ y: '110%' }}
           transition={{ duration: reduce ? 0 : 0.4, ease: [0.23, 1, 0.32, 1] }}
           translate="no"
-          className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[57] border-t-[3px] border-signal bg-white p-5 text-ink shadow-[0_-24px_60px_-20px_rgba(14,20,36,.55)] sm:inset-x-auto sm:left-5 sm:w-[420px] sm:border sm:border-t-[3px] sm:border-rule sm:border-t-signal lg:bottom-5"
+          className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[57] max-h-[calc(100dvh-76px-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain border-t-[3px] border-signal bg-white p-5 text-ink shadow-[0_-24px_60px_-20px_rgba(14,20,36,.55)] sm:inset-x-auto sm:left-5 sm:w-[420px] sm:border sm:border-t-[3px] sm:border-rule sm:border-t-signal lg:bottom-5"
         >
           <p className="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
             <Languages className="size-4" /> {country.code === 'INT' ? 'Your language' : `You are reading from ${country.name}`}
@@ -200,7 +200,7 @@ export function LanguageOffer({ enabled }: { enabled: boolean }) {
               dismiss()
               openEdition()
             }}
-            className="mt-3 text-[13px] font-semibold text-muted underline underline-offset-2 hover:text-ink"
+            className="mt-1.5 min-h-10 text-left text-[13.5px] font-semibold text-muted underline underline-offset-2 hover:text-ink"
           >
             Another language, or not in {country.code === 'INT' ? 'the right place' : country.name}?
           </button>
