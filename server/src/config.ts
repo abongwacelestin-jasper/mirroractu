@@ -85,6 +85,20 @@
  *   TV_LISTINGS           "on" fetches listings and shows them. Anything else: nothing fetched or shown
  *   TV_COUNTRIES          editions to fetch, comma separated, e.g. "GB,US,ZA". Default: every edition
  *
+ * Flights (server/src/flights): the live Flights page. Positions and flights from OpenSky Network
+ * (opensky-network.org), fetched by the API only, for Kigali always and other airports while
+ * readers look at them. Works without an account (400 credits a day per bucket, per IP address);
+ * a free account gives 4,000.
+ *   FLIGHTS               "off" stops all fetching (boards then show what is stored)    (on)
+ *   OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET   an OpenSky API client (Account page, OAuth2
+ *                         client credentials). Optional: without them requests are anonymous
+ *   OPENSKY_STATES_BUDGET   credits a day for live positions        (380 anonymous, 3800 with an account)
+ *   OPENSKY_FLIGHTS_BUDGET  credits a day for departures/arrivals   (360 anonymous, 3800 with an account)
+ *   TRAVELPAYOUTS_TOKEN   Travelpayouts (Aviasales Data API) token. Without it no fares are shown
+ *   TRAVELPAYOUTS_MARKER  our Travelpayouts partner id, added to booking links
+ *   FARES_CURRENCY        currency for fares, e.g. usd, eur                               (usd)
+ *   FARES_TTL_H           hours before fares from an airport are asked again              (6)
+ *
  * Reader accounts and comments (server/src/readers, server/src/comments)
  *   COMMENTS              "off" hides comments everywhere and stops new ones            (on)
  *   COMMENTS_POSTING      who may post: "readers" (any signed-in reader) or "subscribers"
@@ -269,6 +283,23 @@ export const config = {
     on: /^(on|true|1|yes)$/i.test((env.TV_LISTINGS ?? '').trim()),
     countries: (env.TV_COUNTRIES ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)),
   },
+  /** The live Flights page (server/src/flights): OpenSky Network, and fares when a provider is configured. */
+  flights: (() => {
+    const clientId = (env.OPENSKY_CLIENT_ID ?? '').trim()
+    const clientSecret = (env.OPENSKY_CLIENT_SECRET ?? '').trim()
+    const account = !!(clientId && clientSecret)
+    return {
+      on: !/^(off|false|0|no)$/i.test((env.FLIGHTS ?? '').trim()),
+      clientId,
+      clientSecret,
+      statesBudget: int('OPENSKY_STATES_BUDGET', account ? 3800 : 380),
+      flightsBudget: int('OPENSKY_FLIGHTS_BUDGET', account ? 3800 : 360),
+      travelpayoutsToken: (env.TRAVELPAYOUTS_TOKEN ?? '').trim(),
+      travelpayoutsMarker: (env.TRAVELPAYOUTS_MARKER ?? '').trim(),
+      faresCurrency: /^[a-z]{3}$/i.test((env.FARES_CURRENCY ?? '').trim()) ? env.FARES_CURRENCY!.trim().toLowerCase() : 'usd',
+      faresTtlH: int('FARES_TTL_H', 6),
+    }
+  })(),
   /** News leads for the dashboard (server/src/leads). Each provider is off without its key. */
   leads: {
     /** NewsData.io. */
