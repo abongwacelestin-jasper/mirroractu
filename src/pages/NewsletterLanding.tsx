@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { EmailField, subscribe } from '@/components/layout/Footer'
+import { EmailField, SUBSCRIBED, subscribe } from '@/components/layout/Footer'
 import { NotOurs, OtherMark } from '@/components/feed/Headlines'
 import { Container, TextLink } from '@/components/ui'
 import { STORIES, categoryName, newestFirst, storyPath } from '@/data'
@@ -147,7 +147,7 @@ function SignUp() {
         setState('busy')
         const result = await subscribe(email, 'newsletter-page')
         setMessage(result)
-        setState(result.startsWith('Check your inbox') ? 'done' : 'error')
+        setState(result === SUBSCRIBED ? 'done' : 'error')
       }}
     >
       <EmailField value={email} onChange={setEmail} submitLabel="Sign up" />

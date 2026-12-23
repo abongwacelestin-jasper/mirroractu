@@ -3,7 +3,7 @@ import { AnimatePresence, m as motion } from 'framer-motion'
 
 import { CATEGORIES } from '@/data'
 import { useFollowedSections, useStoredValue } from '@/lib/store'
-import { EmailField, subscribe } from '@/components/layout/Footer'
+import { EmailField, SUBSCRIBED, subscribe } from '@/components/layout/Footer'
 import { Logo } from '@/components/brand/Logo'
 import { CorrectionForm } from '@/components/overlays/CorrectionForm'
 import { Modal } from '@/components/overlays/Modal'
@@ -47,7 +47,7 @@ export function NewsletterModal({ open, onClose }: { open: boolean; onClose: () 
               e.preventDefault()
               const result = await subscribe(email, 'modal')
               setMessage(result)
-              setState(result.startsWith('Thank you') ? 'done' : 'error')
+              setState(result === SUBSCRIBED ? 'done' : 'error')
             }}
           >
             <EmailField value={email} onChange={setEmail} />

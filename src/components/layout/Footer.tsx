@@ -195,12 +195,16 @@ const storedCountry = () => {
   }
 }
 
-/** Sign an address up for the morning email. Returns the sentence to show the reader. */
+/** What subscribe() returns when the sign-up went through. Compare with this, not with the wording. */
+export const SUBSCRIBED =
+  'Check your inbox. If this address is new we have sent a confirmation email: open it and press “Confirm my address”. If you were already subscribed, we have emailed you to say so. It can take a minute, and may be in your spam folder.'
+
+/** Sign an address up for the morning email. Returns the sentence to show the reader (SUBSCRIBED on success). */
 export async function subscribe(email: string, source: string): Promise<string> {
   if (!/^\S+@\S+\.\S+$/.test(email.trim())) return 'Enter an email address such as name@example.com.'
   try {
     await api('/subscribe', { body: { email: email.trim(), source, country: storedCountry(), lang: document.documentElement.lang || 'en' } })
-    return 'Check your inbox. If this address is new we have sent a confirmation email: open it and press “Confirm my address”. If you were already subscribed, we have emailed you to say so. It can take a minute, and may be in your spam folder.'
+    return SUBSCRIBED
   } catch (e) {
     return e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
   }

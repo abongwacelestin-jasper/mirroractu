@@ -49,6 +49,8 @@ import { startLeads } from './leads/engine'
 // Headlines from around the web (public, from GNews)
 import { headlinesRoutes } from './headlines/routes'
 import { startHeadlines } from './headlines/engine'
+import { startMorningEdition } from './mail/schedule'
+import { pruneOld } from './prune'
 
 checkConfig()
 startCache()
@@ -250,6 +252,9 @@ await startLeads()
 // Headlines from around the web (server/src/headlines)
 await startHeadlines()
 
+// The morning email, sent on its own each day when MORNING_EDITION=true (server/src/mail/schedule.ts)
+startMorningEdition(app.log)
+
 // Housekeeping: drop expired sessions, and readership events after 90 days. A minute after
 // start, then hourly, on one instance only.
 async function housekeeping() {
@@ -264,6 +269,7 @@ async function housekeeping() {
     ['unconfirmed subscribers', "DELETE FROM subscribers WHERE status = 'pending' AND confirm_sent_at < now() - interval '30 days'", []],
   ]
   for (const [what, sql, params] of jobs) await q(sql, params).catch((e) => app.log.warn(`Housekeeping: could not remove ${what}: ${e?.message ?? e}`))
+  await pruneOld()
 }
 const runHousekeeping = () => void housekeeping().catch((e) => app.log.warn(`Housekeeping failed: ${e?.message ?? e}`))
 timers.push(setTimeout(runHousekeeping, 60_000).unref(), setInterval(runHousekeeping, 3600_000).unref())
