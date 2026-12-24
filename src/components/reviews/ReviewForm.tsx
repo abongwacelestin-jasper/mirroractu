@@ -95,7 +95,7 @@ export function ReviewForm({ initial, rating: ratingProp, onRating, hideStars = 
           <p id={`${id}-q`} className={compact ? 'text-[15px] font-semibold' : 'text-[17px] font-semibold'}>How would you rate MirrorActu?</p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3">
             <StarInput value={rating} onChange={(n) => { setRating(n); setError('') }} label="Your rating of MirrorActu" />
-            <p aria-hidden="true" className="min-h-5 text-[14.5px] font-semibold capitalize text-signal-deep">{rating ? STAR_WORDS[rating - 1] : ''}</p>
+            <p aria-hidden="true" className="min-h-5 text-[14.5px] font-semibold text-signal-deep first-letter:uppercase">{rating ? STAR_WORDS[rating - 1] : ''}</p>
           </div>
         </div>
       )}
