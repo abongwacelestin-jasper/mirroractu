@@ -16,9 +16,11 @@ import { MirrorStar, StarInput } from './Stars'
  * signed in can fill it in; pressing the button keeps what they wrote in this browser, opens
  * the sign-in dialog, and sends it as soon as they are signed in.
  */
-export function ReviewForm({ initial, rating: ratingProp, onRating, hideStars = false, onSaved, onCancel, compact = false }: {
+export function ReviewForm({ initial, startRating, rating: ratingProp, onRating, hideStars = false, onSaved, onCancel, compact = false }: {
   /** The reader's existing review, when editing */
   initial?: ReviewInput | null
+  /** The star the reader tapped to get here (a new review only) */
+  startRating?: number
   /** Pass both to keep the stars outside the form (the card has them in its head). */
   rating?: number
   onRating?: (n: number) => void
@@ -32,7 +34,7 @@ export function ReviewForm({ initial, rating: ratingProp, onRating, hideStars = 
   const { reader } = useReader()
   const toast = useToast()
   const [start] = useState(() => initial ?? readDraft())
-  const [own, setOwn] = useState(start?.rating ?? 0)
+  const [own, setOwn] = useState(initial ? initial.rating : startRating || start?.rating || 0)
   const rating = ratingProp ?? own
   const setRating = onRating ?? setOwn
   const [aspects, setAspects] = useState<NonNullable<ReviewInput['aspects']>>(start?.aspects ?? {})
@@ -160,19 +162,57 @@ export function ReviewForm({ initial, rating: ratingProp, onRating, hideStars = 
   )
 }
 
-/** The form in a dialog, opened by "Rate MirrorActu" in the summary strip. */
-export function ReviewDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { review } = useMyReview()
+/**
+ * After sending: the mirror star with a tick drawn on it, thanks, and what happens next (it
+ * counts now, or it waits for a check).
+ */
+export function ThankYou({ review, onDone }: { review: Review; onDone: () => void }) {
+  const pending = review.status === 'pending'
   return (
-    <Modal open={open} onClose={onClose} title={review ? 'Edit your review' : 'Rate MirrorActu'} className="sm:max-w-[540px] sm:p-8">
-      <div className="mb-4 flex items-center gap-3 pr-8">
-        <MirrorStar className="size-11 flex-none text-ink" />
-        <div>
-          <h2 className="text-[26px] font-extrabold leading-none tracking-[-0.03em]">{review ? 'Edit your review' : 'Rate MirrorActu'}</h2>
-          <p className="mt-1 text-[14px] text-muted">One rating per reader. You can change it at any time.</p>
+    <div role="status" className="flex items-start gap-4 py-1">
+      <span className="star-pop relative flex-none text-ink">
+        <MirrorStar className="size-14" />
+        <svg viewBox="0 0 24 24" className="absolute -bottom-1 -right-1 size-7" aria-hidden="true">
+          <circle cx="12" cy="12" r="11" className="fill-signal" />
+          <path d="M6.5 12.5l3.6 3.6 7.4-8" fill="none" stroke="#0e1424" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="check-draw" />
+        </svg>
+      </span>
+      <div className="min-w-0">
+        <h3 className="font-serif text-[26px] font-normal leading-[1.05]">Thank you.</h3>
+        <p className="mt-1 text-[15px] text-muted">{pending ? 'Your review will appear after a check. Only you can see it until then.' : 'Your rating counts now, and it is on the reviews page.'}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Button variant="ink" size="sm" onClick={onDone}>Done</Button>
+          <Link to="/reviews" onClick={onDone} className="text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">Reader reviews</Link>
         </div>
       </div>
-      <ReviewForm key={review?.id ?? 'new'} compact initial={review ? { rating: review.rating, aspects: review.aspects, text: review.text } : null} onSaved={onClose} />
+    </div>
+  )
+}
+
+/** The form in a dialog, opened by "Rate MirrorActu" or by tapping a star (`rating`). */
+export function ReviewDialog({ open, onClose, rating }: { open: boolean; onClose: () => void; rating?: number }) {
+  const { review } = useMyReview()
+  const [saved, setSaved] = useState<Review | null>(null)
+  useEffect(() => {
+    if (open) setSaved(null)
+  }, [open])
+  const title = saved ? 'Thank you' : review ? 'Edit your review' : 'Rate MirrorActu'
+  return (
+    <Modal open={open} onClose={onClose} title={title} className="sm:max-w-[540px] sm:p-8">
+      {saved ? (
+        <ThankYou review={saved} onDone={onClose} />
+      ) : (
+        <>
+          <div className="mb-4 flex items-center gap-3 pr-8">
+            <MirrorStar className="size-11 flex-none text-ink" />
+            <div>
+              <h2 className="text-[26px] font-extrabold leading-none tracking-[-0.03em]">{title}</h2>
+              <p className="mt-1 text-[14px] text-muted">One rating per reader. You can change it at any time.</p>
+            </div>
+          </div>
+          <ReviewForm key={`${review?.id ?? 'new'}-${rating ?? 0}`} compact startRating={rating} initial={review ? { rating: review.rating, aspects: review.aspects, text: review.text } : null} onSaved={setSaved} />
+        </>
+      )}
     </Modal>
   )
 }

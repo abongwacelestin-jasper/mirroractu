@@ -9,9 +9,10 @@ import { useLocation } from 'react-router-dom'
 import { SignInDialog } from '@/components/comments/SignInDialog'
 import { StickyRail } from '@/components/layout/StickyRail'
 import { useToast } from '@/components/overlays/Toast'
-import { ReviewForm } from '@/components/reviews/ReviewForm'
+import { GhostFigures, GhostReviews, HeroInvite, HowItWorks } from '@/components/reviews/EmptyState'
+import { ReviewDialog, ReviewForm } from '@/components/reviews/ReviewForm'
 import { basedOn } from '@/components/reviews/ReviewStrip'
-import { FirstReviewArt, RatingBar, Star, Stars } from '@/components/reviews/Stars'
+import { RatingBar, Star, Stars } from '@/components/reviews/Stars'
 import { Button, Container, PageHeader } from '@/components/ui'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { getCountry } from '@/data/geo'
@@ -28,6 +29,9 @@ const count = (n: number) => n.toLocaleString('en')
 export function ReviewsPage() {
   const { summary, available, status, retry } = useReviewSummary()
   const rated = !!summary && summary.count > 0 && summary.average !== null
+  // "Rate MirrorActu" and a tapped star open the form in a dialog, with that star chosen.
+  const [dialog, setDialog] = useState<{ open: boolean; rating?: number }>({ open: false })
+  const rate = (rating?: number) => setDialog({ open: true, rating: typeof rating === 'number' ? rating : undefined })
 
   return (
     <>
@@ -44,12 +48,12 @@ export function ReviewsPage() {
               </div>
             </div>
           ) : available ? (
-            <FirstReviewArt className="h-20 text-mirror lg:h-28" />
+            <HeroInvite onRate={rate} />
           ) : undefined
         }
       />
       {available && summary ? (
-        <Body summary={summary} rated={rated} />
+        <Body summary={summary} rated={rated} onRate={rate} />
       ) : status === 'absent' ? (
         <Container className="py-10">
           <p className="max-w-[46ch] font-serif text-[22px] leading-snug">Reviews could not be loaded just now.</p>
@@ -59,11 +63,12 @@ export function ReviewsPage() {
       ) : (
         <Container className="py-10" aria-busy="true"><div className="h-40 animate-pulse bg-paper" /></Container>
       )}
+      <ReviewDialog open={dialog.open} rating={dialog.rating} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
     </>
   )
 }
 
-function Body({ summary, rated }: { summary: ReviewSummary; rated: boolean }) {
+function Body({ summary, rated, onRate }: { summary: ReviewSummary; rated: boolean; onRate: (rating?: number) => void }) {
   const [sort, setSort] = useState<ReviewSort>('helpful')
   const list = useReviews(sort)
   const { review: mine } = useMyReview()
@@ -72,22 +77,12 @@ function Body({ summary, rated }: { summary: ReviewSummary; rated: boolean }) {
     if (hash === '#write') document.getElementById('write')?.scrollIntoView({ block: 'start' })
   }, [hash])
 
-  // No ratings yet: no figures, no empty list; the invitation and the form.
-  if (!rated && list.reviews.length === 0) {
-    return (
-      <Container className="grid gap-x-12 gap-y-6 py-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-11">
-        <div className="min-w-0">
-          <h2 className="font-serif text-[clamp(28px,3vw,40px)] font-normal leading-[1.08] tracking-[-0.015em]">No one has rated MirrorActu yet. Yours would be the first.</h2>
-          <p className="mt-3 max-w-[48ch] text-[16.5px] text-muted">Tell us what works and what does not. The average, the spread of ratings and every review will appear here as readers write them.</p>
-        </div>
-        <Write first />
-      </Container>
-    )
-  }
-
   const shown = ASPECTS.filter((a) => summary.aspects[a.id]?.count)
   return (
     <>
+      {/* No rating yet: how it works, and drawings of the figures to come (never figures). */}
+      {!rated && <HowItWorks />}
+      {!rated && <GhostFigures />}
       {rated && (
         <section aria-label="Ratings in figures" className="border-b border-rule bg-paper">
           <Container className={`grid gap-x-12 gap-y-6 py-6 lg:py-7 ${shown.length ? 'md:grid-cols-2' : ''}`}>
@@ -130,7 +125,7 @@ function Body({ summary, rated }: { summary: ReviewSummary; rated: boolean }) {
 
       <Container className="grid gap-x-12 gap-y-7 py-7 lg:grid-cols-[minmax(0,1fr)_400px] lg:py-9">
         <aside className="min-w-0 lg:order-2">
-          <StickyRail><Write /></StickyRail>
+          <StickyRail><Write first={!rated} /></StickyRail>
         </aside>
 
         <section aria-labelledby="reviews-h" className="min-w-0 lg:order-1">
@@ -148,7 +143,8 @@ function Body({ summary, rated }: { summary: ReviewSummary; rated: boolean }) {
           {list.status === 'error' && (
             <p className="py-5 text-muted">The reviews could not be loaded. <button type="button" onClick={list.retry} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">Try again</button></p>
           )}
-          {list.status === 'ready' && list.reviews.length === 0 && <p className="py-5 text-muted">The ratings so far came without words. Add the first written review.</p>}
+          {/* No written review published yet: outline cards show the layout, captioned as a preview. */}
+          {list.status === 'ready' && list.reviews.length === 0 && <GhostReviews onRate={() => onRate()} />}
           <ol>
             {list.reviews.map((r) => <ReviewItem key={r.id} review={r} own={mine?.id === r.id} onHelpful={() => list.toggleHelpful(r.id)} />)}
           </ol>

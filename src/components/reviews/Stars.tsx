@@ -3,7 +3,7 @@
  * stars, the star input, rating bars and the two illustrations. They use the logo's two
  * textures: solid for what readers have said, scan lines for what is still open.
  */
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 import { starLabel } from '@/live/reviews'
@@ -47,10 +47,10 @@ export function Stars({ value, className, label }: { value: number; className?: 
 }
 
 /** One star, solid or scan-lined. */
-export function Star({ on, className }: { on: boolean; className?: string }) {
+export function Star({ on, className, style }: { on: boolean; className?: string; style?: React.CSSProperties }) {
   const id = useId()
   return (
-    <svg viewBox="0 0 24 24" className={twMerge('size-6', className)} aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={twMerge('size-6', className)} style={style} aria-hidden="true">
       {on ? (
         <path d={STAR} className="fill-signal" />
       ) : (
@@ -79,11 +79,14 @@ export function StarInput({ value, onChange, label, size = 'lg', clearable = fal
   className?: string
 }) {
   const [hover, setHover] = useState(0)
+  /** The star just chosen, and a count so choosing it again plays the burst again. */
+  const [burst, setBurst] = useState({ n: 0, k: 0 })
   const group = useRef<HTMLDivElement>(null)
   const shown = hover || value
   const pick = (n: number) => {
     const next = Math.min(5, Math.max(1, n))
     onChange(next)
+    setBurst((x) => ({ n: next, k: x.k + 1 }))
     group.current?.querySelector<HTMLElement>(`[data-star="${next}"]`)?.focus()
   }
   const onKey = (e: React.KeyboardEvent) => {
@@ -109,13 +112,80 @@ export function StarInput({ value, onChange, label, size = 'lg', clearable = fal
           tabIndex={value === n || (!value && n === 1) ? 0 : -1}
           onMouseEnter={() => setHover(n)}
           onFocus={() => setHover(0)}
-          onClick={() => onChange(clearable && value === n ? 0 : n)}
+          onClick={() => {
+            const next = clearable && value === n ? 0 : n
+            onChange(next)
+            setBurst((x) => ({ n: next, k: x.k + 1 }))
+          }}
           className={twMerge(
-            'flex flex-none items-center justify-center rounded-full outline-none transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-transparent active:scale-90',
+            'relative flex flex-none items-center justify-center rounded-full outline-none transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-transparent active:scale-90',
             size === 'lg' ? 'size-11' : 'size-9'
           )}
         >
-          <Star on={n <= shown} className={size === 'lg' ? 'size-8' : 'size-[22px]'} />
+          <Star key={burst.n === n ? burst.k : 0} on={n <= shown} className={twMerge(size === 'lg' ? 'size-8' : 'size-[22px]', burst.n === n && 'star-pop')} />
+          {burst.n === n && <Rays key={burst.k} />}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Eight short rays thrown out from a star as it is chosen. Fills its (relative) parent. */
+function Rays() {
+  return (
+    <svg viewBox="0 0 44 44" className="star-ray pointer-events-none absolute inset-0 size-full" aria-hidden="true">
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+        <line key={a} x1="22" y1="3" x2="22" y2="8" transform={`rotate(${a} 22 22)`} className="stroke-signal" strokeWidth="2" strokeLinecap="round" />
+      ))}
+    </svg>
+  )
+}
+
+/**
+ * Five stars that invite a first rating: they light one after another, hold, and go back to
+ * their outlines (three times, paused while off screen; still, as outlines, with reduced motion).
+ * They are a real control: pointing at or focusing a star lights the row up to it, and choosing
+ * one calls `onPick` with its number.
+ */
+export function InviteStars({ onPick, label, size = 'md', className }: { onPick: (n: number) => void; label: string; size?: 'md' | 'lg'; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [lit, setLit] = useState(0)
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setAway(!e.isIntersecting))
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  const onKey = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    ref.current?.querySelector<HTMLElement>(`[data-star="${Math.min(5, Math.max(1, (lit || 0) + step))}"]`)?.focus()
+  }
+  return (
+    <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onKey} onMouseLeave={() => setLit(0)} className={twMerge('flex items-center', size === 'lg' ? '-ml-1.5' : '-ml-1', away && 'seq-paused', className)}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          data-star={n}
+          aria-checked={false}
+          aria-label={starLabel(n)}
+          title={starLabel(n)}
+          tabIndex={n === (lit || 1) ? 0 : -1}
+          onMouseEnter={() => setLit(n)}
+          onFocus={() => setLit(n)}
+          onBlur={() => setLit(0)}
+          onClick={() => onPick(n)}
+          className={twMerge('flex flex-none items-center justify-center rounded-full outline-none transition-transform duration-150 ease-out hover:scale-110 focus-visible:ring-2 focus-visible:ring-signal active:scale-90', size === 'lg' ? 'size-12 sm:size-14' : 'size-8')}
+        >
+          <span className={twMerge('relative block', size === 'lg' ? 'size-9 sm:size-11' : 'size-[22px]')}>
+            <Star on={false} className="size-full" />
+            <Star on className={twMerge('absolute inset-0 size-full', lit ? (n <= lit ? 'opacity-100' : 'opacity-0') : 'star-seq')} style={{ ['--i' as string]: n - 1 }} />
+          </span>
         </button>
       ))}
     </div>

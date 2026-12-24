@@ -415,3 +415,66 @@ body {
     scroll-padding-top: var(--head-x);
   }
 }
+
+/* ---------- Reviews: motion for the "no reviews yet" state and the rating controls ----------
+   (components/reviews). Transform and opacity only. With reduced motion none of it runs and each
+   drawing rests in its finished state. */
+@keyframes ma-star-seq {
+  0% { opacity: 0; scale: 0.5; }
+  10% { opacity: 1; scale: 1.18; }
+  18% { scale: 1; }
+  62% { opacity: 1; scale: 1; }
+  80%, 100% { opacity: 0; scale: 1; }
+}
+@keyframes ma-ghost-grow {
+  0% { scale: 0 1; }
+  55% { scale: var(--peak, 0.8) 1; }
+  100% { scale: 0.5 1; }
+}
+@keyframes ma-ray {
+  0% { opacity: 0; scale: 0.3; }
+  30% { opacity: 1; }
+  100% { opacity: 0; scale: 1.3; }
+}
+@keyframes ma-check {
+  from { stroke-dashoffset: 26; }
+  to { stroke-dashoffset: 0; }
+}
+/* A star that lights in its turn (--i), holds, and goes back to its outline: three times, then rests. */
+@utility star-seq {
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-star-seq 3.4s var(--ease-out-strong) calc(var(--i, 0) * 170ms) 3 both;
+  }
+}
+.seq-paused .star-seq {
+  animation-play-state: paused;
+}
+/* A preview bar: grows, then settles at the same half width as every other one. Waits for [data-seen]. */
+@utility ghost-grow {
+  transform-origin: left;
+  scale: 0.5 1;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-ghost-grow 1.2s var(--ease-out-strong) calc(var(--i, 0) * 90ms) both paused;
+  }
+}
+[data-seen] .ghost-grow {
+  animation-play-state: running;
+}
+@utility star-pop {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-pop 0.36s var(--ease-out-strong);
+  }
+}
+@utility star-ray {
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-ray 0.5s var(--ease-out-strong) both;
+  }
+}
+@utility check-draw {
+  stroke-dasharray: 26;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-check 0.45s var(--ease-out-strong) 0.3s both;
+  }
+}

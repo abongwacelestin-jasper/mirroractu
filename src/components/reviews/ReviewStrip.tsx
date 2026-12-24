@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 
 import { Container, buttonClass } from '@/components/ui'
 import { useMyReview, useReviewSummary } from '@/live/reviews'
-import { MirrorStar, Stars } from './Stars'
+import { InviteStars, Stars } from './Stars'
 
 // The form arrives when "Rate MirrorActu" is first pressed, not with every page.
 const ReviewDialog = lazy(() => import('./ReviewForm').then((m) => ({ default: m.ReviewDialog })))
@@ -24,6 +24,13 @@ export function ReviewStrip({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   const { review } = useMyReview()
   const [open, setOpen] = useState(false)
   const [used, setUsed] = useState(false)
+  /** The star tapped in the row, when that is how the dialog was opened. */
+  const [picked, setPicked] = useState<number | undefined>()
+  const rate = (n?: number) => {
+    setPicked(n)
+    setUsed(true)
+    setOpen(true)
+  }
   const { pathname } = useLocation()
   const dark = tone === 'dark'
   // The footer's row stands aside where the page above it already says the same.
@@ -41,7 +48,8 @@ export function ReviewStrip({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
         </Link>
       ) : (
         <div className="flex min-w-0 items-center gap-3">
-          <MirrorStar className={`size-10 flex-none ${dark ? 'text-white' : 'text-ink'}`} />
+          {/* A real control: the stars light in turn, follow the pointer, and a tap opens the form with that star. */}
+          <InviteStars label="Rate MirrorActu" onPick={rate} className={`flex-none ${dark ? 'text-mirror' : 'text-ink'}`} />
           <p className="min-w-0">
             <span className={`block text-[17px] font-semibold leading-tight ${dark ? 'text-white' : ''}`}>How are we doing?</span>
             <span className={`block text-[13.5px] ${dark ? 'text-mirror-light' : 'text-muted'}`}>No one has rated MirrorActu yet. Be the first.</span>
@@ -50,9 +58,9 @@ export function ReviewStrip({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
         {rated && <Link to="/reviews" className={`text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4 ${dark ? 'text-white' : ''}`}>Read the reviews</Link>}
-        <button type="button" onClick={() => { setUsed(true); setOpen(true) }} className={buttonClass({ variant: dark ? 'solid' : 'ink', size: 'sm' })}>{review ? 'Edit your review' : 'Rate MirrorActu'}</button>
+        <button type="button" onClick={() => rate()} className={buttonClass({ variant: dark ? 'solid' : 'ink', size: 'sm' })}>{review ? 'Edit your review' : 'Rate MirrorActu'}</button>
       </div>
-      {used && <Suspense fallback={null}><ReviewDialog open={open} onClose={() => setOpen(false)} /></Suspense>}
+      {used && <Suspense fallback={null}><ReviewDialog open={open} rating={picked} onClose={() => setOpen(false)} /></Suspense>}
     </div>
   )
   if (dark) return <section aria-label="Reader ratings">{body}</section>

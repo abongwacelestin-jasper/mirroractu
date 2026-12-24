@@ -3,9 +3,9 @@ import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
 
 import { modalOpen, usePromptTurn, useSheet } from '@/lib/prompts'
 import { useStoredValue } from '@/lib/store'
-import { hasRated, starLabel, useMyReview, useReviewSummary } from '@/live/reviews'
-import { ReviewForm } from './ReviewForm'
-import { MirrorStar, StarInput } from './Stars'
+import { Review, hasRated, starLabel, useMyReview, useReviewSummary } from '@/live/reviews'
+import { ReviewForm, ThankYou } from './ReviewForm'
+import { MirrorStar, StarInput, Stars } from './Stars'
 
 const EASE = [0.23, 1, 0.32, 1] as const
 /** How long into a page before it may ask, and how long it stays away once closed. */
@@ -27,6 +27,7 @@ export function RatePrompt({ enabled }: { enabled: boolean }) {
   const [asked, setAsked] = useStoredValue('ma-rate-asked', '0')
   const [open, setOpen] = useState(false)
   const [rating, setRating] = useState(0)
+  const [saved, setSaved] = useState<Review | null>(null)
   const reduce = useReducedMotion()
   const rested = Date.now() - Number(asked) > RATE_REST_MS
 
@@ -71,17 +72,22 @@ export function RatePrompt({ enabled }: { enabled: boolean }) {
                 <MirrorStar className="size-11 flex-none" />
                 <div className="min-w-0">
                   <h2 className="font-serif text-[27px] font-normal leading-[1.05]">How are we doing?</h2>
-                  <p className="text-[13.5px] text-mirror-light">{rating ? `You chose ${starLabel(rating)}.` : 'Tap a star to rate MirrorActu.'}</p>
+                  <p className="text-[13.5px] text-mirror-light">{saved ? 'Sent.' : rating ? `You chose ${starLabel(rating)}.` : 'Tap a star to rate MirrorActu.'}</p>
                 </div>
               </div>
-              <StarInput value={rating} onChange={setRating} label="Your rating of MirrorActu" className="mt-2 text-mirror" />
+              {saved ? <Stars value={saved.rating} className="ml-1.5 mt-3.5 h-6 text-mirror" label={starLabel(saved.rating)} /> : <StarInput value={rating} onChange={setRating} label="Your rating of MirrorActu" className="mt-2 text-mirror" />}
             </div>
           </div>
           <AnimatePresence initial={false}>
-            {rating > 0 && (
+            {saved && (
+              <motion.div key="thanks" initial={{ opacity: 0, y: reduce ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : 0.3, ease: EASE }} className="px-5 pb-5 pt-4">
+                <ThankYou review={saved} onDone={() => { setOpen(false); done() }} />
+              </motion.div>
+            )}
+            {rating > 0 && !saved && (
               <motion.div key="form" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={{ duration: reduce ? 0 : 0.3, ease: EASE }} className="overflow-hidden">
                 <div className="px-5 pb-5 pt-3.5">
-                  <ReviewForm compact hideStars rating={rating} onRating={setRating} onSaved={() => { setOpen(false); done() }} />
+                  <ReviewForm compact hideStars rating={rating} onRating={setRating} onSaved={setSaved} />
                 </div>
               </motion.div>
             )}
