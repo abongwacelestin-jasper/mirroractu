@@ -12,7 +12,7 @@ import type { TimelineHeadline } from '@/live/timelineApi'
  */
 
 export type FeedSaved = { country: string; batches: TimelineHeadline[][]; cursor: string | null; more: boolean }
-type Saved = { at: number; y: number; heights: Record<string, number>; feed?: FeedSaved }
+type Saved = { at: number; y: number; heights: Record<string, number>; card?: { id: string; top: number }; feed?: FeedSaved }
 
 /** Kept for half an hour: after that the headlines are old and the page starts from its top. */
 const KEEP_MS = 30 * 60_000
@@ -49,19 +49,30 @@ export function HomeRestore({ children }: { children: React.ReactNode }) {
     current = saved ?? { at: Date.now(), y: 0, heights: {} }
     let armed = false
     let stop = false
-    const timers: number[] = []
-    // Put the reader back, again as pictures and late answers settle, unless they have started scrolling themselves.
+    let timer = 0
+    // Put the reader back: by the card they were on when it is known (exact whatever the sections
+    // above it now measure), else by the distance down the page. Kept there for a few
+    // seconds while pictures and late answers settle, unless they start scrolling themselves.
     if (saved && saved.y > 0) {
-      const go = () => !stop && Math.abs(window.scrollY - saved.y) > 2 && window.scrollTo(0, saved.y)
       const cancel = () => (stop = true)
       window.addEventListener('wheel', cancel, { passive: true, once: true })
       window.addEventListener('touchstart', cancel, { passive: true, once: true })
       window.addEventListener('keydown', cancel, { once: true })
-      for (const ms of [0, 60, 200, 500, 1000]) timers.push(window.setTimeout(go, ms))
-      timers.push(window.setTimeout(() => (armed = true), 1100))
+      window.addEventListener('mousedown', cancel, { once: true })
+      const began = Date.now()
+      const go = () => {
+        const waited = Date.now() - began
+        if (stop || waited > 6500) return void (armed = true)
+        const card = saved.card ? document.querySelector<HTMLElement>(`[data-card="${saved.card.id}"]`) : null
+        const off = card ? card.getBoundingClientRect().top - saved.card!.top : saved.y - window.scrollY
+        const tall = document.documentElement.scrollHeight - window.innerHeight
+        if (Math.abs(off) > 2 && (card || tall >= saved.y - 2)) window.scrollTo(0, window.scrollY + off)
+        timer = window.setTimeout(go, 120)
+      }
+      go()
     } else {
       // The site scrolls to the top on every navigation; nothing is kept until that has happened.
-      timers.push(window.setTimeout(() => (armed = true), 700))
+      timer = window.setTimeout(() => (armed = true), 700)
     }
     let t = 0
     const keep = () => {
@@ -70,14 +81,17 @@ export function HomeRestore({ children }: { children: React.ReactNode }) {
         t = 0
         const heights: Record<string, number> = {}
         document.querySelectorAll<HTMLElement>('[data-late]').forEach((el) => el.dataset.on && (heights[el.dataset.late!] = el.offsetHeight))
-        write({ y: Math.round(window.scrollY), heights })
+        // The first card still on screen, and where it sits: the exact place to come back to.
+        const at = [...document.querySelectorAll<HTMLElement>('[data-card]')].find((el) => el.getBoundingClientRect().bottom > 80)
+        write({ y: Math.round(window.scrollY), heights, card: at ? { id: at.dataset.card!, top: Math.round(at.getBoundingClientRect().top) } : undefined })
       }, 180)
     }
     window.addEventListener('scroll', keep, { passive: true })
     return () => {
       window.removeEventListener('scroll', keep)
       window.clearTimeout(t)
-      timers.forEach((x) => window.clearTimeout(x))
+      window.clearTimeout(timer)
+      stop = true
     }
   }, [])
   return <Ctx.Provider value={saved}>{children}</Ctx.Provider>
@@ -105,7 +119,7 @@ export function Late({ id, children, near = 700 }: { id: string; children: React
   // On the way back the remembered height is held while the section fills, then let go.
   useEffect(() => {
     if (!hold) return
-    const t = window.setTimeout(() => setHold(0), 4000)
+    const t = window.setTimeout(() => setHold(0), 5000)
     return () => window.clearTimeout(t)
   }, [hold])
   return (

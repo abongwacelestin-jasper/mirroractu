@@ -49,7 +49,8 @@ function useFeed(country: string) {
   const cursor = useRef<string | null>(kept?.cursor ?? null)
   const known = useRef(new Set<string>(kept?.batches.flat().map((h) => h.id) ?? []))
   const busy = useRef(false)
-  const first = useRef(true)
+  /** The edition the feed on show was loaded for (on the way back from a story: the one it was kept for). */
+  const loadedFor = useRef<string | null>(kept ? country : null)
 
   /** One batch: a page, and the next ones too while what is left after leaving out the already-shown is thin. */
   const ask = useCallback(async (): Promise<{ items: TimelineHeadline[]; off: boolean }> => {
@@ -83,8 +84,8 @@ function useFeed(country: string) {
   useEffect(() => {
     if (!apiOnline) return setFeed({ status: 'off', batches: [], more: false, loading: false })
     // Back from a story: the feed is as it was left. Another edition: it starts again.
-    if (first.current && kept) return void (first.current = false)
-    first.current = false
+    if (loadedFor.current === country) return
+    loadedFor.current = country
     cursor.current = null
     known.current = new Set()
     setFeed({ status: 'loading', batches: [], more: false, loading: true })
@@ -158,7 +159,7 @@ export function KeepReading() {
           ) : (
             <ol ref={listRef}>
               {batches.flat().map((h, i) => (
-                <li key={h.id}>
+                <li key={h.id} data-card={h.id}>
                   <HeadlineCard
                     h={h}
                     as="h3"
