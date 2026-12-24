@@ -102,9 +102,9 @@ export function ReviewForm({ initial, rating: ratingProp, onRating, hideStars = 
 
       <fieldset className={hideStars ? '' : 'mt-3 border-t border-rule pt-3'}>
         <legend className="float-left w-full text-[13.5px] text-muted">Rate the parts, if you like</legend>
-        <div className="clear-both grid gap-x-6 pt-1 min-[420px]:grid-cols-2">
+        <div className="clear-both grid pt-1">
           {ASPECTS.map((a) => (
-            <div key={a.id} className="flex min-w-0 items-center justify-between gap-2 border-b border-rule/70 py-0.5 min-[420px]:[&:nth-last-child(-n+2)]:border-0 max-[419px]:last:border-0">
+            <div key={a.id} className="flex min-w-0 items-center justify-between gap-2 border-b border-rule py-px last:border-0">
               <span className="min-w-0 truncate text-[14.5px] font-medium" title={a.about}>{a.name}</span>
               <StarInput size="sm" clearable value={aspects[a.id] ?? 0} onChange={(n) => setAspects((s) => ({ ...s, [a.id]: n || undefined }))} label={`${a.name}: ${a.about}`} className="text-muted" />
             </div>
@@ -169,7 +169,7 @@ export function ReviewDialog({ open, onClose }: { open: boolean; onClose: () => 
         <MirrorStar className="size-11 flex-none text-ink" />
         <div>
           <h2 className="text-[26px] font-extrabold leading-none tracking-[-0.03em]">{review ? 'Edit your review' : 'Rate MirrorActu'}</h2>
-          <p className="mt-1 text-[14px] text-muted">Readers’ ratings are published as they are, the low ones too.</p>
+          <p className="mt-1 text-[14px] text-muted">One rating per reader. You can change it at any time.</p>
         </div>
       </div>
       <ReviewForm key={review?.id ?? 'new'} compact initial={review ? { rating: review.rating, aspects: review.aspects, text: review.text } : null} onSaved={onClose} />
