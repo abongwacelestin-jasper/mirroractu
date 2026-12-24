@@ -14,6 +14,7 @@
 import { getCountry } from '../../src/data/geo'
 import { MEDIA_LIST } from '../../src/data/media.generated'
 import { ADVERTISERS, OFFER_CATEGORIES } from '../../src/data/offers'
+import { MIN_FOR_STRUCTURED_DATA, type ReviewSummary, summary as reviewSummary } from './reviews/service'
 import { DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
 import { cached } from './cache'
 import { config } from './config'
@@ -126,6 +127,26 @@ const webPage = (seo: PageSeo, path: string, extra: object = {}) => ({
   publisher: { '@id': `${siteUrl()}/#organization` },
   ...extra,
 })
+
+/**
+ * Readers' own ratings of MirrorActu as structured data, or null. Honest by construction: built
+ * only from published reviews that readers wrote, and not at all below MIN_FOR_STRUCTURED_DATA of
+ * them, so an average of one or two ratings is never presented to search engines as a score.
+ * Exported for the check script.
+ */
+export function aggregateRating(s: Pick<ReviewSummary, 'count' | 'average' | 'withText'>): object | null {
+  if (s.count < MIN_FOR_STRUCTURED_DATA || s.average === null) return null
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'AggregateRating',
+    itemReviewed: { '@type': 'WebSite', '@id': `${siteUrl()}/#website`, name: SITE_NAME, url: siteUrl() },
+    ratingValue: s.average,
+    bestRating: 5,
+    worstRating: 1,
+    ratingCount: s.count,
+    ...(s.withText > 0 ? { reviewCount: s.withText } : {}),
+  }
+}
 
 /** Work out everything about one address. `raw` may carry a language prefix. */
 async function describe(raw: string): Promise<Page> {
@@ -289,7 +310,9 @@ async function describe(raw: string): Promise<Page> {
   if (fixed && !second) {
     const crumbs: Crumb[] = [['Home', '/'], [fixed.title.split(':')[0], path]]
     const latest = ['trends', 'brief', 'live', 'coming-up', 'newsletter'].includes(first) ? await stories('', [], 8) : []
-    return { ...base, seo: fixed, crumbs, jsonld: fixed.noindex ? [] : [webPage(fixed, path, latest.length ? { mainEntity: itemList(latest) } : first === 'how-we-work' ? { about: { '@id': `${siteUrl()}/#organization` } } : {}), breadcrumbs(crumbs)], content: { h1: fixed.title, lead: fixed.description, links: [...(latest.length ? ([['Stories we are following', storyLinks(latest)]] as [string, Link[]][]) : []), ['Sections', sectionLinks]] } }
+    // Readers' ratings of MirrorActu, on the reviews page only, and only once enough real reviews are published.
+    const rating = first === 'reviews' ? aggregateRating(await reviewSummary()) : null
+    return { ...base, seo: fixed, crumbs, jsonld: fixed.noindex ? [] : [webPage(fixed, path, latest.length ? { mainEntity: itemList(latest) } : first === 'how-we-work' ? { about: { '@id': `${siteUrl()}/#organization` } } : {}), breadcrumbs(crumbs), ...(rating ? [rating] : [])], content: { h1: fixed.title, lead: fixed.description, links: [...(latest.length ? ([['Stories we are following', storyLinks(latest)]] as [string, Link[]][]) : []), ['Sections', sectionLinks]] } }
   }
 
   /* A section */

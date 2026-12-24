@@ -10,6 +10,7 @@ import { sendLater, siteUrl } from '../mail/send'
 import { requestSubscription } from '../mail/service'
 import * as T from '../mail/templates'
 import { checkText } from '../comments/filter'
+import { exportReviews, forgetReader } from '../reviews/service'
 import { READER_COLUMNS, newSecret, sha256, toReader } from './session'
 
 const TOKEN_MINUTES = 15
@@ -133,7 +134,9 @@ export async function exportAccount(readerId: number) {
   const likes = await q('SELECT comment_id, at FROM comment_likes WHERE reader_id = $1 ORDER BY at', [readerId])
   // Saved stories and headlines, followed desks, For you's tuning and the streak (reader_state).
   const state = await q('SELECT kind, data, updated_at FROM reader_state WHERE reader_id = $1 ORDER BY kind', [readerId])
-  return { exportedAt: new Date().toISOString(), profile: reader, comments, blockedReaders: blocks.map((b) => Number(b.blocked_id)), reports, likes, syncedState: state }
+  // Their review of MirrorActu, the reviews they marked helpful and the ones they reported.
+  const platformReviews = await exportReviews(readerId)
+  return { exportedAt: new Date().toISOString(), profile: reader, comments, blockedReaders: blocks.map((b) => Number(b.blocked_id)), reports, likes, syncedState: state, platformReviews }
 }
 
 /**
@@ -151,6 +154,8 @@ export async function deleteAccount(readerId: number) {
   await q('DELETE FROM reader_tokens WHERE email = $1', [reader.email])
   // What they saved, follow and read (also removed with the row; said here so it is plain).
   await q('DELETE FROM reader_state WHERE reader_id = $1', [readerId])
+  // Their review of MirrorActu, their helpful marks (taken off the counts) and their reports of reviews.
+  await forgetReader(readerId)
   // Sessions, blocks and the link to the remaining comments go with the row (ON DELETE).
   await q('DELETE FROM readers WHERE id = $1', [readerId])
   await bump('comments')

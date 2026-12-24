@@ -18,6 +18,7 @@ import { TEMPLATES, buildEdition, confirmLink, latestStories, ref, sample, sendE
 import * as T from '../mail/templates'
 import { deliverability } from '../mail/check'
 import { moderationRoutes } from './moderation'
+import { reviewsAdminRoutes } from '../reviews/routes'
 import { engineStatus, refreshNow, resumeSource, setBlocked, setSourceEnabled, syncAll } from '../webtrends/engine'
 import { SOURCES } from '../webtrends/sources'
 import { purgeSample } from '../seed'
@@ -125,6 +126,8 @@ export async function adminRoutes(app: FastifyInstance) {
     admin.addHook('preHandler', requireUser())
     // Comment moderation (routes/moderation.ts): behind the same gateway and staff sign-in.
     admin.register(moderationRoutes)
+    // Readers' reviews of MirrorActu: the queue, publish or hide, and our reply (reviews/routes.ts).
+    admin.register(reviewsAdminRoutes)
 
     // The dashboard's figures are heavy aggregations over up to 90 days of events. Each answer is
     // kept for a minute per set of filters, so reloading or several staff watching costs nothing.
