@@ -55,11 +55,6 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'How MirrorActu decides what to publish, credits every source, labels what is not yet known, separates advertising from news and corrects its mistakes in the open.',
     keywords: ['editorial standards', 'editorial policy', 'corrections policy', 'news sources', 'fact checking', 'media ethics', 'how news is verified', 'journalism standards', 'advertising policy', 'trust in news'],
   },
-  '/reviews': {
-    title: 'Reader reviews and ratings of MirrorActu',
-    description: 'What readers say about MirrorActu: star ratings for trust, freshness, design and speed, and reviews in readers’ own words. Sign in to add yours.',
-    keywords: ['MirrorActu reviews', 'MirrorActu rating', 'reader reviews', 'news site reviews', 'is MirrorActu reliable', 'news app rating'],
-  },
   '/newsletter': {
     title: 'The morning email: today’s news by 06:30, free',
     description: 'One email a day at 06:30 in your time zone: what happened, what is confirmed, what is still open and why it matters. Free, with a one-tap unsubscribe.',

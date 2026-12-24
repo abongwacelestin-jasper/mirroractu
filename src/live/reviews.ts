@@ -26,10 +26,11 @@ export const STAR_WORDS = ['poor', 'fair', 'good', 'very good', 'excellent']
 /** "1 star: poor" … "5 stars: excellent" */
 export const starLabel = (n: number) => `${n} ${n === 1 ? 'star' : 'stars'}: ${STAR_WORDS[n - 1]}`
 
-export type ReviewSort = 'newest' | 'helpful' | 'highest' | 'lowest'
+/** As the API names them; 'helpful' is its own default (reviews with words first). */
+export type ReviewSort = 'helpful' | 'newest' | 'highest' | 'lowest'
 export const SORTS: { value: ReviewSort; label: string }[] = [
-  { value: 'newest', label: 'Newest' },
   { value: 'helpful', label: 'Most helpful' },
+  { value: 'newest', label: 'Newest' },
   { value: 'highest', label: 'Highest rated' },
   { value: 'lowest', label: 'Lowest rated' },
 ]

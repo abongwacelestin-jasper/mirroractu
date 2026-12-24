@@ -64,7 +64,7 @@ export function ReviewsPage() {
 }
 
 function Body({ summary, rated }: { summary: ReviewSummary; rated: boolean }) {
-  const [sort, setSort] = useState<ReviewSort>('newest')
+  const [sort, setSort] = useState<ReviewSort>('helpful')
   const list = useReviews(sort)
   const { review: mine } = useMyReview()
   const { hash } = useLocation()
