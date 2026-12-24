@@ -191,9 +191,9 @@ export function KeepReading() {
         {/* Beside the feed, staying in view: the Brief, what is trending, what readers liked. On phones only the Brief, above the feed. */}
         <aside aria-label="Beside the feed" className="min-w-0 max-lg:order-2 lg:col-start-2 lg:row-start-2 xl:col-start-3 xl:row-start-1">
           <StickyRail offset={74} from={1024}>
-            <div className="space-y-6">
+            <div className="space-y-5">
               <BriefEntry />
-              <TrendsRail max={6} className="max-lg:hidden rounded-[10px] border border-rule-strong p-4" />
+              <TrendsRail max={5} className="max-lg:hidden rounded-[10px] border border-rule-strong p-4" />
               <MostLiked max={4} className="mb-0 max-lg:hidden" />
             </div>
           </StickyRail>

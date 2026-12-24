@@ -21,11 +21,11 @@ type Tile = Headline & { desk: string; deskName: string }
 
 /*
  * Where each tile sits. Up to 1024px: the first across both columns, the others two by two below
- * it (with three: each across). From 1024px a mosaic on four columns: the first 2×2, four 1×1
+ * it (one by one on the narrowest phones; with three: each across). From 1024px a mosaic on four columns: the first 2×2, four 1×1
  * beside it (with three: two wide ones stacked beside it).
  */
 const FIRST = 'col-span-2 aspect-[4/3] sm:aspect-[16/9] lg:row-span-2 lg:aspect-auto'
-const SMALL = 'aspect-[2/3] sm:aspect-[4/3] lg:aspect-auto'
+const SMALL = 'max-[379px]:col-span-2 max-[379px]:aspect-[16/10] aspect-[2/3] sm:aspect-[4/3] lg:aspect-auto'
 const WIDE = 'col-span-2 aspect-[16/9] lg:aspect-auto'
 
 export function InPictures() {

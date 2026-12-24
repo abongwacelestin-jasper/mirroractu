@@ -141,19 +141,20 @@ function TopTrend({ list, item, trends, peak }: { list: WebList; item: WebTrend;
         {titleCase(item.title)}
       </h1>
 
-      <div className="mt-6 grid gap-x-7 gap-y-4 md:grid-cols-12">
-        <div className="md:col-span-7">
+      {/* Picture beside the story where the column is wide enough; between 1024 and 1280px, where the list takes its share, above it. */}
+      <div className="mt-6 grid gap-x-7 gap-y-4 md:max-lg:grid-cols-12 xl:grid-cols-12">
+        <div className="md:max-lg:col-span-7 xl:col-span-7">
           {detail === undefined ? (
-            <div aria-hidden="true" className="shimmer-dark aspect-[16/10] rounded-[var(--radius-media)] bg-ink-2 md:aspect-[4/3]" />
+            <div aria-hidden="true" className="shimmer-dark aspect-[16/10] rounded-[var(--radius-media)] bg-ink-2 md:aspect-[4/3] lg:aspect-[16/9] xl:aspect-[4/3]" />
           ) : h?.image && !noPic ? (
             <Link to={newsPath(h.id)} tabIndex={-1} aria-hidden="true" className="group block">
-              <HeadlineImage h={h} ratio="aspect-[16/10] md:aspect-[4/3]" dark eager onFail={() => setNoPic(true)} />
+              <HeadlineImage h={h} ratio="aspect-[16/10] md:aspect-[4/3] lg:aspect-[16/9] xl:aspect-[4/3]" dark eager onFail={() => setNoPic(true)} />
             </Link>
           ) : (
             <TrendBars trends={trends} list={list} peak={peak} />
           )}
         </div>
-        <div className="min-w-0 max-md:min-h-[150px] md:col-span-5">
+        <div className="min-w-0 max-md:min-h-[150px] md:max-lg:col-span-5 xl:col-span-5">
           {h ? (
             <>
               <p className="text-[12.5px] font-semibold text-mirror">A headline on this</p>
@@ -293,7 +294,7 @@ function TrendBars({ trends, list, peak }: { trends: WebTrend[]; list: WebList; 
   const label = list.source === 'google' ? 'Searches today' : list.source === 'wikimedia' ? 'Views yesterday' : 'Reports'
   return (
     <figure className="overflow-hidden rounded-[var(--radius-media)] bg-ink-2">
-      <svg viewBox={`0 0 480 ${H}`} role="img" aria-label={`${label}, the first ${rows.length} on the list`} className="block aspect-[16/10] w-full md:aspect-[4/3]" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox={`0 0 480 ${H}`} role="img" aria-label={`${label}, the first ${rows.length} on the list`} className="block aspect-[16/10] w-full md:aspect-[4/3] lg:aspect-[16/9] xl:aspect-[4/3]" preserveAspectRatio="xMidYMid meet">
         {Array.from({ length: 30 }, (_, i) => <path key={i} d={`M0 ${5 + i * 10}h480`} stroke="#aeb8c6" strokeOpacity=".07" strokeWidth="3" />)}
         <text x="24" y="34" fill="#aeb8c6" fontSize="14" fontWeight="600">{`${label}, ${list.credit.name}`}</text>
         {rows.map((t, i) => {

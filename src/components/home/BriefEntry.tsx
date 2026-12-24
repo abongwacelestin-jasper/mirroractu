@@ -7,7 +7,7 @@ import { useWebBrief } from '@/live/brief'
 
 /**
  * The way into The Brief: how many it holds today and how long it takes, on a small ink card
- * with a drawn two-minute dial. Counted exactly as the Brief's own page counts it (our stories
+ * with a drawn dial. Counted exactly as the Brief's own page counts it (our stories
  * when there are enough, otherwise other outlets' headlines); left out when there is no brief.
  */
 export function BriefEntry({ className }: { className?: string }) {
@@ -26,13 +26,13 @@ export function BriefEntry({ className }: { className?: string }) {
           <span className="mt-0.5 block text-[14px] text-mirror-light">{`${n} ${fromWeb ? 'headlines' : 'stories'}, about two minutes`}</span>
         </span>
       </span>
-      {first && <span className="mt-3.5 line-clamp-2 block border-t border-rule-dark pt-3 font-serif text-[15.5px] leading-[1.35] text-mirror-light">{`Starts with: ${first}`}</span>}
+      {first && <span className="mt-3.5 line-clamp-2 block lg:[@media(max-height:860px)]:hidden border-t border-rule-dark pt-3 font-serif text-[15.5px] leading-[1.35] text-mirror-light">{`Starts with: ${first}`}</span>}
       <span className="mt-3.5 inline-flex rounded-full bg-signal px-4 py-2 text-[14px] font-semibold text-ink transition-colors duration-150 group-hover:bg-signal-hover">Read the Brief</span>
     </Link>
   )
 }
 
-/** A dial with one tick per item and two of its twelve five-minute marks lit: two minutes. */
+/** Drawn, not a picture file: a ring with a sixth of it lit, one dot per item, the count in the middle. */
 function Dial({ n }: { n: number }) {
   const R = 22
   const C = 2 * Math.PI * R
