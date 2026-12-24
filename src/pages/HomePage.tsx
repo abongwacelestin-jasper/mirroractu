@@ -23,6 +23,7 @@ import { useEdition } from '@/lib/edition'
 import { EDITION_DATE, STORIES, frontPage, isFresh, longDate, newestStory, storyPath } from '@/data'
 import { useHeadlines } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
+import { ReviewStrip } from '@/components/reviews/ReviewStrip'
 
 /** How many of the edition's headlines lead the front page when our own stories are old. */
 const STAGE_HEADLINES = 7
@@ -183,6 +184,7 @@ export function HomePage() {
       {/* Live from outside sources, for the reader's country. Shown only once the API has lists. */}
       <WebTrends level="country" />
 
+      <ReviewStrip />
       <section className="bg-paper py-9 lg:py-12">
         <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
           <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6">

@@ -10,6 +10,7 @@ import { COUNTRIES, storiesNear } from '@/data/countries'
 import { useEdition } from '@/lib/edition'
 import { useConsent } from '@/lib/consent'
 import { useSiteActions } from '@/lib/actions'
+import { useStoredValue } from '@/lib/store'
 import { usePromptTurn, useSheet } from '@/lib/prompts'
 import { useEscape } from '@/components/overlays/useEscape'
 import { LANGUAGES, READ_IN, currentLanguage, getLanguage, localePath, preferredLanguage, rememberLanguage, setLanguage, suggestedLanguage } from '@/lib/translate'
@@ -126,6 +127,9 @@ export function TranslationBar() {
   )
 }
 
+/** An unanswered language offer may come back after this long. */
+const LANGUAGE_REST_MS = 14 * 24 * 60 * 60 * 1000
+
 /**
  * Asks, once, whether the reader would like the language of the place they are in. It is a
  * question, not a switch: nothing is translated and nothing is sent to Google unless they say
@@ -138,19 +142,25 @@ export function LanguageOffer({ enabled }: { enabled: boolean }) {
   const [open, setOpen] = useState(false)
   const reduce = useReducedMotion()
   const language = suggestedLanguage(country.langs)
-  const eligible = enabled && !!language && currentLanguage() === 'en' && preferredLanguage() === ''
+  // Shown but not answered (the reader moved on, or pressed Escape): it rests before asking again.
+  // Without this it came back as every visit's one prompt, and no other offer could ever show.
+  const [asked, setAsked] = useStoredValue('ma-lang-asked', '0')
+  const rested = Date.now() - Number(asked) > LANGUAGE_REST_MS
+  const eligible = enabled && rested && !!language && currentLanguage() === 'en' && preferredLanguage() === ''
 
   // It takes its turn with the other prompts (src/lib/prompts.ts), and goes first when it applies.
   const [turn, done] = usePromptTurn('language', eligible, 5000)
   useEffect(() => {
-    if (turn) setOpen(true)
+    if (!turn) return
+    setOpen(true)
+    setAsked(String(Date.now()))
   }, [turn])
   useSheet('language', open)
   const dismiss = () => {
     setOpen(false)
     done()
   }
-  // Escape is "not now": nothing is remembered, so the offer may come back another day.
+  // Escape is "not now": no answer is remembered, so the offer may come back once it has rested.
   useEscape(open, dismiss)
 
   if (!language) return null

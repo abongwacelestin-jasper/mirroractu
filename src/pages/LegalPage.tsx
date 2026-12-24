@@ -158,6 +158,8 @@ export function LegalPage() {
               ))}
             </ul>
             <p>We do not sell personal data. Some of these services may process data outside your country: <Fill>countries of transfer and the safeguards used, such as standard contractual clauses</Fill>.</p>
+            <h3 className="!mt-8 text-[18px] font-semibold">Reviews of MirrorActu</h3>
+            <p>If you rate or review MirrorActu, your star rating, what you wrote, the date and your country edition are public on <TextLink to="/reviews">Reader reviews</TextLink>, shown with your display name (or “A reader” if you have not chosen one). You need a reader account to send one. You can change or delete your review there at any time.</p>
             <h3 className="!mt-8 text-[18px] font-semibold">Age</h3>
             <p>Reader accounts and comments are only for people aged 18 or over. You confirm your age when you create an account.</p>
             <h3 className="!mt-8 text-[18px] font-semibold">Your rights</h3>
@@ -280,6 +282,13 @@ const LABELS: Record<string, string> = {
   'ma-alerts-muted': 'Live alerts muted',
   'ma-prompt-at': 'When an offer or promotion last appeared (they are spaced out)',
   'ma-visits': 'Number of visits, so offers wait until you have looked around',
+  'ma-prompt-log': 'When each offer last appeared, so they take turns',
+  'ma-days': 'Number of separate days you visited',
+  'ma-reads': 'Number of stories and headlines you opened',
+  'ma-lang-asked': 'When the language offer last appeared',
+  'ma-rate-asked': 'When you last closed “How are we doing?”',
+  'ma-rated': 'You have rated MirrorActu, so we do not ask again',
+  'ma-review-draft': 'A review you started before signing in',
   'ma-lang-pref': 'Language you chose',
   'ma-edition': 'Last edition loaded, for reading offline',
   'ma-airport': 'Airport you chose on the Flights page',

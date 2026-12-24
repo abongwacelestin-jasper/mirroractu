@@ -41,6 +41,9 @@ export function Modal({
     const before = document.activeElement as HTMLElement | null
     panel.current?.focus()
     const onKey = (e: KeyboardEvent) => {
+      // With one dialog open over another (sign-in over a form), only the top one answers the keys.
+      const all = document.querySelectorAll('[aria-modal="true"]')
+      if (all.length > 1 && all[all.length - 1] !== panel.current) return
       if (e.key === 'Escape') return dismissRef.current && closeRef.current()
       if (e.key !== 'Tab' || !panel.current) return
       // Keep Tab inside the dialog.

@@ -8,8 +8,11 @@
  *  - Never on the first page a session opens: a reader who arrives gets the page they came for.
  *  - At most one optional prompt per session, and after one has shown, none for PROMPT_REST_MS.
  *  - Never over another panel, or over a reading page once the reader has scrolled into the text.
- *  - When several want the same moment, the order in PRIORITY decides, so the language offer
- *    wins whenever it applies.
+ *  - When several want the same moment, the language offer and the welcome go first (each is
+ *    asked once). The others take turns: the one that has gone longest without showing goes
+ *    first, and PRIORITY settles a tie. Without this the house promo, which rests for less time
+ *    than PROMPT_REST_MS, was always ahead of the install offer and the rating question, and
+ *    those two could never appear.
  *
  * Each prompt keeps its own rules (its delay, how long it rests once closed, what it offers);
  * this module only answers "may I show now?". Panels the reader opens themselves (Quick look,
@@ -20,10 +23,12 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
-export type PromptId = 'language' | 'welcome' | 'trends' | 'house' | 'partner' | 'install'
+export type PromptId = 'language' | 'welcome' | 'trends' | 'house' | 'partner' | 'install' | 'rate'
 
 /** Highest first. */
-const PRIORITY: PromptId[] = ['language', 'welcome', 'trends', 'house', 'partner', 'install']
+const PRIORITY: PromptId[] = ['language', 'welcome', 'trends', 'house', 'partner', 'install', 'rate']
+/** Asked once each, so they keep their place at the front. */
+const FIRST: PromptId[] = ['language', 'welcome']
 /** After an optional prompt has shown, the next may come this much later, in a later session. */
 export const PROMPT_REST_MS = 2 * 24 * 60 * 60 * 1000
 const CHECK_MS = 1500
@@ -31,11 +36,14 @@ const CHECK_MS = 1500
 const LAST_KEY = 'ma-prompt-at'
 const VISITS_KEY = 'ma-visits'
 const SESSION_KEY = 'ma-prompt-session'
+const LOG_KEY = 'ma-prompt-log'
+const DAYS_KEY = 'ma-days'
+const READS_KEY = 'ma-reads'
 
 /* ---------- Session and storage, all tolerant of blocked storage ---------- */
 
 type Session = { views: number; shown: PromptId | '' }
-const memory: { session: Session; last: number; visits: number } = { session: { views: 0, shown: '' }, last: 0, visits: 0 }
+const memory: { session: Session; last: number; visits: number; days: number; reads: number; log: Partial<Record<PromptId, number>> } = { session: { views: 0, shown: '' }, last: 0, visits: 0, days: 0, reads: 0, log: {} }
 
 function readSession(): Session {
   try {
@@ -75,6 +83,40 @@ export function visitCount() {
   return readNumber(VISITS_KEY, memory.visits)
 }
 
+/** When each prompt last showed, so they take turns. */
+function readLog(): Partial<Record<PromptId, number>> {
+  try {
+    return { ...memory.log, ...JSON.parse(localStorage.getItem(LOG_KEY) ?? '{}') }
+  } catch {
+    return memory.log
+  }
+}
+
+/** Separate days this browser has opened the site, today included. Stored as "count:day". */
+export function visitDays() {
+  try {
+    return Number((localStorage.getItem(DAYS_KEY) ?? '').split(':')[0]) || memory.days
+  } catch {
+    return memory.days
+  }
+}
+function noteDay() {
+  const today = new Date().toISOString().slice(0, 10)
+  try {
+    const [count, day] = (localStorage.getItem(DAYS_KEY) ?? '').split(':')
+    if (day === today) return
+    memory.days = (Number(count) || 0) + 1
+    localStorage.setItem(DAYS_KEY, `${memory.days}:${today}`)
+  } catch {
+    memory.days ||= 1
+  }
+}
+
+/** Stories and headline pages opened from this browser. */
+export function itemsRead() {
+  return readNumber(READS_KEY, memory.reads)
+}
+
 let lastView = { path: '', at: 0 }
 
 /** Call on each page view (route change). The first view of a session also counts the visit. */
@@ -88,6 +130,11 @@ export function notePageView(path: string) {
     writeNumber(VISITS_KEY, memory.visits)
   }
   writeSession({ ...s, views: s.views + 1 })
+  noteDay()
+  if (/(^|\/)(story|news)\/./.test(path)) {
+    memory.reads = itemsRead() + 1
+    writeNumber(READS_KEY, memory.reads)
+  }
   emit()
 }
 
@@ -148,9 +195,11 @@ function grantable(): PromptId | null {
   if (s.shown || s.views < 2) return null
   if (Date.now() - readNumber(LAST_KEY, memory.last) < PROMPT_REST_MS) return null
   if (visible.size || modalOpen() || midRead()) return null
-  // The highest-priority prompt that wants a turn goes first; lower ones wait for it, even if
-  // their own moment has come, since only one may show this session.
-  const next = PRIORITY.find((id) => wanting.has(id))
+  // One prompt is next in line (see the rules above); the others wait for it, even if their own
+  // moment has come, since only one may show this session.
+  const log = readLog()
+  const turns = PRIORITY.filter((id) => !FIRST.includes(id)).sort((a, b) => (log[a] ?? 0) - (log[b] ?? 0))
+  const next = [...FIRST, ...turns].find((id) => wanting.has(id))
   return next && Date.now() >= (wanting.get(next) ?? Infinity) ? next : null
 }
 
@@ -161,6 +210,12 @@ function check() {
     wanting.clear()
     memory.last = Date.now()
     writeNumber(LAST_KEY, memory.last)
+    memory.log = { ...readLog(), [next]: memory.last }
+    try {
+      localStorage.setItem(LOG_KEY, JSON.stringify(memory.log))
+    } catch {
+      /* blocked */
+    }
     writeSession({ ...readSession(), shown: next })
     emit()
   }

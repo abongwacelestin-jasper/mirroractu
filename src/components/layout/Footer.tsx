@@ -11,6 +11,7 @@ import { useEdition } from '@/lib/edition'
 import { usePlace } from '@/lib/place'
 import { CATEGORIES, SEARCH_TOPICS, sectionPath } from '@/data'
 import { Container } from '@/components/ui'
+import { ReviewStrip, ReviewsFootLink } from '@/components/reviews/ReviewStrip'
 
 
 type Props = { formRef: React.RefObject<HTMLFormElement>; onSearch: (q?: string) => void; onTop: () => void }
@@ -58,6 +59,8 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
           </motion.div>
         </div>
 
+        {/* What readers rate MirrorActu, once the API has reviews (nothing is drawn before). */}
+        <ReviewStrip tone="dark" />
         <div className={`py-1 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-7 sm:py-7 ${SEARCH_TOPICS.length > 0 ? 'lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]' : 'lg:grid-cols-[2fr_1fr_1fr_1fr]'}`}>
           <motion.div {...anim(2)}>
             <Column title="Sections" defaultOpen wide>
@@ -100,6 +103,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
           <motion.div {...anim(6)}>
             <Column title="Company">
               <li><FootLink to="/how-we-work">About MirrorActu</FootLink></li>
+              <ReviewsFootLink className={linkClass} />
               <li><FootLink to="/legal">Contact</FootLink></li>
               <li><FootLink to="/legal#credits">Picture credits</FootLink></li>
               <li><FootButton onClick={() => window.dispatchEvent(new Event('ma:install'))}>Get the app</FootButton></li>
