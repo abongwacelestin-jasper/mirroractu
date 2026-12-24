@@ -157,3 +157,11 @@ export function crestOf(comp: { table: { rows: { team: string; logo?: string }[]
 
 /** The team's short label for tight spaces: NBA code, else the name. */
 export const teamShort = (team: string) => nbaTeam(team)?.[0] ?? team
+
+/** The name for phones: an NBA team by its nickname ("Celtics", "Trail Blazers"), any other team as it is. */
+export const teamBrief = (team: string) => {
+  const full = nbaFullName(team)
+  if (!full) return team
+  const words = full.split(' ')
+  return words.at(-2) === 'Trail' ? words.slice(-2).join(' ') : words.at(-1)!
+}

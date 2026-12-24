@@ -119,12 +119,12 @@ const OUTCOME_DARK: Record<Outcome, string> = {
 }
 
 /** W, D, L chips, oldest first. The letters carry the meaning; the fill only helps the eye. */
-export function FormChips({ form, className, small = false, dark = false }: { form: Outcome[]; className?: string; small?: boolean; dark?: boolean }) {
+export function FormChips({ form, className, small = false, tiny = false, dark = false }: { form: Outcome[]; className?: string; small?: boolean; /** For phones: 14px chips, or 12px ('xs') on the narrowest. */ tiny?: boolean | 'xs'; dark?: boolean }) {
   if (!form.length) return <span className="text-[12px] text-muted">No results yet</span>
   return (
-    <span className={twMerge('inline-flex gap-[3px]', className)} aria-label={`Form, oldest first: ${form.map((f) => OUTCOME[f].label).join(', ')}`}>
+    <span className={twMerge('inline-flex', tiny ? 'gap-[2px]' : 'gap-[3px]', className)} aria-label={`Form, oldest first: ${form.map((f) => OUTCOME[f].label).join(', ')}`}>
       {form.map((f, i) => (
-        <span key={i} aria-hidden="true" className={twMerge('inline-flex items-center justify-center rounded-[3px] font-mono font-medium', small ? 'size-[18px] text-[10.5px]' : 'size-[22px] text-[12px]', dark ? OUTCOME_DARK[f] : OUTCOME[f].cls)}>
+        <span key={i} aria-hidden="true" className={twMerge('inline-flex items-center justify-center rounded-[3px] font-mono font-medium', tiny === 'xs' ? 'size-[12px] text-[8px]' : tiny ? 'size-[14px] text-[9px]' : small ? 'size-[18px] text-[10.5px]' : 'size-[22px] text-[12px]', dark ? OUTCOME_DARK[f] : OUTCOME[f].cls)}>
           {f}
         </span>
       ))}
