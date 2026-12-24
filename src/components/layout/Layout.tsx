@@ -47,6 +47,7 @@ const SearchDialog = onDemand(() => import('@/components/layout/SearchDialog'), 
 const NewsletterModal = onDemand(() => import('@/components/overlays/Popups'), 'NewsletterModal', (p) => p.open)
 const WelcomeModal = onDemand(() => import('@/components/overlays/Popups'), 'WelcomeModal', (p) => p.open)
 const CorrectionModal = onDemand(() => import('@/components/overlays/Popups'), 'CorrectionModal', (p) => p.open)
+const TrendsReady = onDemand(() => import('@/components/overlays/TrendsReady'), 'TrendsReady', () => true)
 const TrendsModal = onDemand(() => import('@/components/overlays/TrendsModal'), 'TrendsModal', (p) => p.open)
 const HousePromo = onDemand(() => import('@/components/overlays/HousePromo'), 'HousePromo', (p) => p.enabled)
 const PartnerPromo = onDemand(() => import('@/components/overlays/PartnerPromo'), 'PartnerPromo', (p) => p.enabled)
@@ -159,7 +160,10 @@ export function Layout() {
   }, [welcomeTurn])
 
   const trendsRested = Date.now() - Number(trendsSeen) > DAY_MS
-  const [trendsTurn, trendsDone] = usePromptTurn('trends', trendsRested && consent && preview === 'live' && !quiet && pathname === '/' && visitCount() > 1, TRENDS_AFTER_MS)
+  const trendsWanted = trendsRested && consent && preview === 'live' && !quiet && pathname === '/' && visitCount() > 1
+  // It offers itself only once there are trends to put in it (TrendsReady, below, finds out).
+  const [hasTrends, setHasTrends] = useState(false)
+  const [trendsTurn, trendsDone] = usePromptTurn('trends', trendsWanted && hasTrends, TRENDS_AFTER_MS)
   useEffect(() => {
     if (trendsTurn) setTrends(true)
   }, [trendsTurn])
@@ -272,6 +276,7 @@ export function Layout() {
               trendsDone()
             }}
           />
+          {trendsWanted && <TrendsReady onChange={setHasTrends} />}
           <EditionModal open={edition} onClose={() => setEdition(false)} />
           <AdInfoModal ad={adInfo} onClose={() => setAdInfo(null)} />
           <CorrectionModal open={correction.open} storyTitle={correction.storyTitle} onClose={() => setCorrection((c) => ({ ...c, open: false }))} />
