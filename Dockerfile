@@ -71,6 +71,8 @@ COPY src/lib/cite.ts /app/src/lib/cite.ts
 COPY src/live/timelineApi.ts /app/src/live/timelineApi.ts
 # The Flights page's API contract (types only).
 COPY src/live/flightsApi.ts /app/src/live/flightsApi.ts
+# Reader reviews and ratings: the API contract (types only).
+COPY src/live/reviewsApi.ts /app/src/live/reviewsApi.ts
 # A signed-in reader's synced habits: document shapes and joining rules (it imports nothing).
 COPY src/lib/readerState.ts /app/src/lib/readerState.ts
 RUN npm run typecheck && npm run build && npm prune --omit=dev

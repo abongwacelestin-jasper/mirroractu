@@ -54,6 +54,8 @@ import { startLeads } from './leads/engine'
 import { headlinesRoutes } from './headlines/routes'
 import { startHeadlines } from './headlines/engine'
 import { timelineRoutes } from './timeline/routes'
+// Readers' reviews and ratings of MirrorActu itself (server/src/reviews)
+import { reviewsRoutes } from './reviews/routes'
 import { startPolls } from './polls/service'
 import { startMorningEdition } from './mail/schedule'
 import { pruneOld } from './prune'
@@ -232,6 +234,8 @@ await app.register(async (api) => {
   await api.register(headlinesRoutes)
   // The For you timeline and reader polls (server/src/timeline, server/src/polls)
   await api.register(timelineRoutes)
+  // Reviews: /reviews, /reviews/summary, /reviews/mine, /reviews/:id/helpful|report (contract: src/live/reviewsApi.ts)
+  await api.register(reviewsRoutes)
   // Readiness through the websites (for an outside monitor): the answer only, nothing internal.
   api.get('/ready', async (_req, reply) => {
     const ok = !stopping && (await databaseAnswers())

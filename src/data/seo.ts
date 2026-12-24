@@ -80,6 +80,11 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'Flights seen leaving and arriving at Kigali and other African airports, the aircraft overhead now, and the airlines and routes flown this week. Observed data, with its source and age.',
     keywords: ['Kigali airport flights', 'Kigali departures', 'Kigali arrivals', 'flights today', 'flight tracker', 'planes overhead', 'RwandAir flights', 'Nairobi airport flights', 'East Africa flights', 'live flight data'],
   },
+  '/reviews': {
+    title: 'Reader reviews: how readers rate MirrorActu',
+    description: 'What readers say about MirrorActu, in their own words and stars: trust, freshness, design and speed. Only real reviews from reader accounts, and you can add yours.',
+    keywords: ['MirrorActu reviews', 'reader reviews', 'news site ratings', 'is MirrorActu reliable', 'reader feedback'],
+  },
   '/search': {
     title: 'Search MirrorActu: stories, videos, photos and dates',
     description: 'Search MirrorActu stories, videos, photos, topics and dates.',
