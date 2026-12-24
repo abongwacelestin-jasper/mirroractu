@@ -112,9 +112,12 @@ export function useReviewSummary() {
 export function useMyReview() {
   const { reader } = useReader()
   const s = useSyncExternalStore(subscribe, () => state, () => state)
+  // Asked only once the API is known to have reviews.
+  const ready = s.status === 'ready'
   useEffect(() => {
-    if (reader) loadMine(reader.id)
-  }, [reader])
+    void loadSummary()
+    if (reader && ready) loadMine(reader.id)
+  }, [reader, ready])
   return { review: reader ? s.mine : null, loaded: !reader || s.mineLoaded }
 }
 
