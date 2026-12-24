@@ -27,7 +27,7 @@ export function ReviewStrip({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   const { pathname } = useLocation()
   const dark = tone === 'dark'
   // The footer's row stands aside where the page above it already says the same.
-  if (!available || !summary || (dark && (pathname === '/' || pathname === '/reviews'))) return null
+  if (!available || !summary || (dark && pathname === '/reviews')) return null
   const rated = summary.count > 0 && summary.average !== null
   const body = (
     <div className={`flex flex-wrap items-center gap-x-5 gap-y-3 ${dark ? 'border-b border-rule-dark py-4' : 'border-y border-ink py-4'}`}>

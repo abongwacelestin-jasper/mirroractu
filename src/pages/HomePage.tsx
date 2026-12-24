@@ -156,6 +156,9 @@ function Front() {
       {/* Latest trends: the sources' own lists, straight after the stage that leads with them. */}
       <WebTrends level="country" />
 
+      {/* Rate MirrorActu: high on the page, where every reader passes it. */}
+      <ReviewStrip />
+
       {/* From here down, the updates: the newest headlines, then section after section as the reader scrolls. */}
       {edition && edition.items.length >= 3 && (
         <Container className="max-lg:px-0 lg:pt-6">
@@ -221,7 +224,6 @@ function Front() {
       {/* The feed that keeps going, last before the foot of the page. */}
       <Late id="feed"><KeepReading /></Late>
 
-      <ReviewStrip />
       <section className="bg-paper py-9 lg:py-12">
         <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
           <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6">
