@@ -10,6 +10,7 @@ import { CATEGORIES } from '@/data'
 import { editionCode } from '@/lib/edition'
 import { headlineItemPath, headlinesPath, warm } from '@/live/headlines'
 import { warmSport } from '@/live/sport'
+import { warmWebTrends } from '@/live/webTrends'
 
 /**
  * Every page, the front page included, is a chunk of its own, loaded when first visited. The page
@@ -73,7 +74,7 @@ function pageFor(path: string) {
 function warmFor(path: string): Promise<void>[] {
   const [first = '', second] = path.split('/').filter(Boolean)
   const edition = () => headlinesPath(editionCode(), undefined, 25)
-  if (!first) return [warm(edition()), warm(headlinesPath(editionCode())), warm('/headlines/desks')]
+  if (!first) return [warm(edition()), warmWebTrends(editionCode())]
   if (first === 'news') {
     const item = headlineItemPath(second)
     return item ? [warm(item)] : []

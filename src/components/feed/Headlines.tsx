@@ -27,9 +27,9 @@ import { useShare } from '@/lib/share'
  *   <DeskFeed list={…} desk="africa" />   a desk page's full feed (country filters on Africa)
  *   <HeadlinesStage list={…} />           the front page's lead when our own stories are old
  */
-export function Headlines({ desk, compact = false, lead = false, skip = 0, title = 'Headlines from around the web' }: { desk?: string; compact?: boolean; lead?: boolean; skip?: number; title?: string }) {
+export function Headlines({ desk, compact = false, lead = false, skip = 0, limit, title = 'Headlines from around the web' }: { desk?: string; compact?: boolean; lead?: boolean; skip?: number; /** How many to ask for, where another block on the page already asks for that many (one request). */ limit?: number; title?: string }) {
   // The front page's stage and band share one answer of 25 (the same request).
-  const list = useHeadlines(desk, lead ? 16 : skip ? 25 : 10)
+  const list = useHeadlines(desk, limit ?? (lead ? 16 : skip ? 25 : 10))
   if (!list || !list.configured) return null
   const items = list.items.slice(skip)
   if (items.length === 0) return null

@@ -40,7 +40,7 @@ export type TrendDetail = {
   places: TrendPlace[]
   articles: TrendArticle[]
   /** Other outlets' headlines kept on MirrorActu that are about the trend. */
-  onSite: { id: string; title: string; source: { name: string | null; url: string | null }; publishedAt: string | null; description: string | null; lang: string | null }[]
+  onSite: { id: string; title: string; url?: string; source: { name: string | null; url: string | null }; publishedAt: string | null; description: string | null; lang: string | null; image?: string | null; country?: string | null }[]
   wiki: { title: string; extract: string; description: string | null; url: string; licence: { name: string; url: string } } | null
   views: { project: string; days: { date: string; views: number }[]; credit: { name: string; url: string } } | null
 }
@@ -48,6 +48,19 @@ export type WebList = { source: 'google' | 'gdelt' | 'wikimedia'; label: string;
 export type WebLevel = { level: 'country' | 'region' | 'global'; name: string; lists: WebList[] }
 
 const cache = new Map<string, WebLevel[]>()
+const pathFor = (code: string) => `/web-trends${code ? `?country=${code}` : ''}`
+const warmedAt = new Map<string, number>()
+/** Ask for an edition's lists before the page that leads with them is drawn (src/App.tsx), so it is drawn with them. */
+export function warmWebTrends(country: string): Promise<void> {
+  const code = country === 'INT' ? '' : country
+  if (cache.has(code)) return Promise.resolve()
+  warmedAt.set(code, Date.now())
+  return api<{ levels: WebLevel[] }>(pathFor(code))
+    .then((d) => void cache.set(code, d.levels ?? []))
+    .catch(() => void warmedAt.delete(code))
+}
+/** True once the API has answered for this edition (with lists or with none). */
+export const webTrendsKnown = (country: string) => cache.has(country === 'INT' ? '' : country)
 
 /**
  * "Trending on the web": what outside sources show is trending for the reader's country, its
@@ -63,13 +76,14 @@ export function useWebTrends(): WebLevel[] {
     let alive = true
     setLevels(cache.get(code) ?? [])
     const load = () =>
-      api<{ levels: WebLevel[] }>(`/web-trends${code ? `?country=${code}` : ''}`)
+      api<{ levels: WebLevel[] }>(pathFor(code))
         .then((d) => {
-          cache.set(code, d.levels)
-          if (alive) setLevels(d.levels)
+          cache.set(code, d.levels ?? [])
+          if (alive) setLevels(d.levels ?? [])
         })
         .catch(() => {})
-    load()
+    // Asked for a moment ago (before the page was drawn): that answer is the one on show.
+    if (!(cache.has(code) && Date.now() - (warmedAt.get(code) ?? 0) < 20000)) load()
     // The API nudges when a list changes; the timer is only the fallback.
     const off = siteSocket.subscribe((m) => (m.t === 'webtrends' || m.t === 'resync') && load())
     const t = window.setInterval(load, 300000)

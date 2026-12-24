@@ -1,9 +1,17 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { EveryDesk } from '@/components/feed/EveryDesk'
 import { WebTrends } from '@/components/feed/WebTrends'
 import { ForYouStrip } from '@/components/feed/ForYouStrip'
 import { Headlines, HeadlinesStage } from '@/components/feed/Headlines'
 import { Link } from 'react-router-dom'
+
+import { FromOutlets } from '@/components/home/FromOutlets'
+import { InPictures } from '@/components/home/InPictures'
+import { KeepReading } from '@/components/home/KeepReading'
+import { HomeRestore, Late } from '@/components/home/restore'
+import { markShown } from '@/components/home/shown'
+import { TodaysQuestion } from '@/components/home/TodaysQuestion'
+import { StageWait, TrendingStage, useTrendingNow } from '@/components/home/TrendingStage'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { Feed } from '@/components/feed/Feed'
@@ -28,6 +36,10 @@ import { ago } from '@/live/webTrends'
 const STAGE_HEADLINES = 7
 
 export function HomePage() {
+  return <HomeRestore><Front /></HomeRestore>
+}
+
+function Front() {
   // The lead and the stories beside it: the editor's choice (Edition, in the dashboard), otherwise the newest.
   const { lead, rail } = frontPage()
   const hasQuotes = useMarkets().length > 0
@@ -41,6 +53,13 @@ export function HomePage() {
   const fresh = isFresh(newest)
   const edition = useHeadlines(undefined, 25)
   const webLead = !fresh && !!edition?.configured && edition.items.length > 0
+  // The page opens with what is trending now; without a list from any source, with the newest headlines.
+  const now = useTrendingNow()
+  const trending = !fresh && now !== null
+  // What the stage and the band under the trends show is not repeated by the feed at the foot of the page.
+  const onStage = webLead ? (trending ? 13 : STAGE_HEADLINES + 13) : 0
+  const stageIds = edition?.items.slice(0, onStage).map((h) => h.id).join(',') ?? ''
+  useEffect(() => markShown(stageIds.split(',')), [stageIds])
 
   return (
     <>
@@ -70,7 +89,9 @@ export function HomePage() {
             </p>
           </div>
         </Container>
-        {webLead ? (
+        {trending ? (
+          now === 'wait' ? <StageWait /> : <TrendingStage now={now!} />
+        ) : webLead ? (
           <HeadlinesStage list={edition!} count={STAGE_HEADLINES} />
         ) : !lead ? (
           <Container className="grid gap-y-7 pb-10 pt-8 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
@@ -131,18 +152,22 @@ export function HomePage() {
         <Pulse />
       </section>
 
+      {/* Latest trends: the sources' own lists, straight after the stage that leads with them. */}
+      <WebTrends level="country" />
+
+      {/* From here down, the updates: the newest headlines, then section after section as the reader scrolls. */}
       {edition && edition.items.length >= 3 && (
         <Container className="max-lg:px-0 lg:pt-6">
           <ForYouStrip items={edition.items} />
         </Container>
       )}
       <Container>
-        <AdSlot format="leaderboard" slot={0} placement="the front page, under the lead story" className="mt-5 lg:mt-8" />
+        <AdSlot format="leaderboard" slot={0} placement="the front page, under the trends" className="mt-5 lg:mt-8" />
       </Container>
 
-      {/* Other outlets' headlines for the reader's edition (GNews), labelled as not our reporting. High on the page so
-          the front page is current between our own stories. Hidden until the API has a list. */}
-      <Headlines skip={webLead ? STAGE_HEADLINES : 0} />
+      {/* Other outlets' headlines for the reader's edition (GNews), labelled as not our reporting: all of the
+          newest when the stage leads with trends, otherwise those after the ones on the stage. */}
+      {trending ? <Headlines limit={25} title="The latest headlines from around the web" /> : <Headlines skip={webLead ? STAGE_HEADLINES : 0} />}
 
       {/* The feed: your corner on the left, the stories in the middle, what is happening on the right.
           Left out while nothing is published: the stage above already says so, and live data comes next. */}
@@ -170,18 +195,30 @@ export function HomePage() {
         </aside>
       </Container>}
 
-      <section className="bg-paper py-9 lg:py-12">
-        <Container>
-          <DeskHeading title="Live data" to="/live" linkLabel="Open live data" />
-          <LiveHub />
-        </Container>
-      </section>
+      {/* Everything below is mounted as the reader nears it (Late), so the first load asks only for the top of the page. */}
+      <Late id="live">
+        <section className="bg-paper py-9 lg:py-12">
+          <Container>
+            <DeskHeading title="Live data" to="/live" linkLabel="Open live data" />
+            <LiveHub />
+          </Container>
+        </section>
+      </Late>
+
+      {/* Picture-led, on ink, between the figures above and the desks below. */}
+      <Late id="pictures"><InPictures /></Late>
 
       {/* Every desk: the desks listed on the left, the chosen desk's feed of cards on the right. */}
-      <EveryDesk />
+      <Late id="desks"><EveryDesk /></Late>
 
-      {/* Live from outside sources, for the reader's country. Shown only once the API has lists. */}
-      <WebTrends level="country" />
+      {/* The open poll, answered in place. */}
+      <Late id="question"><TodaysQuestion /></Late>
+
+      {/* Who is filing most: type only, in columns. */}
+      <Late id="outlets"><FromOutlets /></Late>
+
+      {/* The feed that keeps going, last before the foot of the page. */}
+      <Late id="feed"><KeepReading /></Late>
 
       <section className="bg-paper py-9 lg:py-12">
         <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">

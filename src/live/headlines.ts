@@ -91,6 +91,7 @@ export function warm(path: string): Promise<void> {
     .then((d) => void cache.set(path, d))
     .catch(() => void warmedAt.delete(path))
 }
+/** Just answered (warmed, or loaded by another block on the page): a block mounting now uses that answer. */
 const justWarmed = (path: string) => cache.has(path) && Date.now() - (warmedAt.get(path) ?? 0) < WARM_MS
 
 /** The address useHeadlines asks: the edition's headlines, or a desk's. */
@@ -114,6 +115,7 @@ function useLive<T>(path: string | null): T | null {
       api<T>(path)
         .then((d) => {
           cache.set(path, d)
+          warmedAt.set(path, Date.now())
           if (alive) setData(d)
         })
         .catch(() => {})

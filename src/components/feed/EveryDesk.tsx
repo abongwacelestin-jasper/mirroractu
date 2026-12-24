@@ -1,8 +1,9 @@
-import React, { useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { NotOurs } from '@/components/feed/Headlines'
+import { markShown } from '@/components/home/shown'
 import { HeadlineCard, OurCard, useCounts, useMinute } from '@/components/feed/PostCard'
 import { Container, LiveDot, TextLink } from '@/components/ui'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
@@ -131,6 +132,9 @@ function DeskPanel({ cat, ours, tops, fetchedAt, stale, fresh }: { cat: Category
     return [...tops, ...(more?.items ?? [])].filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true))).slice(0, ours ? SHOWN - 1 : SHOWN)
   }, [tops, more, ours])
   const counts = useCounts(items, ours?.id)
+  // The feed at the foot of the front page leaves out what is shown here.
+  const shownIds = items.map((h) => h.id).join(',')
+  useEffect(() => markShown(shownIds.split(',')), [shownIds])
   const updated = more?.fetchedAt && (!fetchedAt || more.fetchedAt > fetchedAt) ? more.fetchedAt : fetchedAt
 
   return (
