@@ -36,7 +36,12 @@ export type HeadlineItemAnswer = {
   configured: boolean
   images: boolean
   credit: { name: string; url: string }
-  item: Headline & { firstSeen: string; lastSeen: string }
+  /**
+   * `excerpt`: the opening of the outlet's article, cut short by the API (at most 800 characters
+   * and never more than half the article; paragraphs separated by a blank line; ends with "…").
+   * Only on a headline's own page; null when there is none or it would only repeat the description.
+   */
+  item: Headline & { excerpt?: string | null; firstSeen: string; lastSeen: string }
   from: { list: string; desk: string | null; country: string | null; name: string }
   desks: string[]
   related: Headline[]

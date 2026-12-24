@@ -20,7 +20,7 @@ import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './searc
 import { gnewsSearchQuery } from './engine'
 import { indexNowBody } from '../indexnow'
 import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
-import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -62,14 +62,14 @@ assert.ok(forLeads.articles.every((a) => !('image' in a) && !('content' in a)), 
 assert.ok(!JSON.stringify(forLeads).includes('FULL ARTICLE TEXT') && !JSON.stringify(forLeads).includes('img.example'))
 assert.ok(parseGNews({ articles: [art('x', 'A long description here', 'https://x.example/a', { description: 'word '.repeat(200) })] }).articles[0].description!.length <= 300)
 
-// The headlines' parse: the description read long and the picture's link; still never the text.
+// The headlines' parse: the description read long and the picture's link; the text only when asked for.
 const parsed = parseGNews(sample, { descriptionMax: 1000, image: true })
-assert.ok(parsed.articles.every((a) => !('content' in a)), 'parseGNews never keeps content')
+assert.ok(parsed.articles.every((a) => !('content' in a)), 'parseGNews keeps no content unless asked')
 assert.equal(parsed.articles[0].image, 'https://img.example/1.jpg')
 assert.equal(parseGNews({ articles: [art('y', 'A picture that is not a web link', 'https://y.example/a', { image: 'javascript:alert(1)' })] }, { image: true }).articles[0].image, null, 'only http(s) pictures')
 const items = toItems(parsed.articles, ['acme corp'], 'KE')
 assert.deepEqual(items.map((i) => i.title), ['Kenya’s central bank cuts its main rate to 9%', 'Floods close the main road between Nairobi and Mombasa'])
-assert.deepEqual(Object.keys(items[0]).sort(), ['country', 'description', 'id', 'image', 'lang', 'publishedAt', 'source', 'title', 'url'])
+assert.deepEqual(Object.keys(items[0]).filter((k) => k !== 'excerpt').sort(), ['country', 'description', 'id', 'image', 'lang', 'publishedAt', 'source', 'title', 'url'])
 assert.deepEqual(Object.keys(items[0].source).sort(), ['name', 'url'])
 assert.equal(items[0].description, 'A short summary of the article.')
 assert.equal(items[0].country, 'KE')
@@ -99,6 +99,47 @@ assert.equal(trimDescription(null), null)
 const oneLong = trimDescription('word '.repeat(150))!
 assert.ok(oneLong.length <= DESCRIPTION_MAX && oneLong.endsWith('…'), 'no sentence: cut at a word')
 
+/* ---------- The excerpt ---------- */
+{
+  const sentence = (n: number) => `Sentence number ${n} of the report says something that takes about eighty characters to say.`
+  const para = (from: number, n: number) => Array.from({ length: n }, (_, i) => sentence(from + i)).join(' ')
+  const long = [para(1, 4), para(5, 4), para(9, 4), para(13, 4), para(17, 4)].join('\n\n')
+  const ex = excerptOf(long, { description: sentence(1), total: long.length })!
+  assert.ok(ex.endsWith(' …'), 'the article goes on')
+  assert.ok(ex.length <= EXCERPT_MAX + 2 && ex.length > 500, `long text: a real excerpt, capped (${ex.length})`)
+  assert.ok(/[.!?] …$/.test(ex), 'cut at the end of a sentence')
+  assert.ok(ex.split('\n\n').length <= 4)
+  assert.ok(!ex.includes(sentence(12)), 'never the whole text')
+  // A short article: never more than half of it.
+  const short = para(1, 8)
+  assert.ok(excerptOf(short, { total: short.length })!.length <= short.length / 2 + 2, 'half the article at most')
+  // The Free plan's cut, with its tail: the tail goes, and the total length is known from it.
+  const cut = parseGNews({ articles: [art('c', 'A cut article here', 'https://c.example/a', { content: `${para(1, 3)} [+4200 chars]` })] }, { content: 4000 }).articles[0]
+  assert.equal(cut.contentLength, para(1, 3).length + 4200)
+  assert.ok(!/chars\]/.test(cut.content!))
+  const cutEx = excerptOf(cut.content, { description: 'A short summary of the article.', total: cut.contentLength })!
+  assert.equal(cutEx, `${para(1, 3)} …`)
+  // The feed's own cut stops mid-sentence: the excerpt stops at the last whole sentence.
+  assert.equal(excerptOf(`${para(1, 3)} And then a sentence that the feed cut in the mid [+900 chars]`, { total: 2000 }), `${para(1, 3)} …`)
+  // Tags and entities go; paragraphs stay.
+  const html = parseGNews({ articles: [art('h', 'An article in HTML here', 'https://h.example/a', { content: `<p>${para(1, 3)}</p><p>Tom &amp; Jerry <b>said</b> so. ${para(4, 3)}</p><script>alert(1)</script>${para(20, 12)}` })] }, { content: 4000 }).articles[0]
+  const htmlEx = excerptOf(html.content, { total: html.contentLength })!
+  assert.ok(!/[<>]|&amp;|alert/.test(htmlEx) && htmlEx.includes('Tom & Jerry said so.') && htmlEx.includes('\n\n'))
+  // Nothing when it only repeats the description, adds little to it, or there is none.
+  const d = para(1, 3)
+  assert.equal(excerptOf(d, { description: d, total: 5000 }), null, 'the same as the description')
+  assert.equal(excerptOf(`${d} ${sentence(4).slice(0, 60)}`, { description: d, total: 5000 }), null, 'hardly more than the description')
+  assert.equal(excerptOf(null), null)
+  assert.equal(excerptOf('Too short to be worth quoting. [+3000 chars]'), null)
+  // A first paragraph that is only the headline is skipped.
+  assert.ok(!excerptOf(`A headline of its own\n\n${long}`, { title: 'A headline of its own', total: 9000 })!.startsWith('A headline'))
+  // Asked for, the excerpt is on the item; in a list it never is.
+  const withText = toItems(parseGNews({ articles: [art('e', 'An article with its opening text', 'https://e.example/a', { content: long })] }, { content: 4000, image: true }).articles, [], 'KE')[0]
+  assert.equal(withText.excerpt, excerptOf(long, { total: long.length }))
+  assert.ok(!('excerpt' in publicItem(withText, true)), 'a list never carries the excerpt')
+  assert.ok(!JSON.stringify(withText).includes(sentence(14)), 'the text beyond the excerpt is dropped')
+}
+
 /* ---------- What leaves the server ---------- */
 
 const stored = { ...items[0], content: 'SECRET BODY', image: 'https://img.example/1.jpg', extra: 1 } as any
@@ -127,6 +168,7 @@ const migrations = join(here, '../../migrations')
 const sql = readdirSync(migrations).filter((f) => /headline/.test(f)).map((f) => readFileSync(join(migrations, f), 'utf8').replace(/--.*$/gm, '')).join('\n')
 assert.ok(/CREATE TABLE headline_items/.test(sql), 'headline_items exists')
 assert.ok(!/\bcontent\b/i.test(sql), 'no column for the article text')
+assert.ok(/ADD COLUMN excerpt text CHECK \(excerpt IS NULL OR length\(excerpt\) <= 1000\)/.test(sql), 'the excerpt column is short by constraint')
 const engineSrc = readFileSync(join(here, 'engine.ts'), 'utf8')
 assert.ok(!/content/.test(engineSrc.match(/INSERT INTO headline_items[\s\S]*?\)/)![0]), 'storeItems writes no content')
 assert.ok(items.every((i) => /^https?:\/\//.test(i.url)))

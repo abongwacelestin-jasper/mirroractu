@@ -15,6 +15,7 @@ import { newsroomAddresses, sendLater, siteUrl, deskUrl } from '../mail/send'
 import { confirmSubscription, offerFacts, ref, requestSubscription, subscriptionStatus, unsubscribe } from '../mail/service'
 import * as T from '../mail/templates'
 import { rates } from '../rates'
+import { trendDetail } from '../webtrends/detail'
 import { searchWebTrends, webTrends } from '../webtrends/engine'
 import { publish } from '../bus'
 import { bodyHtml, feed, headHtml, newsSitemap, robotsTxt, sitemap } from '../seo'
@@ -126,6 +127,20 @@ export async function publicRoutes(app: FastifyInstance) {
     const { country } = z.object({ country: z.string().max(3).optional() }).parse(req.query)
     reply.header('Cache-Control', 'public, max-age=60')
     return webTrends(country ?? countryFromHeaders(req.headers) ?? undefined)
+  })
+
+  /**
+   * More on one trend, when a reader opens it: the places it is trending with each place's own
+   * figure, the articles its source lists for it, other outlets' headlines kept here about it and,
+   * for a Wikipedia reading, Wikipedia's summary and the article's daily views (webtrends/detail.ts).
+   */
+  app.get('/web-trends/detail', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const p = z.object({ source: z.enum(['google', 'gdelt', 'wikimedia']), title: z.string().trim().min(1).max(300) }).safeParse(req.query ?? {})
+    if (!p.success) return reply.code(400).send({ error: 'Bad request.' })
+    const found = await trendDetail(p.data.source, p.data.title)
+    if (!found) return reply.code(404).send({ error: 'Not found.' })
+    reply.header('Cache-Control', 'public, max-age=300')
+    return found
   })
 
   /**

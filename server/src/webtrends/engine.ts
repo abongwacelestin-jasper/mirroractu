@@ -40,6 +40,7 @@ const lastRequest = new Map<string, number>()
 
 /* ---------- Words that must never appear ---------- */
 
+export const trendKey = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 export const ALWAYS_BLOCKED = /\b(porn\w*|xxx|xnxx|xvideos|xhamster|sex\s?(tape|video)s?|nude[s]?|onlyfans|escort[s]?|hentai|casino|betting tips|bet of the day)\b/i
 /** Betting companies' own sites often appear as the "related headline" for football searches. The search term stays; their link does not. */
 export const GAMBLING = /sportpesa|betfred|betika|betway|1xbet|bet365|betking|sportybet|odibets|mozzart|paddypower|williamhill|ladbrokes|draftkings|fanduel|\bbet\w*\.(com|co|ke|ng|za)/i
@@ -49,9 +50,13 @@ export async function blockedTerms() {
   if (Date.now() - blockedCache.at > 30000) blockedCache = { at: Date.now(), list: (((await one<{ data: string[] }>("SELECT data FROM content WHERE key = 'webTrendsBlocked'"))?.data ?? []) as string[]).map((t) => t.toLowerCase()) }
   return blockedCache.list
 }
-const clean = (items: WebTrend[], blocked: string[]) =>
+const badLink = (a: { title: string; url: string; publisher: string }, blocked: string[]) =>
+  ALWAYS_BLOCKED.test(a.title) || ALWAYS_BLOCKED.test(a.url) || GAMBLING.test(`${a.url} ${a.publisher}`) || blocked.some((b) => a.title.toLowerCase().includes(b))
+/** Exported for the trend's detail (detail.ts). */
+export const clean = (items: WebTrend[], blocked: string[]) =>
   items
     .filter((i) => !ALWAYS_BLOCKED.test(i.title) && !blocked.some((b) => i.title.toLowerCase().includes(b)))
+    .map((i) => (i.articles ? { ...i, articles: i.articles.filter((a) => !badLink(a, blocked)) } : i))
     .map((i) => (i.headline && (ALWAYS_BLOCKED.test(i.headline.title) || ALWAYS_BLOCKED.test(i.headline.url) || GAMBLING.test(`${i.headline.url} ${i.headline.publisher}`) || blocked.some((b) => i.headline!.title.toLowerCase().includes(b))) ? { ...i, headline: undefined } : i))
 
 /* ---------- Start-up ---------- */
@@ -207,7 +212,7 @@ export function want(country: string | null) {
 
 /* ---------- Reading ---------- */
 
-export type WebList = { source: string; label: string; about: string; credit: { name: string; url: string }; fetchedAt: string | null; items: (WebTrend & { places?: string[] })[] }
+export type WebList = { source: string; label: string; about: string; credit: { name: string; url: string }; fetchedAt: string | null; items: (WebTrend & { places?: string[]; /** How many articles its detail lists. */ more?: number })[] }
 export type WebLevel = { level: 'country' | 'region' | 'global'; name: string; lists: WebList[] }
 type Row = { source: string; country: string; items: WebTrend[]; fetched_at: Date | null }
 
@@ -218,7 +223,8 @@ function combine(source: Source, rows: Row[], least: number): WebList['items'] {
   if (source.id === 'gdelt') {
     // The same story reported in several countries is one story: group again across them.
     const again = clusterArticles(rows.flatMap((r) => r.items.map((i) => ({ title: i.title, url: i.url, domain: `${r.country}:${new URL(i.url).hostname}` }))))
-    return again.slice(0, 10).map((i) => ({ ...i, note: i.note.includes('outlets') ? i.note : new URL(i.url).hostname.replace(/^www\./, '') }))
+    // Grouped from the countries' lead titles: the reports behind each are found again by the trend's detail.
+    return again.slice(0, 10).map(({ articles: _a, outlets: _o, reports: _r, ...i }) => ({ ...i, more: 1, note: i.note.includes('outlets') ? i.note : new URL(i.url).hostname.replace(/^www\./, '') }))
   }
   const merged = new Map<string, { item: WebTrend; places: Set<string>; weight: number }>()
   for (const r of rows)
@@ -250,7 +256,9 @@ export async function webTrends(code: string | undefined): Promise<{ country: st
       .filter((r) => r.age_s < (sourceById(r.source)?.keepS ?? 0))
       .map((r) => ({ ...r, items: clean(r.items, blocked) }))
     const newest = (rs: Row[]) => rs.reduce<string | null>((a, r) => (r.fetched_at && (!a || new Date(r.fetched_at) > new Date(a)) ? new Date(r.fetched_at).toISOString() : a), null)
-    const list = (s: Source, items: WebList['items'], fetchedAt: string | null): WebList => ({ source: s.id, label: s.label, about: s.about, credit: s.credit, fetchedAt, items })
+    // The lists stay light: the articles behind a trend are served by its detail (detail.ts); here, only how many there are.
+    const light = ({ articles, ...i }: WebList['items'][number]) => (articles?.length ? { ...i, more: articles.length } : i)
+    const list = (s: Source, items: WebList['items'], fetchedAt: string | null): WebList => ({ source: s.id, label: s.label, about: s.about, credit: s.credit, fetchedAt, items: items.map(light) })
     const level = (lvl: WebLevel['level'], name: string, build: (s: Source) => WebList | null): WebLevel => ({ level: lvl, name, lists: sources.map(build).filter((l): l is WebList => !!l && l.items.length > 0) })
 
     const levels: WebLevel[] = []
@@ -293,14 +301,14 @@ export async function searchWebTrends(terms: string[], country: string | null): 
     const rows = await q<Row & { age_s: number }>("SELECT source, country, items, fetched_at, extract(epoch FROM now() - fetched_at)::int AS age_s FROM web_trend_feeds WHERE fetched_at IS NOT NULL AND jsonb_array_length(items) > 0")
     return rows
       .filter((r) => on.has(r.source) && config.webTrendsSources.includes(r.source) && r.age_s < (sourceById(r.source)?.keepS ?? 0))
-      .flatMap((r) => clean(r.items, blocked).map((i) => ({ ...i, source: r.source, country: r.country })))
+      .flatMap((r) => clean(r.items, blocked).map(({ articles: _a, ...i }) => ({ ...i, source: r.source, country: r.country })))
   })
   const merged = new Map<string, WebHit & { mine: boolean }>()
   for (const i of index) {
     const text = `${i.title} ${i.headline?.title ?? ''}`.toLowerCase()
     if (!terms.every((t) => text.includes(t))) continue
     const k = `${i.source}:${key(i.title)}`
-    const hit = merged.get(k) ?? { title: i.title, url: i.url, note: i.note, weight: 0, headline: i.headline, source: i.source, credit: sourceById(i.source)!.credit, places: [], mine: false }
+    const hit: WebHit & { mine: boolean } = merged.get(k) ?? { title: i.title, url: i.url, note: i.note, weight: 0, headline: i.headline, source: i.source, credit: sourceById(i.source)!.credit, places: [], mine: false }
     hit.weight += i.weight
     if (i.country) hit.places.push(getCountry(i.country).name)
     if (i.country && i.country === country) hit.mine = true

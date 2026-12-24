@@ -14,8 +14,11 @@
  *   Kept       Title, link, source name and address, time, language, the outlet's own short
  *              description (trimmed to about 400 characters on a sentence), its picture as a
  *              link to the outlet's file (shown only with HEADLINES_IMAGES), and the country.
- *              Never the article's text (`content`): we point to other outlets' reporting, we
- *              do not republish it.
+ *              And an excerpt: the opening of the article as GNews sends it, cut to a few
+ *              sentences (excerptOf: at most EXCERPT_MAX characters and never more than half the
+ *              article), shown only on the headline's own page, quoted, credited and linked.
+ *              Never the article's full text (`content`): we point to other outlets' reporting,
+ *              we do not republish it.
  *   Dropped    No title, no web link (http or https only), the words webtrends never shows
  *              (ALWAYS_BLOCKED, GAMBLING, and the editors' own list), the same link twice, and a
  *              title that is nearly the same as one already in the list.
@@ -45,6 +48,12 @@ export type HeadlineItem = {
   image: string | null
   /** The edition's country (ed:RW → RW), or the outlet's country from GNews, upper case. */
   country: string | null
+  /**
+   * The opening of the outlet's article, cut short (excerptOf). Only on a headline's own page
+   * (/headlines/item/:id): never in a list (publicItem leaves it out). Paragraphs are separated by
+   * a blank line. Null or absent: none, or it would only repeat the description.
+   */
+  excerpt?: string | null
 }
 
 export const itemId = (url: string) => linkHash(url).slice(0, 16)
@@ -70,6 +79,71 @@ export function trimDescription(text: string | null | undefined, max = DESCRIPTI
   const space = head.lastIndexOf(' ')
   return `${(space > max * 0.6 ? head.slice(0, space) : head.slice(0, max - 1)).replace(/[\s,;:.–-]+$/, '')}…`
 }
+/** An excerpt is at most this many characters… */
+export const EXCERPT_MAX = 800
+/** …at most this many paragraphs… */
+export const EXCERPT_PARAGRAPHS = 4
+/** …and never more than this share of the article, when its length is known. */
+export const EXCERPT_SHARE = 0.5
+/** Shorter than this, or less than this much longer than the description, it is not worth showing. */
+const EXCERPT_MIN = 200
+const EXCERPT_GAIN = 100
+
+const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/**
+ * An excerpt of an outlet's article, from the opening of its text as GNews sent it (`content`,
+ * already plain text with blank lines between paragraphs: leads/gnews.ts). The rule, in order:
+ *   1. feed leftovers go ("[+1234 chars]", a trailing "..."), and so does a first paragraph that
+ *      only repeats the headline;
+ *   2. whole paragraphs are taken from the top, four at most, while they fit in the budget: 800
+ *      characters, or half the article when its length is known (`total`), whichever is less;
+ *   3. a paragraph that does not fit, or that the feed itself cut mid-sentence, is cut at the end
+ *      of its last whole sentence that fits;
+ *   4. it ends with "…", because the article goes on;
+ *   5. nothing at all when the result is under 200 characters, adds under 100 characters to the
+ *      outlet's description, or says the same as the description.
+ * The description is the outlet's own summary and is shown either way; this is for the reader who
+ * wants the opening of the report before deciding to read it at the outlet.
+ */
+export function excerptOf(content: string | null | undefined, opts: { description?: string | null; title?: string | null; total?: number | null } = {}): string | null {
+  const paragraphs = String(content ?? '')
+    .replace(/\s*\[\+?\d+\s*chars?\]\s*$/i, '')
+    .replace(/\s*(\[\s*(…|\.\.\.)\s*\]|…|\.\.\.)\s*$/, '')
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  if (opts.title && paragraphs.length > 1 && flat(paragraphs[0]) === flat(opts.title)) paragraphs.shift()
+  const known = paragraphs.reduce((n, p) => n + p.length, 0)
+  const total = Math.max(known, opts.total ?? 0)
+  const budget = Math.min(EXCERPT_MAX, Math.floor(total * EXCERPT_SHARE))
+  const out: string[] = []
+  let used = 0
+  for (const p of paragraphs.slice(0, EXCERPT_PARAGRAPHS)) {
+    const room = budget - used
+    // A whole paragraph that fits and ends on a sentence (the feed's own cut can stop mid-sentence).
+    if (p.length <= room && /[.!?]["”’)\]]?$/.test(p)) {
+      out.push(p)
+      used += p.length
+      continue
+    }
+    // The last sentence end that fits; a paragraph with none that fits is left out.
+    const head = p.slice(0, Math.max(0, room))
+    const ends = [...head.matchAll(/[.!?](?=["”’)\]]?(\s|$))["”’)\]]?/g)]
+    const last = ends.length ? ends[ends.length - 1] : null
+    if (last) {
+      const cut = head.slice(0, last.index! + last[0].length).trim()
+      if (cut.length >= 40 || !out.length) out.push(cut)
+    }
+    break
+  }
+  const text = out.join('\n\n')
+  const description = (opts.description ?? '').trim()
+  if (text.length < EXCERPT_MIN || text.length < description.length + EXCERPT_GAIN) return null
+  if (description && flat(text) === flat(description)) return null
+  return `${text} …`
+}
+
 export type ListDef = { key: string; name: string; request: GNewsRequest }
 
 /** The site's desks that match a GNews category. */
@@ -176,8 +250,8 @@ export function cleanItems<T extends Pick<HeadlineItem, 'title' | 'url' | 'sourc
 export const byNewest = (a: HeadlineItem, b: HeadlineItem) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')
 
 /**
- * A stored item as it may leave the server: exactly these fields, nothing else that might be
- * stored (and never `content`). Items stored before ids, descriptions and pictures were kept get
+ * A stored item as it may leave the server in a list: exactly these fields, nothing else that
+ * might be stored (never `content`, and not the excerpt, which only a headline's own page carries). Items stored before ids, descriptions and pictures were kept get
  * their id from the link. `images` false: no picture.
  */
 /**
@@ -210,7 +284,7 @@ export function publicItem(i: Partial<HeadlineItem> & { title: string; url: stri
 }
 
 /**
- * GNews articles as headlines (parseGNews never keeps `content`). `country` is the list's own
+ * GNews articles as headlines (the article's text is used only to cut the excerpt, then dropped). `country` is the list's own
  * (an edition), otherwise the outlet's. Built field by field, so nothing else GNews sends is kept.
  */
 export function toItems(articles: GNewsArticle[], blocked: string[], country: string | null = null): HeadlineItem[] {
@@ -224,6 +298,7 @@ export function toItems(articles: GNewsArticle[], blocked: string[], country: st
       lang: a.lang,
       description: trimDescription(a.description),
       image: a.image ?? null,
+      excerpt: excerptOf(a.content, { description: a.description, title: a.title, total: a.contentLength }),
       // The list's country (an edition), never the outlet's: an Indian outlet writing about Africa is not news about India.
       country: country?.toUpperCase() ?? null,
     })),

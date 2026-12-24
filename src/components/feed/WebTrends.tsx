@@ -4,6 +4,7 @@ import { ArrowUpRight, Globe2, Newspaper, Search } from 'lucide-react'
 
 import { Container, LiveDot } from '@/components/ui'
 import { OtherMark } from '@/components/feed/Headlines'
+import { TrendMore } from '@/components/feed/TrendMore'
 import { WebLevel, WebList, ago, useWebTrends } from '@/live/webTrends'
 
 const ICON = { google: Search, gdelt: Newspaper, wikimedia: Globe2 } as const
@@ -19,6 +20,7 @@ const ICON = { google: Search, gdelt: Newspaper, wikimedia: Globe2 } as const
  * Google's own order (rising fastest), so their volumes are shown as figures, not bars; Wikipedia
  * is ordered by views, so its bars are true to its order. Each entry can also be searched for on
  * MirrorActu, which is how a reader goes from "what is this?" to our reporting and the outlets'.
+ * And each opens "More on this trend" (TrendMore): everything its source returned about it.
  */
 export function WebTrends({ level }: { level: 'country' | 'region' | 'global' }) {
   const levels = useWebTrends()
@@ -116,16 +118,16 @@ function Searches({ list, wide = false }: { list: WebList; wide?: boolean }) {
     <div className="min-w-0">
       <ListHead list={list} />
       <div className={wide ? 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:items-start lg:gap-x-10' : ''}>
-        <Lead item={lead} />
-        {beside.length > 0 && <Ranked items={beside} from={2} className="mt-2 lg:mt-3" />}
+        <Lead item={lead} list={list} />
+        {beside.length > 0 && <Ranked list={list} items={beside} from={2} className="mt-2 lg:mt-3" />}
       </div>
-      {below.length > 0 && <Ranked items={below} from={beside.length + 2} className={`mt-2 sm:grid-cols-2 sm:gap-x-8 ${beside.length ? 'lg:mt-0' : ''}`} />}
+      {below.length > 0 && <Ranked list={list} items={below} from={beside.length + 2} className={`mt-2 sm:grid-cols-2 sm:gap-x-8 ${beside.length ? 'lg:mt-0' : ''}`} />}
       <Credit list={list} />
     </div>
   )
 }
 
-function Lead({ item }: { item: WebList['items'][number] }) {
+function Lead({ item, list }: { item: WebList['items'][number]; list: WebList }) {
   return (
     <article className="relative mt-5 overflow-hidden rounded-[6px] bg-white p-6 ring-1 ring-rule sm:p-8">
       <span aria-hidden="true" className="pointer-events-none absolute right-5 top-1 select-none font-display text-[150px] font-extrabold leading-[0.8] tracking-[-0.06em] text-signal/12 sm:right-7 sm:text-[190px]">1</span>
@@ -145,13 +147,14 @@ function Lead({ item }: { item: WebList['items'][number] }) {
           See it on Google Trends <ArrowUpRight className="size-4" aria-label="(opens another site)" />
         </a>
       </div>
+      <TrendMore list={list} item={item} lead className="relative mt-4" />
     </article>
   )
 }
 
-function Ranked({ items, from, className = '' }: { items: WebList['items']; from: number; className?: string }) {
+function Ranked({ list, items, from, className = '' }: { list: WebList; items: WebList['items']; from: number; className?: string }) {
   return (
-    <ol start={from} className={`grid ${className}`}>
+    <ol start={from} className={`grid items-start ${className}`}>
       {items.map((item, i) => (
         <li key={item.url + i} className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-2 border-b border-rule py-3.5">
           <span aria-hidden="true" className="font-display text-[22px] font-extrabold leading-none tabular-nums text-signal-deep">{from + i}</span>
@@ -167,6 +170,7 @@ function Ranked({ items, from, className = '' }: { items: WebList['items']; from
                 {item.headline.publisher ? ` (${item.headline.publisher})` : ''}
               </a>
             )}
+            <TrendMore list={list} item={item} className="mt-1" />
           </div>
         </li>
       ))}
@@ -178,8 +182,10 @@ function Ranked({ items, from, className = '' }: { items: WebList['items']; from
 function Reading({ list }: { list: WebList }) {
   const items = list.items.slice(0, 10)
   const top = Math.max(1, ...items.map((x) => x.weight ?? 0))
+  // Pinned beside the searches while it is short; with a trend opened it can outgrow the window, so it scrolls with the page.
+  const [opened, setOpened] = React.useState(0)
   return (
-    <div className="min-w-0 rounded-[6px] bg-ink p-6 text-white sm:p-7 lg:sticky lg:top-[82px] xl:top-[calc(82px+var(--head-x))]">
+    <div className={`min-w-0 rounded-[6px] bg-ink p-6 text-white sm:p-7 ${opened > 0 ? '' : 'lg:sticky lg:top-[82px] xl:top-[calc(82px+var(--head-x))]'}`}>
       <ListHead list={list} dark />
       <ol className="mt-4">
         {items.map((item, i) => (
@@ -199,6 +205,7 @@ function Reading({ list }: { list: WebList }) {
             ) : (
               <span className="ml-[32px] block text-[12.5px] text-mirror">{item.note}</span>
             )}
+            <TrendMore list={list} item={item} dark className="ml-[32px] mt-1.5" onOpenChange={(o) => setOpened((n) => Math.max(0, n + (o ? 1 : -1)))} />
           </li>
         ))}
       </ol>
@@ -222,6 +229,7 @@ function Plain({ list }: { list: WebList }) {
                 <ArrowUpRight className="ml-0.5 inline size-3.5 -translate-y-px text-muted" aria-label="(opens another site)" />
               </a>
               <p className="text-[12.5px] text-muted">{item.note}</p>
+              <TrendMore list={list} item={item} className="mt-1" />
             </div>
           </li>
         ))}

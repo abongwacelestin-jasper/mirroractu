@@ -60,9 +60,11 @@ const domainOf = (url: string | null) => {
 
 /**
  * A headline from another outlet, on MirrorActu: /news/:id. Everything we may show about it, and
- * never the article's text:
- *   - what the outlet published (headline, its own summary, picture, time) and a clear button to
- *     the full story at the outlet, with a paywall notice when the outlet declares one;
+ * never the article's full text:
+ *   - what the outlet published (headline, its own summary, picture, time), a short excerpt of
+ *     the opening of its report when the feed carries one (quoted, credited, capped by the API:
+ *     server/src/headlines/lists.ts, excerptOf) and, directly under it, a clear button to the
+ *     full story at the outlet, with a paywall notice when the outlet declares one;
  *   - At a glance: outlet, bylines, times, section, read time, language, country, desk, tags,
  *     when we found it and how many outlets report it (the publisher's own metadata, read from
  *     its page's <head> by the API: server/src/headlines/publisher.ts);
@@ -181,6 +183,11 @@ export function NewsPage() {
     { term: 'Coverage', value: outlets > 1 ? `${outlets} outlets reporting this` : 'Only this outlet so far' },
   ]
   const share = () => shareOrOpen(item.title, `/news/${item.id}`, () => setShareOpen(true))
+  // The opening of the outlet's report, cut short by the API. When it opens with the summary's own
+  // words (many outlets' summary is their first sentence), the summary is not shown twice.
+  const excerpt = data.item.excerpt?.trim() || null
+  const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const excerptCovers = !!excerpt && !!summary && flat(excerpt).includes(flat(summary.replace(/…$/, '')).slice(0, 90))
   const glanceNote = `From ${outlet}’s page`
   const glanceFooter = <button type="button" onClick={() => setCiteOpen(true)} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">Cite the original article</button>
 
@@ -310,17 +317,43 @@ export function NewsPage() {
                 </h2>
               </div>
               <div className="px-4 pb-3.5 pt-4 sm:px-5">
-                {summary ? (
+                {summary && !excerptCovers ? (
                   <blockquote cite={item.url} className={twMerge('max-w-[40em] border-l-[3px] border-ink pl-4 font-serif leading-[1.45]', size === 'l' ? 'text-[22px] sm:text-[25px]' : 'text-[19px] sm:text-[21px]')} lang={item.lang ?? undefined}>
                     {summary}
                   </blockquote>
-                ) : (
+                ) : excerpt ? null : (
                   <p className="max-w-[52ch] font-serif text-[18px] leading-[1.5] text-muted sm:text-[19px]">
                     {`${outlet} shared its headline without a summary. The full story, with everything the outlet reported, is on ${domain ?? 'its site'}.`}
                   </p>
                 )}
+                {/* The opening of the outlet's report, quoted and credited, with the way to the rest directly under it. */}
+                {excerpt && (
+                  <figure className={summary && !excerptCovers ? 'mt-5 border-t border-rule pt-4' : ''}>
+                    <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] font-semibold text-muted">
+                      <OutletIcon h={item} size={14} />
+                      <span>{`From ${outlet}${item.publishedAt ? `, published ${shortTime(item.publishedAt)}` : ''}`}</span>
+                      <span className="font-normal">{`· an excerpt, about ${Math.max(1, Math.round(excerpt.length / 100) * 100)} characters of their report`}</span>
+                    </figcaption>
+                    <blockquote cite={item.url} className={twMerge('mt-2.5 max-w-[40em] space-y-[0.8em] border-l-[3px] border-ink pl-4 font-serif leading-[1.55] text-ink', size === 'l' ? 'text-[20px] sm:text-[22px]' : 'text-[17.5px] sm:text-[19px]')} lang={item.lang ?? undefined}>
+                      {excerpt.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}
+                    </blockquote>
+                    <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        data-track="headline:out:excerpt"
+                        className="group inline-flex items-center justify-center gap-2 rounded-full bg-ink py-2.5 pl-5 pr-4 text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-ink-3"
+                      >
+                        <span>Read the full story at<span translate="no">{` ${outlet}`}</span></span>
+                        <ArrowUpRight className="size-[17px] text-signal transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+                      </a>
+                      <span className="text-[12.5px] text-muted">{meta?.paywalled ? `Paywalled at ${outlet}: you may need a subscription.` : `The rest is on ${domain ?? 'their site'}, which opens in a new tab.`}</span>
+                    </div>
+                  </figure>
+                )}
                 <p className="mt-3 text-[12.5px] leading-[1.5] text-muted">
-                  {`This is ${outlet}’s headline${summary ? ' and its own short summary, as they published them' : ', as they published it'}${summary && details?.publisher.description && details.publisher.description !== item.description ? ' (the summary is the preview on its page)' : ''}. We have not checked it. `}
+                  {`This is ${outlet}’s headline${excerpt ? (summary && !excerptCovers ? ', its own short summary and the opening of its report, as they published them' : ' and the opening of its report, as they published them') : summary ? ' and its own short summary, as they published them' : ', as they published it'}${summary && details?.publisher.description && details.publisher.description !== item.description ? ' (the summary is the preview on its page)' : ''}. We have not checked it. `}
                   <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">The full story is at {outlet}</a>.{' '}
                   <Link to="/how-we-work" className="font-semibold text-ink underline decoration-rule-strong decoration-2 underline-offset-[3px] hover:decoration-signal">How we work</Link>
                 </p>
