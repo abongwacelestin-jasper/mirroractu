@@ -57,6 +57,8 @@ const NotFoundPage = page(() => import('@/pages/NotFoundPage'), 'NotFoundPage')
 // Reader accounts and comments
 const AccountPage = page(() => import('@/pages/AccountPage'), 'AccountPage')
 const CommunityPage = page(() => import('@/pages/CommunityPage'), 'CommunityPage')
+// Readers' ratings and reviews of MirrorActu itself
+const ReviewsPage = page(() => import('@/pages/ReviewsPage'), 'ReviewsPage')
 
 /** The page for an address (without its language prefix), as the route table below picks it. */
 function pageFor(path: string) {
@@ -64,7 +66,7 @@ function pageFor(path: string) {
   if (!first) return HomePage
   const fixed: Record<string, { preload: () => Promise<unknown> }> = {
     story: StoryPage, news: NewsPage, search: SearchPage, live: LivePage, trends: TrendsPage, brief: BriefPage,
-    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, flights: FlightsPage, account: AccountPage, community: CommunityPage,
+    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, flights: FlightsPage, account: AccountPage, community: CommunityPage, reviews: ReviewsPage,
   }
   if (fixed[first]) return fixed[first]
   if (first === 'newsletter' && second) return NewsletterPage
@@ -143,6 +145,7 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="account" element={<AccountPage />} />
           <Route path="account/:action" element={<AccountPage />} />
           <Route path="community" element={<CommunityPage />} />
+          <Route path="reviews" element={<ReviewsPage />} />
           {/* Advertiser offers only when switched on (VITE_HOUSE_ADS, see lib/features.ts). */}
           {/* Live flight data, not advertising: on whether or not the offers pages are. */}
           <Route path="flights" element={<FlightsPage />} />

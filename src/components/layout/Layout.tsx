@@ -11,7 +11,8 @@ import { useConsent } from '@/lib/consent'
 import { alternateLinks, applyLocale } from '@/lib/translate'
 import { usePreviewState } from '@/lib/preview'
 import { useStoredValue } from '@/lib/store'
-import { notePageView, useOtherSheets, usePromptTurn, visitCount } from '@/lib/prompts'
+import { itemsRead, notePageView, useOtherSheets, usePromptTurn, visitCount, visitDays } from '@/lib/prompts'
+import { hasRated } from '@/live/reviews'
 import { AdInfoModal, AnchorAd } from '@/components/ads/AdSlot'
 import { Footer } from '@/components/layout/Footer'
 import { LiveAlert, LiveBar } from '@/components/live/LiveFeed'
@@ -46,9 +47,11 @@ const SearchDialog = onDemand(() => import('@/components/layout/SearchDialog'), 
 const NewsletterModal = onDemand(() => import('@/components/overlays/Popups'), 'NewsletterModal', (p) => p.open)
 const WelcomeModal = onDemand(() => import('@/components/overlays/Popups'), 'WelcomeModal', (p) => p.open)
 const CorrectionModal = onDemand(() => import('@/components/overlays/Popups'), 'CorrectionModal', (p) => p.open)
+const TrendsReady = onDemand(() => import('@/components/overlays/TrendsReady'), 'TrendsReady', () => true)
 const TrendsModal = onDemand(() => import('@/components/overlays/TrendsModal'), 'TrendsModal', (p) => p.open)
 const HousePromo = onDemand(() => import('@/components/overlays/HousePromo'), 'HousePromo', (p) => p.enabled)
 const PartnerPromo = onDemand(() => import('@/components/overlays/PartnerPromo'), 'PartnerPromo', (p) => p.enabled)
+const RatePrompt = onDemand(() => import('@/components/reviews/RatePrompt'), 'RatePrompt', (p) => p.enabled)
 
 /**
  * SPLASH_MS: how long the React splash stays up where index.html has not already drawn one.
@@ -61,6 +64,9 @@ const WELCOME_AFTER_MS = 1500
 const TRENDS_AFTER_MS = 8000
 const DAY_MS = 24 * 60 * 60 * 1000
 const SEARCH_PRELOAD_MS = 4000
+/** Who may be asked to rate MirrorActu: see rateAllowed below. */
+const RATE_DAYS = 3
+const RATE_READS = 5
 
 /** Pages that carry no advertising: the standards and legal pages. */
 const AD_FREE = ['/how-we-work', '/legal']
@@ -154,7 +160,10 @@ export function Layout() {
   }, [welcomeTurn])
 
   const trendsRested = Date.now() - Number(trendsSeen) > DAY_MS
-  const [trendsTurn, trendsDone] = usePromptTurn('trends', trendsRested && consent && preview === 'live' && !quiet && pathname === '/' && visitCount() > 1, TRENDS_AFTER_MS)
+  const trendsWanted = trendsRested && consent && preview === 'live' && !quiet && pathname === '/' && visitCount() > 1
+  // It offers itself only once there are trends to put in it (TrendsReady, below, finds out).
+  const [hasTrends, setHasTrends] = useState(false)
+  const [trendsTurn, trendsDone] = usePromptTurn('trends', trendsWanted && hasTrends, TRENDS_AFTER_MS)
   useEffect(() => {
     if (trendsTurn) setTrends(true)
   }, [trendsTurn])
@@ -180,6 +189,13 @@ export function Layout() {
   const promptsAllowed = popupsAllowed && !quiet
   /** Panels that rise from the bottom wait while one of the site's modals is open. */
   const noModal = !welcome && !newsletter && !edition && !trends
+  /**
+   * "How are we doing?" is for readers who know the site: back on at least three separate days,
+   * or five stories and headlines opened, and never on a first visit. Signed-in readers are asked
+   * too (they are the ones who can answer), but not on the pages where they came to write.
+   */
+  const knowsUs = visitCount() > 1 && (visitDays() >= RATE_DAYS || itemsRead() >= RATE_READS)
+  const rateAllowed = popupsAllowed && noModal && knowsUs && !hasRated() && !pathname.startsWith('/account') && pathname !== '/community' && pathname !== '/reviews' && hash !== '#comments'
   /** Bottom sheets on screen: the anchored advert steps aside for them. */
   const sheets = useOtherSheets('alert')
 
@@ -260,6 +276,7 @@ export function Layout() {
               trendsDone()
             }}
           />
+          {trendsWanted && <TrendsReady onChange={setHasTrends} />}
           <EditionModal open={edition} onClose={() => setEdition(false)} />
           <AdInfoModal ad={adInfo} onClose={() => setAdInfo(null)} />
           <CorrectionModal open={correction.open} storyTitle={correction.storyTitle} onClose={() => setCorrection((c) => ({ ...c, open: false }))} />
@@ -270,6 +287,7 @@ export function Layout() {
           <LanguageOffer enabled={promptsAllowed && noModal} />
           <PartnerPromo enabled={PARTNER_PROMO && promptsAllowed && noModal && !isAdFree(pathname)} />
           <InstallPrompt enabled={promptsAllowed && noModal} />
+          <RatePrompt enabled={rateAllowed} />
           <TabBar />
         </div>
       </SiteActionsContext.Provider>
@@ -280,6 +298,6 @@ export function Layout() {
 function skeletonFor(path: string): SkeletonKind {
   if (path === '/') return 'home'
   if (path.startsWith('/story/')) return 'story'
-  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights'].includes(path) || path.startsWith('/offers')) return 'page'
+  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights', '/reviews'].includes(path) || path.startsWith('/offers')) return 'page'
   return 'section'
 }

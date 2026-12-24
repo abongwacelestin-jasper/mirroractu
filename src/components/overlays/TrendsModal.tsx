@@ -8,6 +8,8 @@ import { ButtonLink } from '@/components/ui'
 import { EDITION_DATE, storyPath } from '@/data'
 import { formatSeconds, trendVideos } from '@/data/trends'
 import { levelTitle, useTrendLevels } from '@/live/trends'
+import { useWebTrends } from '@/live/webTrends'
+
 
 /**
  * Centred popup with today's top five trends and the leading video. Opens from Quick look on
@@ -19,12 +21,35 @@ export function TrendsModal({ open, onClose }: { open: boolean; onClose: () => v
   const level = levels[0]
   const trends = level.trends.slice(0, 5)
   const video = trendVideos()[0]
+  // With no trends of our own yet, the nearest outside list with something in it: the reader's
+  // country first, then its region, then the world.
+  const web = useWebTrends()
+  const webLevel = trends.length ? undefined : web.find((l) => l.lists.some((list) => list.items.length > 0))
+  const webList = webLevel?.lists.find((list) => list.items.length > 0)
   return (
     <Modal open={open} onClose={onClose} title="Today’s trends" center className="sm:max-w-[560px]">
       <p className="flex items-center gap-2 text-[12.5px] font-semibold text-signal"><TrendingUp className="size-4" /> {EDITION_DATE}</p>
       <h2 className="mt-1 pr-8 text-[32px] font-extrabold leading-none tracking-[-0.035em]">{level.level === 'global' ? 'Today’s trends' : `Trending ${levelTitle(level).replace(/^In /, 'in ').replace(/^Across /, 'across ')}`}</h2>
       {levels.length > 1 && <p className="mt-1.5 text-[13.5px] text-muted">Your country first. The full page widens it to {levels.slice(1).map((l) => (l.level === 'global' ? 'the world' : l.name)).join(' and ')}.</p>}
-      {trends.length === 0 && <p className="mt-4 border-t border-rule pt-3 text-[15px] text-muted">No trends yet. They appear once stories are published on the subjects the newsroom is following.</p>}
+      {trends.length === 0 && webList && (
+        <>
+          <p className="mt-3 text-[13.5px] text-muted">{`${webList.label}${webLevel!.level === 'global' ? ', worldwide' : ` in ${webLevel!.name}`}. Not MirrorActu reporting: a list from ${webList.credit.name}.`}</p>
+          <ol className="mt-2">
+            {webList.items.slice(0, 5).map((t, i) => (
+              <motion.li key={t.title} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, delay: 0.12 + i * 0.07, ease: [0.23, 1, 0.32, 1] }} className="border-t border-rule">
+                <Link to="/trends" onClick={onClose} className="group grid grid-cols-[30px_minmax(0,1fr)] items-baseline gap-x-2.5 py-2.5">
+                  <span className="text-[24px] font-extrabold leading-none tracking-[-0.04em] tabular-nums">{i + 1}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[16.5px] font-semibold capitalize leading-tight decoration-signal decoration-2 underline-offset-4 group-hover:underline">{t.title}</span>
+                    {(t.headline?.title || t.note) && <span className="mt-0.5 block truncate text-[13.5px] text-muted">{t.headline?.title ?? t.note}</span>}
+                  </span>
+                </Link>
+              </motion.li>
+            ))}
+          </ol>
+        </>
+      )}
+      {trends.length === 0 && !webList && <p className="mt-4 border-t border-rule pt-3 text-[15px] text-muted">Today’s lists are still loading. The trends page has them as soon as they arrive.</p>}
       <ol className="mt-4">
         {trends.map((t, i) => (
           <motion.li
