@@ -25,7 +25,24 @@ export type WebTrend = {
   weight: number
   /** A headline about it and who published it, when the source gives one */
   headline?: { title: string; url: string; publisher: string }
+  /** When it began to trend, as the source says (Google: the item's own time). */
+  startedAt?: string
+  /**
+   * The articles the source lists for it: Google's news items for a search (up to four), or the
+   * reports GDELT grouped into the story (one per outlet, up to six). Title, link and outlet as
+   * the source gives them, a snippet and the time it was seen when it gives those. Kept with the
+   * feed; served by the trend's own detail (detail.ts), not in the lists.
+   */
+  articles?: TrendArticle[]
+  /** GDELT: how many separate outlets carry the story, and how many reports in all. */
+  outlets?: number
+  reports?: number
+  /** Wikipedia: its place among the most-read articles that day (1 is the most read, pages that are not articles included). */
+  rank?: number
 }
+export type TrendArticle = { title: string; url: string; publisher: string; snippet?: string; seenAt?: string; lang?: string }
+/** At most this many articles are kept with a trend. */
+export const TREND_ARTICLES = 6
 
 export type Fetched = { status: 'ok' | 'empty' | 'unsupported'; items: WebTrend[]; mode?: string }
 /** Thrown for answers that mean "slow down": the engine pauses the whole source. */
@@ -96,7 +113,18 @@ async function google(country: string): Promise<Fetched> {
     const n = traffic(tag(item, 'ht:approx_traffic'))
     const news = item.match(/<ht:news_item>([\s\S]*?)<\/ht:news_item>/)?.[1]
     const headlineUrl = news ? http(tag(news, 'ht:news_item_url')) : ''
+    // Every news item Google lists for the search: title, outlet and link; a snippet when it sends one.
+    const articles = [...item.matchAll(/<ht:news_item>([\s\S]*?)<\/ht:news_item>/g)]
+      .map(([, n]): TrendArticle => {
+        const snippet = tag(n, 'ht:news_item_snippet').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
+        return { title: tag(n, 'ht:news_item_title').slice(0, 300), url: http(tag(n, 'ht:news_item_url')), publisher: tag(n, 'ht:news_item_source').slice(0, 120), ...(snippet ? { snippet } : {}) }
+      })
+      .filter((a) => a.title && a.url)
+      .slice(0, 4)
+    const started = new Date(tag(item, 'pubDate'))
     return {
+      ...(Number.isNaN(started.getTime()) ? {} : { startedAt: started.toISOString() }),
+      ...(articles.length ? { articles } : {}),
       title,
       url: `https://trends.google.com/trends/explore?q=${encodeURIComponent(title)}&geo=${country}&date=now%207-d`,
       note: n ? `${n.toLocaleString('en')}+ searches` : 'Rising in search',
@@ -131,7 +159,21 @@ const tidy = (title: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-type Article = { title: string; url: string; domain: string; language?: string }
+type Article = { title: string; url: string; domain: string; language?: string; seendate?: string }
+/** GDELT's "20261224T101500Z" as an ISO time, or undefined. */
+const seenAt = (v: string | undefined) => {
+  const m = String(v ?? '').match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/)
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.000Z` : undefined
+}
+/** Whether two titles tell the same story, as the grouping below decides it (half the telling words of the shorter one shared). */
+export function sameStory(a: string, b: string) {
+  const x = words(a)
+  const y = words(b)
+  if (x.size < 3 || y.size < 3) return false
+  let shared = 0
+  for (const t of x) if (y.has(t)) shared++
+  return shared / Math.min(x.size, y.size) >= 0.5
+}
 
 /** Group articles that are the same story, and rank the stories by how many separate outlets carry them. */
 export function clusterArticles(articles: Article[]): WebTrend[] {
@@ -157,12 +199,18 @@ export function clusterArticles(articles: Article[]): WebTrend[] {
       const outlets = new Set(g.items.map((i) => i.domain)).size
       // The plainest telling of the story: the shortest title of reasonable length.
       const lead = [...g.items].sort((a, b) => Math.abs(tidy(a.title).length - 70) - Math.abs(tidy(b.title).length - 70))[0]
-      return { title: tidy(lead.title), url: http(lead.url), note: outlets > 1 ? `${outlets} outlets reporting` : lead.domain.replace(/^www\./, ''), weight: outlets * 10 + g.items.length, outlets }
+      // The reports themselves, one per outlet, newest first: title, outlet, link and when GDELT saw it.
+      const byOutlet = new Map<string, TrendArticle>()
+      for (const i of [...g.items].sort((a, b) => (b.seendate ?? '').localeCompare(a.seendate ?? ''))) {
+        const url = http(i.url)
+        const at = seenAt(i.seendate)
+        if (url && !byOutlet.has(i.domain)) byOutlet.set(i.domain, { title: tidy(i.title).slice(0, 300), url, publisher: i.domain.replace(/^www\./, '').slice(0, 120), ...(at ? { seenAt: at } : {}), ...(i.language ? { lang: String(i.language).slice(0, 30) } : {}) })
+      }
+      return { title: tidy(lead.title), url: http(lead.url), note: outlets > 1 ? `${outlets} outlets reporting` : lead.domain.replace(/^www\./, ''), weight: outlets * 10 + g.items.length, outlets, reports: g.items.length, articles: [...byOutlet.values()].slice(0, TREND_ARTICLES) }
     })
     .filter((t) => t.url && t.title.length > 12)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 12)
-    .map(({ outlets: _o, ...t }) => t)
 }
 
 async function gdelt(country: string, mode: string | null): Promise<Fetched> {
@@ -212,7 +260,8 @@ async function wikimedia(country: string): Promise<Fetched> {
       .slice(0, 15)
       .map((r): WebTrend => {
         const views = r.views ?? r.views_ceil ?? 0
-        return { title: decodeURIComponent(r.article).replace(/_/g, ' '), url: `https://${r.project ?? 'en.wikipedia'}.org/wiki/${encodeURIComponent(r.article)}`, note: `${views.toLocaleString('en')} views yesterday`, weight: views }
+        const rank = Number((r as { rank?: number }).rank)
+        return { ...(Number.isFinite(rank) && rank > 0 ? { rank } : {}), title: decodeURIComponent(r.article).replace(/_/g, ' '), url: `https://${r.project ?? 'en.wikipedia'}.org/wiki/${encodeURIComponent(r.article)}`, note: `${views.toLocaleString('en')} views yesterday`, weight: views }
       })
     // A country's list is published only where enough people read: one or two articles is not a trend.
     return { status: items.length >= 5 ? 'ok' : 'empty', items: items.length >= 5 ? items : [] }

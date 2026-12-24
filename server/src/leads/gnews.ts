@@ -23,15 +23,21 @@
  * country, gnewsCountryRequest searches for its name (q="Rwanda") without a country.
  *
  * What is kept from an article is deliberately small (parseGNews): id, title, a description cut
- * to 300 characters, link, time, language and source. Never `content`: what other outlets wrote is
- * pointed to, not reused. The image link is kept only when a caller asks (the public headlines
- * do, behind HEADLINES_IMAGES; the leads never do). Without `nullable`, GNews drops articles with
- * no description, content or image, so every request sets it.
+ * to 300 characters, link, time, language and source. `content` (the article's text) is read only
+ * when a caller asks (`content: n`), and then only so the caller can cut a short, credited
+ * excerpt from its opening (headlines/lists.ts, excerptOf): the text itself is never stored or
+ * served. The leads never ask. The image link is kept only when a caller asks (the public
+ * headlines do, behind HEADLINES_IMAGES; the leads never do). Without `nullable`, GNews drops
+ * articles with no description, content or image, so every request sets it.
+ *
+ * `content` costs nothing extra: it is a field of every article in the same answer. Paid plans
+ * get the full text by default; the Free plan (or `truncate=content`) gets its first 250
+ * characters followed by "[+1234 chars]" (gnews.io/docs, top-headlines and search endpoints).
  *
  * Plans: Free is 100 requests a day, 10 articles a request, 1 request a second, 12 hours late,
  * and NON-COMMERCIAL use only. The live site uses a paid plan (Essential: 1,000 a day, 25
- * articles a request, 10 a second, real time, full content, commercial use). Content is still
- * never kept.
+ * articles a request, 10 a second, real time, full content, commercial use). The full content is
+ * still never kept: at most a short excerpt of its opening.
  *
  * The daily quota belongs to the account, not to one feature: callers count their requests with
  * usage.ts under "gnews" or "gnews:<feature>", so they can share it.
@@ -90,14 +96,33 @@ export type GNewsArticle = {
   source: { id: string | null; name: string | null; url: string | null; country: string | null }
   /** The publisher's picture, as a link (http or https only). Present only when the caller asks for it (`image: true`). */
   image?: string | null
+  /**
+   * The opening of the article's text as GNews sent it, tags removed, paragraphs kept as blank
+   * lines, read at most `content` characters. Present only when the caller asks. For cutting an
+   * excerpt from; never stored or served as it is.
+   */
+  content?: string | null
+  /** How long the whole article's text is, when GNews's answer tells (the text itself, or its "[+N chars]" tail). */
+  contentLength?: number | null
 }
 
 /**
  * What a caller keeps beyond the default. The leads use the default: a description cut to 300
  * characters and no image. The public headlines ask for a longer description (they trim it on a
- * sentence themselves) and the image link. `content` (the article's text) is never kept by anyone.
+ * sentence themselves), the image link, and the opening of `content` to cut an excerpt from.
  */
-export type GNewsParseOptions = { descriptionMax?: number; image?: boolean }
+export type GNewsParseOptions = { descriptionMax?: number; image?: boolean; content?: number }
+
+/** GNews's `content` as plain text: tags and entities removed, paragraphs kept as blank lines. Exported for the check. */
+export function plainParagraphs(v: unknown): string {
+  return str(v)
+    .replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ')
+    .replace(/<\s*br\s*\/?>|<\s*\/\s*(p|div|li|h[1-6]|blockquote)\s*>/gi, '\n\n')
+    .split(/\r?\n\s*\r?\n|\r?\n/)
+    .map((p) => plain(p))
+    .filter(Boolean)
+    .join('\n\n')
+}
 
 /* ---------- Errors ---------- */
 
@@ -161,6 +186,18 @@ function isoTime(v: unknown) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 
+/** The opening of `content` (at most `max` characters) and the whole article's length when the answer tells it. */
+function readContent(v: unknown, max: number): { content: string | null; contentLength: number | null } {
+  const text = plainParagraphs(v)
+  if (!text) return { content: null, contentLength: null }
+  // Cut by GNews: "… [+1234 chars]" says how much more there is.
+  const tail = text.match(/\[\+?(\d+)\s*chars?\]\s*$/i)
+  const body = tail ? text.slice(0, tail.index).trim() : text
+  // "…" or "..." at the very end: cut somewhere, by an unknown amount.
+  const cut = !tail && /(…|\.\.\.)\s*$/.test(body)
+  return { content: body.replace(/\s*(\[\s*(…|\.\.\.)\s*\]|…|\.\.\.)\s*$/, '').slice(0, Math.max(1, Math.min(8000, max))) || null, contentLength: tail ? body.length + Number(tail[1]) : cut ? null : body.length }
+}
+
 /** The documented answer, as articles. Anything without a title or a web link is skipped. */
 export function parseGNews(body: any, opts: GNewsParseOptions = {}): { articles: GNewsArticle[]; skipped: number; total: number } {
   const descriptionMax = Math.max(1, Math.min(2000, opts.descriptionMax ?? GNEWS_DESCRIPTION_MAX))
@@ -194,6 +231,7 @@ export function parseGNews(body: any, opts: GNewsParseOptions = {}): { articles:
         country: /^[a-z]{2}$/.test(country) ? country : null,
       },
       ...(opts.image ? { image: httpUrl(a?.image) } : {}),
+      ...(opts.content ? readContent(a?.content, opts.content) : {}),
     })
   }
   const total = Number(body?.totalArticles)

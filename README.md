@@ -841,8 +841,16 @@ reporting"* and *"Headlines via GNews"*.
 - **Search engines**: `/news/` pages are `noindex, follow`, with `rel=canonical` on the outlet's original article, no
   structured data, and they are in no sitemap or feed. They are not our reporting and must not pass for copies.
 - **Stored** (`headline_items`, kept 14 days after a headline was last in a list): title, link, outlet name and
-  address, time, language, country, the description (at most ~400 characters) and the picture's address. **Never the
-  article's text**: GNews's `content` is not parsed, has no column and is never sent (`check.ts` enforces it).
+  address, time, language, country, the description (at most ~400 characters), the picture's address and a short
+  **excerpt** of the article's opening for the headline's own page: at most 800 characters, four paragraphs and half
+  the article, cut at a sentence, never when it only repeats the description (`excerptOf` in `lists.ts`; shown quoted,
+  credited to the outlet, directly above the link to the full story; never in a list). It comes in the same GNews
+  answer (`content`), so it costs no extra request. **Never the article's full text**: it has no column and is never
+  sent (`check.ts` enforces it).
+- **More on a trend** (`GET /api/v1/web-trends/detail`, `webtrends/detail.ts`): what a trend's source returned about
+  it, asked for when a reader opens it: each country's own figure, the articles Google or GDELT list for it, other
+  outlets' headlines kept here about it and, for a Wikipedia reading, Wikipedia's summary and daily views (two
+  Wikipedia requests per article at most, inside `NEWS_WIKIPEDIA_BUDGET`). `npx tsx src/webtrends/check.ts`.
 - **Pictures**: the outlet's own, shown from the outlet's address (never downloaded or copied), lazy-loaded, in a fixed
   shape, with no referrer, credited *"Image: {outlet}"* and linked to the original; the outlet's initials on its colour
   when there is none or it fails to load. `HEADLINES_IMAGES=off` hides them all at once.

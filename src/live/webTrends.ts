@@ -13,6 +13,36 @@ export type WebTrend = {
   /** Where it is trending, when the source says (Google: the countries; Wikipedia: the wiki's country). */
   places?: string[]
   headline?: { title: string; url: string; publisher: string }
+  /** When it began to trend, as the source says (Google). */
+  startedAt?: string
+  /** How many articles "More on this trend" lists for it. */
+  more?: number
+  /** GDELT: separate outlets carrying the story, and reports in all. */
+  outlets?: number
+  reports?: number
+  /** Wikipedia: its place among the most-read pages that day. */
+  rank?: number
+}
+export type TrendArticle = { title: string; url: string; publisher: string; snippet?: string; seenAt?: string; lang?: string }
+export type TrendPlace = { code: string; name: string; note: string; weight: number; rank?: number; fetchedAt: string | null }
+/** More on one trend (GET /api/v1/web-trends/detail): only what its source returned about it. */
+export type TrendDetail = {
+  source: WebList['source']
+  label: string
+  credit: { name: string; url: string }
+  title: string
+  url: string
+  fetchedAt: string | null
+  weight: number
+  startedAt: string | null
+  outlets: number | null
+  reports: number | null
+  places: TrendPlace[]
+  articles: TrendArticle[]
+  /** Other outlets' headlines kept on MirrorActu that are about the trend. */
+  onSite: { id: string; title: string; source: { name: string | null; url: string | null }; publishedAt: string | null; description: string | null; lang: string | null }[]
+  wiki: { title: string; extract: string; description: string | null; url: string; licence: { name: string; url: string } } | null
+  views: { project: string; days: { date: string; views: number }[]; credit: { name: string; url: string } } | null
 }
 export type WebList = { source: 'google' | 'gdelt' | 'wikimedia'; label: string; about: string; credit: { name: string; url: string }; fetchedAt: string | null; items: WebTrend[] }
 export type WebLevel = { level: 'country' | 'region' | 'global'; name: string; lists: WebList[] }
@@ -61,4 +91,32 @@ export function ago(iso: string | null): string {
   const h = Math.round(m / 60)
   if (h < 24) return `${h} ${h === 1 ? 'hour' : 'hours'} ago`
   return h < 48 ? 'yesterday' : `${Math.round(h / 24)} days ago`
+}
+
+const details = new Map<string, TrendDetail | null>()
+
+/**
+ * More on one trend, asked for only once the reader opens it (`open`). `undefined` while loading;
+ * null when the API has nothing more (an older API, or the trend has left the lists).
+ */
+export function useTrendDetail(source: WebList['source'], title: string, open: boolean): TrendDetail | null | undefined {
+  const key = `${source}:${title}`
+  const [state, setState] = useState<{ key: string; data: TrendDetail | null } | null>(details.has(key) ? { key, data: details.get(key)! } : null)
+  useEffect(() => {
+    if (!open) return
+    if (!apiOnline) return setState({ key, data: null })
+    if (details.has(key)) return setState({ key, data: details.get(key)! })
+    let alive = true
+    api<TrendDetail>(`/web-trends/detail?${new URLSearchParams({ source, title })}`)
+      .then((d) => {
+        const data = d && Array.isArray(d.places) ? d : null
+        details.set(key, data)
+        if (alive) setState({ key, data })
+      })
+      .catch(() => alive && setState({ key, data: null }))
+    return () => {
+      alive = false
+    }
+  }, [key, open])
+  return state && state.key === key ? state.data : undefined
 }

@@ -34,7 +34,7 @@ import { DayLimit, KeyRefused, RateLimited } from '../leads/common'
 import { fetchGNews } from '../leads/gnews'
 import { accountUsedToday, budgetLeft, countUsage, usageToday } from '../leads/usage'
 import { blockedTerms } from '../webtrends/engine'
-import { AFRICAN_EDITIONS, CREDIT, DESKS, HeadlineItem, ListDef, allLists, byNewest, cleanItems, deskList, editionList, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, publicItem, toItems } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, ListDef, allLists, byNewest, cleanItems, deskList, editionList, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, publicItem, toItems } from './lists'
 
 export const CALLER = 'gnews:headlines'
 const TICK_MS = 5000
@@ -48,6 +48,9 @@ export const IDLE_S = 4 * HOUR
 export const DESK_IDLE_S = 2 * HOUR
 /** GNews's description is read this long, then trimmed on a sentence (lists.ts, trimDescription). */
 const DESCRIPTION_READ = 1000
+/** How much of GNews's `content` is read to cut the excerpt from (lists.ts, excerptOf); the rest is never looked at. */
+const CONTENT_READ = 4000
+const PARSE = { descriptionMax: DESCRIPTION_READ, image: true, content: CONTENT_READ }
 /** Older than this, a list is not shown at all. */
 export const KEEP_S = 36 * HOUR
 /** Older than this, a list is shown marked as stale. */
@@ -104,8 +107,9 @@ async function ensureRows() {
 
 /**
  * Keep each headline of a list in headline_items (its own page). Field by field: title, link,
- * outlet, time, language, description, picture link, country, and which lists it was in. The
- * article's text has no column and is never written. `seen`: it was in a fresh answer just now.
+ * outlet, time, language, description, picture link, country, the short excerpt (lists.ts,
+ * excerptOf) and which lists it was in. The article's text has no column and is never written.
+ * `seen`: it was in a fresh answer just now.
  */
 export async function storeItems(key: string, items: HeadlineItem[], seen = true) {
   if (!items.length) return
@@ -120,14 +124,16 @@ export async function storeItems(key: string, items: HeadlineItem[], seen = true
     published_at: i.publishedAt ?? null,
     lang: i.lang ?? null,
     country: i.country ?? null,
+    excerpt: i.excerpt && i.excerpt.length <= EXCERPT_MAX + 20 ? i.excerpt : null,
   }))
   await q(
-    `INSERT INTO headline_items (id, url, title, description, image, source_name, source_url, published_at, lang, country, lists)
-     SELECT x.id, x.url, x.title, x.description, x.image, x.source_name, x.source_url, x.published_at, x.lang, x.country, ARRAY[$2::text]
-     FROM jsonb_to_recordset($1::jsonb) AS x(id text, url text, title text, description text, image text, source_name text, source_url text, published_at timestamptz, lang text, country text)
+    `INSERT INTO headline_items (id, url, title, description, image, source_name, source_url, published_at, lang, country, excerpt, lists)
+     SELECT x.id, x.url, x.title, x.description, x.image, x.source_name, x.source_url, x.published_at, x.lang, x.country, x.excerpt, ARRAY[$2::text]
+     FROM jsonb_to_recordset($1::jsonb) AS x(id text, url text, title text, description text, image text, source_name text, source_url text, published_at timestamptz, lang text, country text, excerpt text)
      ON CONFLICT (id) DO UPDATE SET
        title = EXCLUDED.title,
        description = coalesce(EXCLUDED.description, headline_items.description),
+       excerpt = coalesce(EXCLUDED.excerpt, headline_items.excerpt),
        image = coalesce(EXCLUDED.image, headline_items.image),
        published_at = coalesce(EXCLUDED.published_at, headline_items.published_at),
        country = coalesce(headline_items.country, EXCLUDED.country),
@@ -148,9 +154,12 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
   await countUsage(CALLER, 'requests')
   await q('UPDATE leads_state SET last_fetch_at = now() WHERE provider = $1', [CALLER])
   try {
-    // The description (read long, trimmed on a sentence) and the picture's link; never the article's text.
-    const got = await fetchGNews(def.request, config.leads.gnews.apiKey, { parse: { descriptionMax: DESCRIPTION_READ, image: true } })
-    const items = toItems(got.articles, await blockedTerms(), listCountry(def.key))
+    // The description (read long, trimmed on a sentence), the picture's link, and a short excerpt cut
+    // from the opening of the text (the same answer: no extra request); never the article's text.
+    const got = await fetchGNews(def.request, config.leads.gnews.apiKey, { parse: PARSE })
+    const found = toItems(got.articles, await blockedTerms(), listCountry(def.key))
+    // The list itself stays light: the excerpt is kept with each headline (headline_items), for its own page.
+    const items = found.map(({ excerpt: _e, ...i }) => i)
     const keep = items.length === 0 && (row.items ?? []).length > 0
     const same = JSON.stringify(items.map((i) => i.url)) === JSON.stringify((row.items ?? []).map((i) => i.url))
     const interval = jitter(Math.min(12 * HOUR, (row.wanted ? WANTED_S : idleFor(def.key)) * slow))
@@ -162,7 +171,7 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
       [def.key, keep, JSON.stringify(items), items.length ? 'ok' : 'empty', interval]
     )
     await q('UPDATE leads_state SET last_ok_at = now(), pause_s = 0 WHERE provider = $1', [CALLER])
-    await storeItems(def.key, items)
+    await storeItems(def.key, found)
     if (!same && !keep) await bump('headlines')
   } catch (e: any) {
     const message = String(e?.cause?.message ? `${e.message}: ${e.cause.message}` : (e?.message ?? e)).slice(0, 300)
@@ -353,7 +362,7 @@ export async function deskTops(per = 3): Promise<{ configured: boolean; images: 
 
 /* ---------- One headline's own page ---------- */
 
-export type ItemRow = { id: string; url: string; title: string; description: string | null; image: string | null; source_name: string | null; source_url: string | null; published_at: Date | null; lang: string | null; country: string | null; lists: string[]; first_seen: Date; last_seen: Date }
+export type ItemRow = { id: string; url: string; title: string; description: string | null; image: string | null; source_name: string | null; source_url: string | null; published_at: Date | null; lang: string | null; country: string | null; excerpt?: string | null; lists: string[]; first_seen: Date; last_seen: Date }
 
 export const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
   publicItem({ id: r.id, title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url }, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, lang: r.lang, description: r.description, image: r.image, country: r.country }, images)
@@ -367,10 +376,10 @@ export const rowItem = (r: ItemRow, images: boolean): HeadlineItem =>
 export async function findItem(id: string): Promise<(HeadlineItem & { lists: string[]; firstSeen: string; lastSeen: string; archived?: boolean }) | null> {
   if (!isItemId(id)) return null
   const r =
-    (await one<ItemRow>('SELECT id, url, title, description, image, source_name, source_url, published_at, lang, country, lists, first_seen, last_seen FROM headline_items h WHERE h.id = $1', [id])) ??
+    (await one<ItemRow>('SELECT id, url, title, description, image, source_name, source_url, published_at, lang, country, excerpt, lists, first_seen, last_seen FROM headline_items h WHERE h.id = $1', [id])) ??
     (await one<ItemRow>(`SELECT id, url, title, NULL AS description, NULL AS image, source_name, source_url, published_at, lang, country, '{}'::text[] AS lists, created_at AS first_seen, created_at AS last_seen, true AS archived FROM headline_threads WHERE id = $1`, [id]))
   if (!r || !cleanItems([{ title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url } }], await blockedTerms()).length) return null
-  return { ...rowItem(r, imagesOn()), lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(), ...((r as ItemRow & { archived?: boolean }).archived ? { archived: true } : {}) }
+  return { ...rowItem(r, imagesOn()), excerpt: r.excerpt ?? null, lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(), ...((r as ItemRow & { archived?: boolean }).archived ? { archived: true } : {}) }
 }
 
 const STOP = new Set('the a an and or of to in on for at by with from as is are was were be been has have had it its this that after over into about says said new more than not but will would could can may up out off who what how why when where vs de la le les des du et en un une el los las y al da di il'.split(' '))
@@ -389,7 +398,8 @@ export type ItemAnswer = {
   configured: boolean
   images: boolean
   credit: typeof CREDIT
-  item: HeadlineItem & { firstSeen: string; lastSeen: string }
+  /** `excerpt`: the opening of the outlet's article, cut short (lists.ts, excerptOf), or null. Only here, never in a list. */
+  item: HeadlineItem & { excerpt: string | null; firstSeen: string; lastSeen: string }
   /** The list it came from: a desk ('desk:africa') or an edition ('ed:RW'), with its name. */
   from: { list: string; desk: string | null; country: string | null; name: string }
   desks: string[]
@@ -437,7 +447,7 @@ export async function headlineItem(id: string): Promise<ItemAnswer | null> {
       configured: true,
       images,
       credit: CREDIT,
-      item: { ...publicItem(item, images), firstSeen: item.firstSeen, lastSeen: item.lastSeen },
+      item: { ...publicItem(item, images), excerpt: item.excerpt ?? null, firstSeen: item.firstSeen, lastSeen: item.lastSeen },
       from: { list: primary, desk, country: listCountry(primary), name: desk ? (deskList(desk)?.name ?? desk) : (def?.name ?? 'Worldwide') },
       desks,
       related,
@@ -464,7 +474,7 @@ const NOT_ASKED = new Error('not asked')
 
 /**
  * When our database has little for a search, ask GNews once and keep what it finds (as headlines
- * like any other: metadata only, never the article's text). The same question is asked at most
+ * like any other: metadata and a short excerpt, never the article's text). The same question is asked at most
  * once every six hours, within its own daily budget and what is left of the account's quota.
  * Returns how many headlines were stored. Never throws.
  */
@@ -481,7 +491,7 @@ export async function topUpSearch(terms: string[]): Promise<number> {
       await countUsage(SEARCH_CALLER, 'requests')
       const got = await fetchGNews({ endpoint: 'search', q: query, sortby: 'publishedAt', max: config.leads.gnews.max }, config.leads.gnews.apiKey, {
         timeoutMs: 6000,
-        parse: { descriptionMax: DESCRIPTION_READ, image: true },
+        parse: PARSE,
       })
       const items = toItems(got.articles, await blockedTerms(), null)
       await storeItems('search', items, false)
