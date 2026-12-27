@@ -15,7 +15,7 @@ import { TopHeadline } from '@/components/layout/DeskHeader'
 import { SportCredit, SportFreshness } from '@/components/live/LiveHub'
 import { Container } from '@/components/ui'
 import { Headline, HeadlineList } from '@/live/headlines'
-import { Competition, Match, byWinRate, hasScore, inPlay, useSport, useTick } from '@/live/sport'
+import { Competition, Match, byWinRate, hasScore, inPlay, useSport, useTick, startWord } from '@/live/sport'
 import { Outcome, useSportAnalytics } from '@/live/sportStats'
 import { ago } from '@/live/webTrends'
 
@@ -183,7 +183,7 @@ function MatchHero({ pick, sample }: { pick: Pick; sample: boolean }) {
                   </span>
                 ))}
               </span>
-              <span className="mt-2 text-[13px] text-mirror">to kick-off</span>
+              <span className="mt-2 text-[13px] text-mirror">{`to ${c.sport === 'cricket' || c.sport === 'other' ? 'the ' : ''}${startWord(c.sport)}`}</span>
             </>
           ) : (
             <span className="text-[22px] font-bold">{kickoffLabel(m.kickoff)}</span>

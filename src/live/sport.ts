@@ -25,6 +25,8 @@ export type Match = { id: string; comp: string; kickoff: string; status: MatchSt
 export type LiveEvent = { id: string; kind: 'kickoff' | 'goal' | 'correction' | 'ht' | 'resume' | 'ft' | 'postponed' | 'cancelled'; side?: 'home' | 'away' }
 /** Basketball, American football and baseball tables rank by win rate; the others by points. */
 export type Sport = 'football' | 'basketball' | 'american-football' | 'baseball' | 'ice-hockey' | 'rugby' | 'cricket' | 'other'
+/** What the start of a match is called in each sport ("to tip-off", "Kick-off 20:00"). */
+export const startWord = (sport: Sport | undefined) => (sport === 'basketball' ? 'tip-off' : sport === 'ice-hockey' ? 'face-off' : sport === 'baseball' ? 'first pitch' : sport === 'cricket' || sport === 'other' ? 'start' : 'kick-off')
 export const byWinRate = (sport: Sport) => sport === 'basketball' || sport === 'american-football' || sport === 'baseball'
 export type Competition = {
   id: string

@@ -11,7 +11,7 @@ import { FormChips, LiveDot, MatchState, Score } from './live'
 import { TeamBadge, crestOf } from './TeamBadge'
 import { Modal } from '@/components/overlays/Modal'
 import { SportCredit, SportFreshness, kickoffLabel } from '@/components/live/LiveHub'
-import { Competition, Match, hasScore, inPlay } from '@/live/sport'
+import { Competition, Match, hasScore, inPlay, startWord } from '@/live/sport'
 import { TeamGame, TimelineItem, useMatchCentre } from '@/live/sportStats'
 import { ago } from '@/live/webTrends'
 
@@ -97,7 +97,7 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
             ) : (
               // Not started: the kick-off where the score will be.
               <span className="flex flex-col items-center pb-1 text-center">
-                <span className="text-[12px] font-semibold text-muted">Kick-off</span>
+                <span className="text-[12px] font-semibold text-muted">{((w) => w[0].toUpperCase() + w.slice(1))(startWord(comp?.sport))}</span>
                 <time dateTime={m.kickoff} className="mt-0.5 text-[30px] font-extrabold leading-none tracking-[-0.03em] tabular-nums sm:text-[36px]">
                   {new Date(m.kickoff).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
                 </time>
@@ -111,7 +111,7 @@ export function MatchCentre({ comp, matchId, sample, onClose, onTeam }: { comp: 
           </div>
           <p className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
             {m.status !== 'scheduled' && <MatchState m={m} className="text-[14px]" />}
-            {m.status !== 'scheduled' && <span className="text-[12.5px] text-muted">Kick-off {kickoffLabel(m.kickoff)}</span>}
+            {m.status !== 'scheduled' && <span className="text-[12.5px] text-muted">{((w) => w[0].toUpperCase() + w.slice(1))(startWord(comp?.sport))} {kickoffLabel(m.kickoff)}</span>}
           </p>
           <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
             <SportFreshness comp={comp!} sample={sample} />
