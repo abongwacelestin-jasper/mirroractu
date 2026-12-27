@@ -46,6 +46,9 @@ from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The dashboard is at **`/admin`**.
   sign-in the dashboard makes them choose their own password before anything else opens.
 - Existing accounts are never changed by a restart: passwords are left alone and nobody is demoted or removed.
 - **Locked out?** Set `ADMIN_FORCE_RESET=true`, restart, sign in with `ADMIN_PASSWORD`, then remove the variable.
+- **A code by email after the password.** When email is connected, the dashboard asks for a six-digit code sent to
+  the member of staff before it opens (`server/src/staffCode.ts`). Inbox unreachable? Set `STAFF_SIGNIN_CODE=off`
+  on the API and restart; set it back afterwards.
 - **One account by hand**, with a one-time password printed once:
   `docker compose exec api node /opt/mirroractu/api/dist/create-admin.js ada@example.com "Ada Obi" admin`
 - **Remove the old sample content** that earlier versions loaded (a dry run unless you add `--yes`; anything an
@@ -192,8 +195,8 @@ every variable, how the services connect, custom domains, a check that the dashb
 Railway does not tell the app which country a reader is in, so editions use the device time zone there. For
 IP-accurate editions put Cloudflare in front of the Railway domain (it sends `CF-IPCountry`), or set `VITE_GEO_ENDPOINT`.
 
-**Reader's country**: if the proxy or CDN in front sends `CF-IPCountry`, `X-Vercel-IP-Country` or `X-Country-Code`,
-nginx passes it to the app and editions become IP-accurate. Without it, the device time zone is used.
+**Reader's country**: if Cloudflare in front sends `CF-IPCountry`, nginx passes it to the app and editions become
+IP-accurate (`X-Vercel-IP-Country` and `X-Country-Code` are blanked by nginx: a caller could send them itself). Without it, the device time zone is used.
 
 **Reader's town**: the weather is for the reader's town when it is known (`src/lib/place.ts`, towns in `src/data/towns.ts`).
 Railway does not name a town either. With Cloudflare in front, turn on the managed transform "Add visitor location
@@ -636,8 +639,8 @@ real partnership, with the placeholder text replaced.
 (20 s) are served from Redis, and request limits are counted there. Saving a story or filing a wire
 update bumps a version number, so readers see the change at once and old entries expire on their own.
 Without `REDIS_URL`, or while Redis is down, each API instance caches in memory and keeps working.
-`GET /api/v1/health` reports which is in use (`"cache": "redis"` or `"memory"`). Docker Compose starts
-Redis for you.
+The API's start-up log says which is in use (`Cache: Redis connected` or `Cache: in memory`); the public
+health answer does not. Docker Compose starts Redis for you.
 
 ## Motion
 

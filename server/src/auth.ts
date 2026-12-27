@@ -4,7 +4,9 @@
  *  - Passwords are hashed with scrypt and a random salt. The password itself is never stored.
  *  - A session is a random 256-bit token in an httpOnly cookie; the database keeps only its
  *    SHA-256 hash, so a copy of the database cannot be used to sign in.
- *  - Five wrong passwords lock the account for fifteen minutes.
+ *  - Five wrong passwords from one network pause that network's sign-ins to the account for
+ *    fifteen minutes; the member of staff, elsewhere, is not locked out by someone else's guesses.
+ *    Thirty from everywhere together pause the account. Every refusal reads the same.
  *  - Sign-in and the dashboard are only reachable through the dashboard's own web server,
  *    which is a different address from the public site (see throughAdminGateway).
  *  - Requests that change data must come from the dashboard's address (Origin check) and carry
@@ -41,33 +43,83 @@ const toUser = (row: any): User => ({ id: Number(row.id), email: row.email, name
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
-/** Check an email and password. Returns the user, or a reason it failed. */
-export async function login(email: string, password: string): Promise<{ user: User } | { error: string; status: number }> {
+/**
+ * The network a sign-in attempt came from, as a salted hash: an IPv4 address, or an IPv6 address's
+ * /64 (one home or phone holds a whole /64). Never the address itself. Exported for the check.
+ */
+export function loginOrigin(ip?: string) {
+  let net = ip ?? ''
+  const v4 = net.match(/^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i)
+  if (v4) net = v4[1]
+  else if (net.includes(':')) {
+    const [head, tail = ''] = net.toLowerCase().split('%')[0].split('::')
+    const left = head ? head.split(':') : []
+    const right = tail ? tail.split(':') : []
+    const groups = net.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left
+    net = groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '') || '0').join(':')
+  }
+  return sha256(`login-origin|${config.analyticsSalt}|${net}`).slice(0, 24)
+}
+
+/** Wrong passwords, from every network together, before the account itself pauses: the backstop behind the per-network count. */
+export const accountMaxFails = () => config.loginMaxFails * 6
+
+/**
+ * The one answer to every sign-in that does not get in: an address with no account, a wrong
+ * password and a paused account look exactly alike, so nothing tells an outsider which addresses
+ * are staff, or that their guessing has paused one.
+ */
+const refused = () => ({ error: `Wrong email or password. After ${config.loginMaxFails} wrong tries, sign-in pauses for ${config.loginLockMinutes} minutes.`, status: 401 })
+
+/**
+ * Check an email and password. Returns the user, or a reason it failed. `ip`: where the attempt
+ * came from. Wrong passwords are counted per (account, network): LOGIN_MAX_FAILS of them pause
+ * that network's sign-ins to that account for LOGIN_LOCK_MINUTES, and nobody else's.
+ */
+export async function login(email: string, password: string, ip?: string): Promise<{ user: User } | { error: string; status: number }> {
   const row = await one('SELECT * FROM users WHERE email = $1', [email.trim().toLowerCase()])
   // Hash anyway when the user is unknown, so timing does not reveal which emails exist.
   if (!row) {
     await hashPassword(password)
-    return { error: 'Wrong email or password.', status: 401 }
+    return refused()
   }
-  if (row.locked_until && new Date(row.locked_until) > new Date()) return { error: `Too many wrong passwords. Try again in ${config.loginLockMinutes} minutes.`, status: 429 }
+  const origin = loginOrigin(ip)
+  const paused = async () => !!(await one('SELECT 1 FROM login_failures WHERE user_id = $1 AND origin = $2 AND locked_until > now()', [row.id, origin]))
+  if ((row.locked_until && new Date(row.locked_until) > new Date()) || (await paused())) {
+    // The same work as any other attempt, so a paused account cannot be told apart by timing.
+    await verifyPassword(password, row.password_hash)
+    return refused()
+  }
   if (!(await verifyPassword(password, row.password_hash))) {
     // Counted in one statement, so many guesses sent at the same moment cannot all slip in
-    // before the account locks (a read-then-write would let every one of them see the old count).
+    // before the pause (a read-then-write would let every one of them see the old count).
+    // A count nobody added to for a day starts again.
+    await q(
+      `INSERT INTO login_failures AS f (user_id, origin, fails, locked_until)
+         VALUES ($1, $2, CASE WHEN 1 >= $3 THEN 0 ELSE 1 END, CASE WHEN 1 >= $3 THEN now() + make_interval(mins => $4) END)
+       ON CONFLICT (user_id, origin) DO UPDATE SET
+         locked_until = CASE WHEN (CASE WHEN f.last_at < now() - interval '1 day' THEN 0 ELSE f.fails END) + 1 >= $3 THEN now() + make_interval(mins => $4) ELSE f.locked_until END,
+         fails = CASE WHEN (CASE WHEN f.last_at < now() - interval '1 day' THEN 0 ELSE f.fails END) + 1 >= $3 THEN 0 ELSE (CASE WHEN f.last_at < now() - interval '1 day' THEN 0 ELSE f.fails END) + 1 END,
+         last_at = now()`,
+      [row.id, origin, config.loginMaxFails, config.loginLockMinutes]
+    )
     await q(
       `UPDATE users SET
          locked_until = CASE WHEN failed_logins + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END,
          failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END
        WHERE id = $1`,
-      [row.id, config.loginMaxFails, config.loginLockMinutes]
+      [row.id, accountMaxFails(), config.loginLockMinutes]
     )
-    return { error: 'Wrong email or password.', status: 401 }
+    return refused()
   }
   // A switched-off account is only named as such to someone who knows its password, so the
   // message cannot be used to find out which addresses have accounts.
   if (row.disabled) return { error: 'This account is switched off.', status: 403 }
-  // The lock may have been set by a guess that ran alongside this one: check again before letting in.
+  // A pause may have been set by a guess that ran alongside this one: check again before letting in.
+  if (await paused()) return refused()
   const ok = await one('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1 AND (locked_until IS NULL OR locked_until <= now()) RETURNING id', [row.id])
-  if (!ok) return { error: `Too many wrong passwords. Try again in ${config.loginLockMinutes} minutes.`, status: 429 }
+  if (!ok) return refused()
+  await q('DELETE FROM login_failures WHERE user_id = $1 AND origin = $2', [row.id, origin])
   return { user: toUser(row) }
 }
 

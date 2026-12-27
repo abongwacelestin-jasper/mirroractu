@@ -518,13 +518,27 @@ export const gnewsSearchQuery = (terms: string[]) =>
 /** Thrown inside the cached top-up when GNews was not asked, so that answer is not kept for six hours. */
 const NOT_ASKED = new Error('not asked')
 
+/** Paid top-ups one network address may cause in a day, so one caller cannot spend everyone's share. */
+export const SEARCH_TOPUPS_PER_ADDRESS = 10
+
+/**
+ * Count one top-up against a network address (`origin`: details.reactionOrigin, a daily hash, never
+ * the address) and say whether it is still within the day's allowance. Counted and read in one
+ * statement, in the usage table under its own name (not "gnews:…", so it is not a GNews request).
+ */
+export async function topUpAllowed(origin: string): Promise<boolean> {
+  const r = await one<{ requests: number }>('INSERT INTO leads_usage (provider, requests) VALUES ($1, 1) ON CONFLICT (provider, day) DO UPDATE SET requests = leads_usage.requests + 1 RETURNING requests', [`search-origin:${origin}`])
+  return (r?.requests ?? 1) <= SEARCH_TOPUPS_PER_ADDRESS
+}
+
 /**
  * When our database has little for a search, ask GNews once and keep what it finds (as headlines
  * like any other: metadata and a short excerpt, never the article's text). The same question is asked at most
  * once every six hours, within its own daily budget and what is left of the account's quota.
- * Returns how many headlines were stored. Never throws.
+ * Returns how many headlines were stored. Never throws. `origin` (the asker's network address,
+ * hashed) has a daily allowance of its own: past it, that address's searches ask nothing.
  */
-export async function topUpSearch(terms: string[]): Promise<number> {
+export async function topUpSearch(terms: string[], origin?: string): Promise<number> {
   const query = gnewsSearchQuery(terms)
   if (!headlinesOn() || !query) return 0
   try {
@@ -534,6 +548,7 @@ export async function topUpSearch(terms: string[]): Promise<number> {
       if (paused?.paused) throw NOT_ASKED
       const left = budgetLeft(config.headlines.searchBudget, (await usageToday(SEARCH_CALLER)).requests, config.leads.gnews.quota, await accountUsedToday('gnews'))
       if (left < 1) throw NOT_ASKED
+      if (origin && !(await topUpAllowed(origin))) throw NOT_ASKED
       await countUsage(SEARCH_CALLER, 'requests')
       const got = await fetchGNews({ endpoint: 'search', q: query, sortby: 'publishedAt', max: config.leads.gnews.max }, config.leads.gnews.apiKey, {
         timeoutMs: 6000,

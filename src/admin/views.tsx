@@ -811,7 +811,7 @@ export function Staff() {
 /* ---------- Audit ---------- */
 
 const ACTION: Record<string, string> = {
-  login: 'Signed in', 'login.failed': 'Failed sign-in', 'password.changed': 'Changed their password',
+  login: 'Signed in', 'login.failed': 'Failed sign-in', 'login.code.sent': 'Was emailed a sign-in code', 'login.code.failed': 'Typed a wrong sign-in code', 'login.code.send_failed': 'Sign-in code could not be emailed', 'password.changed': 'Changed their password',
   'story.created': 'Created a story', 'story.updated': 'Edited a story', 'story.deleted': 'Deleted a story',
   'wire.posted': 'Filed to the wire', 'wire.deleted': 'Removed a wire update', 'correction.updated': 'Updated a correction',
   'subscribers.exported': 'Exported subscribers', 'user.created': 'Added a member of staff', 'user.updated': 'Changed a staff account',

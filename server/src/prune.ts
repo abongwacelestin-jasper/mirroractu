@@ -6,6 +6,9 @@
  *                and the dashboard only ever shows the latest 200 entries.
  *   wire_items   kept 90 days, like readership events. Readers see the latest 40 (live.ts), trends
  *                count the last 24 hours and search looks back 14 days, so 90 days is ample.
+ *   corrections  a reader's request (their message and, if given, their address) is kept for a
+ *                year after staff handled it ("corrected" or "no change"), CORRECTIONS_RETENTION_DAYS.
+ *                One still open or being checked is never dropped, however old.
  *
  *   headline_items.body  the full text of an outlet's article (kept only for outlets listed in
  *                HEADLINES_FULL_TEXT_SOURCES) goes HEADLINES_FULL_TEXT_DAYS days after the headline
@@ -40,5 +43,6 @@ export async function pruneOld() {
   // Outlets no longer listed first (all of them when the list is empty), then listed outlets' texts past their days.
   const unlisted = await purgeUnlistedBodies()
   const bodies = await run('UPDATE headline_items SET body = NULL WHERE body IS NOT NULL AND last_seen < now() - make_interval(days => $1)', config.headlines.fullTextDays)
-  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted }
+  const corrections = await run("DELETE FROM corrections WHERE status IN ('corrected', 'no_change') AND coalesce(handled_at, created_at) < now() - make_interval(days => $1)", config.correctionsRetentionDays)
+  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted, corrections: Number(corrections) }
 }

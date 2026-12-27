@@ -24,7 +24,7 @@ import { syncStaff } from './auth'
 import { bump, redisClient, startCache } from './cache'
 import { notifyStories } from './indexnow'
 import { checkConfig, config } from './config'
-import { migrate, pool, q, waitForDb } from './db'
+import { migrate, pool, q, unhurried, waitForDb } from './db'
 import { adminRoutes } from './routes/admin'
 import { closeWireStreams, publicRoutes } from './routes/public'
 import { REMOVED_SAMPLE_SLUGS, backfillCountries, seed } from './seed'
@@ -291,6 +291,8 @@ async function housekeeping() {
     ['old events', 'DELETE FROM events WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]],
     ['old web trend usage', 'DELETE FROM web_trend_usage WHERE day < current_date - 30', []],
     ['old sport usage', 'DELETE FROM sport_usage WHERE day < current_date - 30', []],
+    ['old staff sign-in codes', "DELETE FROM staff_codes WHERE created_at < now() - interval '2 days'", []],
+    ['old sign-in failures', "DELETE FROM login_failures WHERE last_at < now() - interval '2 days' AND (locked_until IS NULL OR locked_until < now())", []],
     ['old emails', 'DELETE FROM emails WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]],
     // A confirmation email nobody answered within 30 days: forget the address.
     ['unconfirmed subscribers', "DELETE FROM subscribers WHERE status = 'pending' AND confirm_sent_at < now() - interval '30 days'", []],
@@ -298,7 +300,7 @@ async function housekeeping() {
   for (const [what, sql, params] of jobs) await q(sql, params).catch((e) => app.log.warn(`Housekeeping: could not remove ${what}: ${e?.message ?? e}`))
   await pruneOld()
 }
-const runHousekeeping = () => void housekeeping().catch((e) => app.log.warn(`Housekeeping failed: ${e?.message ?? e}`))
+const runHousekeeping = () => void unhurried(housekeeping).catch((e) => app.log.warn(`Housekeeping failed: ${e?.message ?? e}`))
 timers.push(setTimeout(runHousekeeping, 60_000).unref(), setInterval(runHousekeeping, 3600_000).unref())
 
 // '::' accepts both IPv4 and IPv6. Private networks on some hosts (Railway) are IPv6 only.

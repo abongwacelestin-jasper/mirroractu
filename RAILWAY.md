@@ -344,6 +344,7 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `ADMIN_PASSWORD` | With the lists | | First password for created accounts |
 | `EDITOR_EMAILS` | No | | Editors to create |
 | `ADMIN_FORCE_RESET` | No | | `true` puts listed accounts back on `ADMIN_PASSWORD`. For lockouts. Remove afterwards |
+| `STAFF_SIGNIN_CODE` | No | on when email works | `on` / `off`. After the password, a six-digit code is emailed to the member of staff. `off` is the way back in when an inbox cannot be reached |
 | `SESSION_DAYS` | No | `7` | How long a sign-in lasts |
 | `LOGIN_MAX_FAILS` | No | `5` | Wrong passwords before a lock |
 | `LOGIN_LOCK_MINUTES` | No | `15` | Length of the lock |

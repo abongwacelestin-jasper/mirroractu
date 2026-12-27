@@ -8,7 +8,9 @@
  *   /api/v1 read calls  network first, saved copy if offline          (the last edition stays readable)
  *
  * Never saved: the staff dashboard and sign-in, anything that changes data, the live wire
- * stream, and anything from Google's advertising or translation services.
+ * stream, and anything from Google's advertising or translation services. Nor any API answer
+ * the server marks `private` or `no-store` (anything about one reader), nor what was searched for.
+ * The page empties the saved API answers when a reader signs out (src/lib/reader.ts).
  *
  * __BUILD_ID__ is replaced when the site is built, so each deploy gets fresh caches.
  */
@@ -17,10 +19,15 @@ const SHELL = `ma-shell-${BUILD}`
 const ASSETS = `ma-assets-${BUILD}`
 const MEDIA = 'ma-media-v1'
 // v2: editions cached before demo content was removed from production must not come back offline.
-const DATA = 'ma-data-v3'
+// v4: answers saved before private ones were left out (a reader's own review, vote, town, searches) are dropped.
+const DATA = 'ma-data-v4'
 const KEEP = [SHELL, ASSETS, MEDIA, DATA]
 const PRECACHE = ['/', '/offline.html', '/brand/mark.svg', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png']
 const MEDIA_MAX = 80
+// Saved API answers, oldest dropped first: enough for the edition and the pages last read.
+const DATA_MAX = 150
+/** True when the server said this answer is for one reader only, or must not be kept. */
+const personal = (response) => /\b(no-store|private)\b/i.test(response.headers.get('Cache-Control') || '')
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(PRECACHE)))
@@ -44,11 +51,13 @@ self.addEventListener('message', (event) => {
  */
 const put = async (cacheName, request, copy) => {
   if (!copy || copy.status !== 200 || copy.type === 'opaque') return
+  if (cacheName === DATA && personal(copy)) return
   const cache = await caches.open(cacheName)
   await cache.put(request, copy)
-  if (cacheName === MEDIA) {
+  const max = cacheName === MEDIA ? MEDIA_MAX : cacheName === DATA ? DATA_MAX : 0
+  if (max) {
     const keys = await cache.keys()
-    if (keys.length > MEDIA_MAX) await Promise.all(keys.slice(0, keys.length - MEDIA_MAX).map((k) => cache.delete(k)))
+    if (keys.length > max) await Promise.all(keys.slice(0, keys.length - max).map((k) => cache.delete(k)))
   }
 }
 
@@ -88,7 +97,8 @@ self.addEventListener('fetch', (event) => {
     // Staff pages, sign-in and the live stream are never cached. Video needs range requests.
     // Nor are answers that are personal (an email link's token, where the reader is) or internal.
     // Reader accounts too: who is signed in, their own comments and their data stay off the device.
-    if (/\/(admin|auth|account|subscription|geo|seo|hooks)\b/.test(url.pathname) || /\/comments\/mine$/.test(url.pathname) || url.pathname.endsWith('/wire/stream')) return
+    // Nor a reader's own review or vote, their town, or anything searched for (the words are in the address).
+    if (/\/(admin|auth|account|subscription|geo|place|seo|hooks)\b/.test(url.pathname) || /\/(comments\/mine|reviews\/mine|reaction|search)$/.test(url.pathname) || url.pathname.endsWith('/wire/stream')) return
     event.respondWith(networkFirst(request, DATA))
     return
   }

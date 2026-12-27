@@ -47,18 +47,17 @@ map $http_x_forwarded_proto $ma_proto {
   default $scheme;
 }
 
-# The reader's country, if a proxy or CDN in front of this container supplies it.
-# Cloudflare sends CF-IPCountry (believed only from Cloudflare, see above); Vercel-style proxies
-# send X-Vercel-IP-Country; or set your own X-Country-Code header on the load balancer. Empty
-# when none is present, and the site then falls back to the device's time zone.
+# The reader's country, if Cloudflare in front of this container supplies it: CF-IPCountry,
+# believed only from Cloudflare (see above). X-Country-Code and X-Vercel-IP-Country are not
+# believed: nothing in front of this server is known to write them, so they would be the caller's
+# own word; they are blanked on the way to the API below. Empty when there is none, and the site
+# then falls back to the device's time zone.
 map "$ma_via_cf|$http_cf_ipcountry" $country_cf {
   "~^1\|(?<cf_cc>[A-Za-z]{2})$" $cf_cc;
   default "";
 }
 map $country_cf $country_cf_ok          { default $country_cf; "XX" ""; "T1" ""; }
-map $http_x_vercel_ip_country $country_v { default $http_x_vercel_ip_country; }
-map $http_x_country_code $country_x     { default $http_x_country_code; }
-map "$country_x$country_cf_ok$country_v" $ma_country {
+map "$country_cf_ok" $ma_country {
   default "";
   "~^(?<cc>[A-Za-z]{2})" $cc;
 }
@@ -236,6 +235,8 @@ server {
     proxy_set_header X-Real-IP $ma_client_ip;
     proxy_set_header X-Forwarded-Proto $ma_proto;
     proxy_set_header CF-IPCountry $country_cf_ok;
+    proxy_set_header X-Country-Code "";
+    proxy_set_header X-Vercel-IP-Country "";
     proxy_set_header CF-Connecting-IP "";
     # Real-time connections (WebSockets) ask to be upgraded; everything else is unchanged.
     proxy_set_header Upgrade $http_upgrade;

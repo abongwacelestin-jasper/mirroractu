@@ -23,14 +23,18 @@ import { config } from '../config'
 import { one, q } from '../db'
 import { checkComment } from '../comments/filter'
 import { EDIT_MINUTES, commentContext, commentsChanged, counts, discussions, ensureHeadlineThread, headlineTarget, holdReasons, ipHash, liveKeyOf, mine, ownOut, postingLimit, report, setLike, storyTarget, targetColumns, thread, tidy } from '../comments/service'
-import { cleanName, deleteAccount, exportAccount, nameProblem, requestSignIn, verifySignIn, verifySignInCode } from '../readers/service'
+import { SIGNIN_SECONDS, cleanName, deleteAccount, exportAccount, nameProblem, peekSignIn, requestSignIn, signInMark, verifySignIn, verifySignInCode } from '../readers/service'
 import { joinState, readState } from '../readers/state'
-import { type Reader, currentReader, endReaderSession, isMuted, renewReaderSession, startReaderSession } from '../readers/session'
+import { type Reader, currentReader, endReaderSession, isMuted, newSecret, renewReaderSession, startReaderSession } from '../readers/session'
 
 const email = z.string().trim().toLowerCase().email().max(254)
 const notSite = { error: 'Request did not come from the MirrorActu site.' }
 const commentBody = z.string().max(4000).transform(tidy).pipe(z.string().min(2, 'Write at least two characters.').max(2000, 'Keep it under 2,000 characters.'))
 const id = z.object({ id: z.coerce.number().int().positive() })
+
+/** The browser that asked for a sign-in link, for as long as the link lasts (readers/service.ts, signInMark). */
+const SIGNIN_COOKIE = 'ma_signin'
+const signInCookie = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: config.production, maxAge: SIGNIN_SECONDS }
 
 /** Private answers: never stored by a browser cache, proxy or CDN. */
 const priv = (reply: FastifyReply) => reply.header('Cache-Control', 'private, no-store')
@@ -71,7 +75,11 @@ export async function readerRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: field === 'over18' ? 'You must be 18 or over to have a reader account.' : field === 'acceptTerms' ? 'Accept the terms and community guidelines to continue.' : 'Enter an email address such as name@example.com.' })
     }
     // The same answer whether or not the address has an account, or was sent a link a moment ago.
-    await requestSignIn(body.data.email, body.data)
+    const token = await requestSignIn(body.data.email, body.data)
+    // Mark this browser as the one that asked (readers/service.ts, signInMark). A cookie is set
+    // every time, new link or not, so the answer still says nothing about the address.
+    const kept = req.cookies[SIGNIN_COOKIE]
+    reply.setCookie(SIGNIN_COOKIE, token ? signInMark(token) : kept && /^[a-f0-9]{64}$/.test(kept) ? kept : signInMark(newSecret()), signInCookie)
     return { ok: true }
   })
 
@@ -79,9 +87,17 @@ export async function readerRoutes(app: FastifyInstance) {
   app.post('/account/verify', { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (req, reply) => {
     priv(reply)
     if (!sameOrigin(req)) return reply.code(403).send(notSite)
-    const p = z.object({ token: z.string().min(20).max(100) }).safeParse(req.body)
+    const p = z.object({ token: z.string().min(20).max(100), confirm: z.boolean().optional() }).safeParse(req.body)
+    const expired = { error: 'This sign-in link has expired or was already used. Ask for a new one.' }
+    // Opened somewhere other than the browser that asked for it (or sent by somebody else): the
+    // page asks "Sign in as …?" first, and only sends the token again, confirmed, on a yes.
+    if (p.success && !p.data.confirm && req.cookies[SIGNIN_COOKIE] !== signInMark(p.data.token)) {
+      const whose = await peekSignIn(p.data.token)
+      return whose ? { ok: false, confirm: true, email: whose.email } : reply.code(404).send(expired)
+    }
     const done = p.success ? await verifySignIn(p.data.token) : null
-    if (!done) return reply.code(404).send({ error: 'This sign-in link has expired or was already used. Ask for a new one.' })
+    if (!done) return reply.code(404).send(expired)
+    reply.clearCookie(SIGNIN_COOKIE, { path: '/' })
     await startReaderSession(reply, done.readerId, req.headers['user-agent'])
     return { ok: true, next: done.next }
   })
@@ -93,6 +109,7 @@ export async function readerRoutes(app: FastifyInstance) {
     const p = z.object({ email, code: z.string().trim().regex(/^\d{6}$/) }).safeParse(req.body)
     const done = p.success ? await verifySignInCode(p.data.email, p.data.code) : null
     if (!done) return reply.code(400).send({ error: 'That code is not right, or it has expired. Check the newest email, or ask for a new one.' })
+    reply.clearCookie(SIGNIN_COOKIE, { path: '/' })
     await startReaderSession(reply, done.readerId, req.headers['user-agent'])
     return { ok: true, next: done.next }
   })

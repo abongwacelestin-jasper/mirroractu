@@ -6,7 +6,8 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
 import { audit, currentUser, endSession, hashPassword, login, requireUser, sameOrigin, startSession, throughAdminGateway, userOf } from '../auth'
-import { one, q } from '../db'
+import { one, q, unhurried } from '../db'
+import { announceStaffCode, beginCodeStep, staffCodeOn, staffCodeRoutes } from '../staffCode'
 import { slugify } from '../slug'
 import { notifyStories } from '../indexnow'
 import { addWire } from '../wire'
@@ -79,6 +80,9 @@ export async function adminRoutes(app: FastifyInstance) {
   app.addHook('onRequest', async (req, reply) => {
     if (!throughAdminGateway(req)) return reply.code(404).send({ error: 'Not found.' })
   })
+  // The dashboard's figures are heavy aggregations: staff requests get the long query time limit (db.ts).
+  // (After the body is read: reading it would otherwise drop the setting.)
+  app.addHook('preValidation', (_req, _reply, done) => unhurried(done))
 
   /* ---------- Sign-in ---------- */
 
@@ -86,15 +90,24 @@ export async function adminRoutes(app: FastifyInstance) {
     if (!sameOrigin(req, 'admin')) return reply.code(403).send({ error: 'Request did not come from the MirrorActu dashboard.' })
     const body = z.object({ email: z.string().max(254), password: z.string().min(1).max(200) }).safeParse(req.body)
     if (!body.success) return reply.code(400).send({ error: 'Enter your email and password.' })
-    const result = await login(body.data.email, body.data.password)
+    const result = await login(body.data.email, body.data.password, req.ip)
     if ('error' in result) {
-      await audit(null, 'login.failed', body.data.email.slice(0, 100))
+      // What was typed is kept only when it is an address: a password pasted into the wrong box must not land in the log.
+      const typed = body.data.email.trim().toLowerCase()
+      await audit(null, 'login.failed', z.string().email().max(100).safeParse(typed).success ? typed : undefined)
       return reply.code(result.status).send({ error: result.error })
+    }
+    // The password was right. With the code step on, the session starts only after the emailed code (staffCode.ts).
+    if (staffCodeOn()) {
+      const step = await beginCodeStep(req, reply, result.user)
+      return 'error' in step ? reply.code(step.status).send({ error: step.error }) : step
     }
     await startSession(reply, result.user.id, req.headers['user-agent'])
     await audit(result.user, 'login')
     return { user: result.user }
   })
+  announceStaffCode()
+  app.register(staffCodeRoutes)
 
   app.post('/auth/logout', async (req, reply) => {
     if (!sameOrigin(req, 'admin')) return reply.code(403).send({ error: 'Request did not come from the MirrorActu dashboard.' })
@@ -108,7 +121,7 @@ export async function adminRoutes(app: FastifyInstance) {
     const body = z.object({ current: z.string().max(200), next: z.string().min(12).max(200) }).safeParse(req.body)
     if (!body.success) return reply.code(400).send({ error: 'The new password needs at least 12 characters.' })
     const user = userOf(req)
-    const check = await login(user.email, body.data.current)
+    const check = await login(user.email, body.data.current, req.ip)
     if ('error' in check) return reply.code(400).send({ error: 'Your current password is not right.' })
     if (body.data.next === body.data.current) return reply.code(400).send({ error: 'Choose a password different from the current one.' })
     await q('UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1', [user.id, await hashPassword(body.data.next)])
@@ -476,12 +489,15 @@ export async function adminRoutes(app: FastifyInstance) {
 
     admin.get('/enquiries', async () => ({ enquiries: await q('SELECT * FROM enquiries ORDER BY created_at DESC LIMIT 200') }))
 
-    admin.get('/subscribers', async () => ({ subscribers: await q('SELECT id, email, status, source, country, created_at, confirmed_at FROM subscribers ORDER BY created_at DESC LIMIT 1000') }))
+    // Administrators only: every reader's address in one answer is not something an editor's work needs.
+    admin.get('/subscribers', { preHandler: requireUser('admin') }, async () => ({ subscribers: await q('SELECT id, email, status, source, country, created_at, confirmed_at FROM subscribers ORDER BY created_at DESC LIMIT 1000') }))
 
     admin.get('/subscribers.csv', { preHandler: requireUser('admin') }, async (req, reply) => {
       const rows = await q('SELECT email, status, source, country, created_at FROM subscribers ORDER BY created_at')
       await audit(userOf(req), 'subscribers.exported', undefined, { count: rows.length })
-      const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+      // A cell that a spreadsheet would read as a formula (it starts with = + - @, a tab or a
+      // return) gets an apostrophe in front, so what a stranger typed into a form is shown, never run.
+      const cell = (v: unknown) => `"${String(v ?? '').replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`
       reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="mirroractu-subscribers.csv"')
       return ['email,status,source,country,signed_up', ...rows.map((r) => [r.email, r.status, r.source, r.country, new Date(r.created_at).toISOString()].map(cell).join(','))].join('\n')
     })

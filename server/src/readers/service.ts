@@ -7,7 +7,7 @@ import { bump } from '../cache'
 import { config } from '../config'
 import { one, q } from '../db'
 import { sendLater, siteUrl } from '../mail/send'
-import { requestSubscription } from '../mail/service'
+import { mask, requestSubscription } from '../mail/service'
 import * as T from '../mail/templates'
 import { checkText } from '../comments/filter'
 import { exportReviews, forgetReader } from '../reviews/service'
@@ -27,15 +27,34 @@ export const safeNext = (next?: string) => (next && /^\/(?![/\\])[\w\-./?=&#%]*$
  * Someone asked for a sign-in link. Whether or not the address has an account, the caller
  * answers the same way, and at most one link is sent to an address every two minutes.
  */
-export async function requestSignIn(email: string, o: { next?: string; subscribe?: boolean; lang?: string }) {
+export async function requestSignIn(email: string, o: { next?: string; subscribe?: boolean; lang?: string }): Promise<string | null> {
   const recent = await one("SELECT 1 FROM reader_tokens WHERE email = $1 AND created_at > now() - interval '2 minutes'", [email])
-  if (recent) return
+  if (recent) return null
   const token = newSecret()
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
   await q('INSERT INTO reader_tokens (token_hash, email, next_path, terms_version, expires_at, code_hash) VALUES ($1, $2, $3, $4, $5, $6)', [sha256(token), email, safeNext(o.next), config.termsVersion, new Date(Date.now() + TOKEN_MINUTES * 60000), codeHash(email, code)])
   sendLater({ to: email, kind: 'reader.signin', mail: T.readerSignIn({ site: siteUrl() }, { url: `${siteUrl()}/account/verify?t=${token}`, code, minutes: TOKEN_MINUTES }) })
   // The morning email has its own double opt-in: this only sends its confirmation email.
   if (o.subscribe) await requestSubscription(email, { source: 'account', lang: o.lang })
+  return token
+}
+
+/** How long a sign-in link (and the mark of the browser that asked for it) lasts, in seconds. */
+export const SIGNIN_SECONDS = TOKEN_MINUTES * 60
+
+/**
+ * The mark left (in an httpOnly cookie) on the browser that asked for a sign-in link: a hash of
+ * the link's token. The page behind the link signs in at once only where the mark matches;
+ * anywhere else (another browser, or a link somebody else sent) the reader is first asked whether
+ * to sign in as that address. Without it, a stranger's link would sign a reader in to the
+ * stranger's account on sight, and the reader's saved items would then be kept there.
+ */
+export const signInMark = (token: string) => sha256(`signin-browser:${token}`)
+
+/** Whose link this is, with the address masked, if it still works. Uses nothing up. */
+export async function peekSignIn(token: string) {
+  const t = await one<{ email: string }>('SELECT email FROM reader_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()', [sha256(token)])
+  return t ? { email: mask(t.email) } : null
 }
 
 /**
@@ -152,6 +171,9 @@ export async function deleteAccount(readerId: number) {
   // Their likes go with the account (ON DELETE); take them off the counts first.
   await q('UPDATE comments c SET like_count = greatest(0, c.like_count - 1) FROM comment_likes l WHERE l.comment_id = c.id AND l.reader_id = $1', [readerId])
   await q('DELETE FROM reader_tokens WHERE email = $1', [reader.email])
+  // The log of emails sent to this address (kind, subject, when; never a body). The morning email
+  // subscription is a separate record with its own unsubscribe link, and is left as it is.
+  await q('DELETE FROM emails WHERE lower(recipient) = $1', [reader.email.toLowerCase()])
   // What they saved, follow and read (also removed with the row; said here so it is plain).
   await q('DELETE FROM reader_state WHERE reader_id = $1', [readerId])
   // Their review of MirrorActu, their helpful marks (taken off the counts) and their reports of reviews.

@@ -221,16 +221,73 @@ if (dbUrl) {
   await codeFor(fresh, '777777')
   assert.ok(await R.verifySignInCode(fresh, '777777'), 'the right code works first time')
 
+  // A sign-in link: the browser that asked carries a mark of the token; looking at whose link it is uses nothing up.
+  {
+    const who = `link-${run}@example.com`
+    const token = await R.requestSignIn(who, {})
+    assert.ok(token && /^[a-f0-9]{64}$/.test(R.signInMark(token)) && R.signInMark(token) !== token)
+    assert.equal(await R.requestSignIn(who, {}), null, 'no second link within two minutes')
+    const whose = await R.peekSignIn(token!)
+    assert.ok(whose && whose.email.includes('•••') && whose.email.endsWith('@example.com') && !whose.email.includes(`link-${run}`), 'the address is masked')
+    assert.ok(await R.peekSignIn(token!), 'asking twice is fine')
+    const signed = await R.verifySignIn(token!)
+    assert.ok(signed)
+    assert.equal(await R.peekSignIn(token!), null, 'a used link names nobody')
+    assert.equal(await R.peekSignIn('x'.repeat(43)), null)
+    // Deleting the account also drops the log of emails sent to the address; a newsletter sign-up is separate and stays.
+    await q("INSERT INTO emails (kind, recipient, subject, status) VALUES ('reader.signin', $1, 'Sign in', 'sent'), ('reader.signin', $2, 'Sign in', 'sent')", [who, fresh])
+    await q("INSERT INTO subscribers (email, token, status) VALUES ($1, $2, 'confirmed')", [who, `tok-${run}-`.padEnd(32, 'x')])
+    assert.equal(await R.deleteAccount(signed!.readerId), true)
+    assert.equal((await q('SELECT 1 FROM emails WHERE recipient = $1', [who])).length, 0)
+    assert.equal((await q('SELECT 1 FROM emails WHERE recipient = $1', [fresh])).length, 1, "another reader's log is untouched")
+    assert.equal((await q("SELECT 1 FROM subscribers WHERE email = $1 AND status = 'confirmed'", [who])).length, 1)
+  }
+
+  // Retention: a correction request goes a year after it was handled; one still open never does.
+  {
+    const P = await import('../prune')
+    const add = (status: string, handledDaysAgo: number | null, createdDaysAgo: number) =>
+      q<{ id: string }>(`INSERT INTO corrections (message, email, status, created_at, handled_at) VALUES ($1, 'reader@example.com', $2, now() - make_interval(days => $3), ${handledDaysAgo === null ? 'NULL' : `now() - make_interval(days => ${handledDaysAgo})`}) RETURNING id`, [`check ${run}`, status, createdDaysAgo]).then((r) => r[0].id)
+    const oldDone = await add('corrected', 400, 500)
+    const oldNoChange = await add('no_change', 366, 370)
+    const recentDone = await add('corrected', 30, 500)
+    const oldOpen = await add('open', null, 900)
+    const oldChecking = await add('checking', 800, 900)
+    const gone = await P.pruneOld()
+    assert.ok(gone.corrections >= 2)
+    const left = (await q<{ id: string }>('SELECT id FROM corrections WHERE id = ANY($1)', [[oldDone, oldNoChange, recentDone, oldOpen, oldChecking]])).map((r) => r.id).sort()
+    assert.deepEqual(left, [recentDone, oldOpen, oldChecking].sort())
+  }
+
   // Staff sign-in: a burst of wrong passwords cannot outrun the lock, and a switched-off account
   // is only named to someone who knows its password.
   const A = await import('../auth')
+  const R2 = await import('../readers/session')
   const pw = 'correct horse battery staple'
   const staffEmail = `lock-${run}@example.com`
   await q("INSERT INTO users (email, name, role, password_hash) VALUES ($1, 'Lock Check', 'editor', $2)", [staffEmail, await A.hashPassword(pw)])
   const guesses = await Promise.all(Array.from({ length: 12 }, (_, i) => A.login(staffEmail, `wrong guess ${i}`)))
   assert.ok(guesses.every((g) => 'error' in g))
   const locked = await A.login(staffEmail, pw)
-  assert.ok('error' in locked && locked.status === 429, 'the account is locked after a burst of wrong passwords')
+  const nobody = await A.login(`nobody-${run}@example.com`, pw)
+  assert.ok('error' in locked && locked.status === 401, 'sign-in is paused after a burst of wrong passwords')
+  assert.deepEqual(locked, nobody, 'a paused account answers exactly as an address with no account does')
+  // The pause is per (account, network): the same guesses from one address do not lock staff out elsewhere.
+  const there = '203.0.113.50'
+  const home = '198.51.100.20'
+  await q('DELETE FROM login_failures WHERE user_id = (SELECT id FROM users WHERE email = $1)', [staffEmail])
+  await q('UPDATE users SET locked_until = NULL, failed_logins = 0 WHERE email = $1', [staffEmail])
+  await Promise.all(Array.from({ length: 12 }, (_, i) => A.login(staffEmail, `outsider ${i}`, there)))
+  assert.deepEqual(await A.login(staffEmail, pw, there), nobody, 'the guessing network is paused, and told nothing')
+  assert.ok('user' in (await A.login(staffEmail, pw, home)), 'the member of staff still signs in from their own network')
+  assert.equal(A.loginOrigin('2001:db8:1:2:aaaa::1'), A.loginOrigin('2001:db8:1:2::9'), 'one IPv6 /64 is one network')
+  assert.equal(A.loginOrigin('2001:db8::1'), A.loginOrigin('2001:db8:0:0:ffff::2'), 'however the address is written')
+  assert.notEqual(A.loginOrigin('2001:db8:1:2::1'), A.loginOrigin('2001:db8:1:3::1'))
+  assert.equal(A.loginOrigin('::ffff:203.0.113.50'), A.loginOrigin(there))
+  // The backstop: wrong passwords from many networks together pause the account itself.
+  for (let i = 0; i < A.accountMaxFails(); i++) await A.login(staffEmail, 'spread guess', `192.0.2.${i + 1}`)
+  assert.deepEqual(await A.login(staffEmail, pw, home), nobody, 'past the ceiling the account is paused for everyone')
+  await q('DELETE FROM login_failures WHERE user_id = (SELECT id FROM users WHERE email = $1)', [staffEmail])
   await q('UPDATE users SET locked_until = NULL, failed_logins = 0, disabled = true WHERE email = $1', [staffEmail])
   const offWrong = await A.login(staffEmail, 'not the password')
   assert.ok('error' in offWrong && offWrong.status === 401, 'a wrong password on a switched-off account looks like any wrong password')
@@ -239,6 +296,50 @@ if (dbUrl) {
   assert.ok('error' in offRight && offRight.status === 403)
   await q('UPDATE users SET disabled = false WHERE email = $1', [staffEmail])
   assert.ok('user' in (await A.login(staffEmail, pw)))
+
+  // The emailed code after the password: tied to the browser's token, five tries, once, and a daily cap.
+  {
+    const C = await import('../staffCode')
+    const uid = (await q<{ id: string }>('SELECT id FROM users WHERE email = $1', [staffEmail]))[0].id
+    const give = async (code: string, minutes = 10) => {
+      const token = R2.newSecret()
+      await q('INSERT INTO staff_codes (token_hash, user_id, code_hash, expires_at) VALUES ($1, $2, $3, now() + make_interval(mins => $4))', [R2.sha256(token), uid, C.codeHash(token, code), minutes])
+      return token
+    }
+    const t1 = await give('123456')
+    const other = R2.newSecret()
+    assert.ok('error' in (await C.verifyStaffCode(other, '123456')), 'the right code from another browser is refused')
+    assert.ok('error' in (await C.verifyStaffCode(null, '123456')))
+    const wrong = await C.verifyStaffCode(t1, '654321')
+    assert.ok('error' in wrong && wrong.status === 400)
+    assert.deepEqual(await C.verifyStaffCode(t1, '123456'), { userId: Number(uid) })
+    const again = await C.verifyStaffCode(t1, '123456')
+    assert.ok('error' in again && again.status === 410, 'a code works once')
+    assert.ok('error' in (await C.verifyStaffCode(await give('123456', -1), '123456')), 'an expired code is refused')
+    // A burst of guesses cannot outrun the five tries.
+    const t2 = await give('222222')
+    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => C.verifyStaffCode(t2, String(100000 + i))))
+    assert.ok(burst.every((b) => 'error' in b))
+    assert.equal((await q<{ attempts: number }>('SELECT attempts FROM staff_codes WHERE token_hash = $1', [R2.sha256(t2)]))[0].attempts, C.CODE_TRIES)
+    const spent = await C.verifyStaffCode(t2, '222222')
+    assert.ok('error' in spent && spent.status === 410, 'after five wrong tries the right code no longer works')
+    // Wrong tries across codes are capped per account per day.
+    for (let n = 0; n < 2; n++) {
+      const t = await give('333333')
+      for (let i = 0; i < C.CODE_TRIES; i++) await C.verifyStaffCode(t, '000000')
+    }
+    const capped = await C.verifyStaffCode(await give('444444'), '444444')
+    assert.ok('error' in capped && capped.status === 429, 'fifteen wrong codes in a day stop the step for the account')
+    const stored = await q<{ code_hash: string }>('SELECT code_hash FROM staff_codes WHERE user_id = $1', [uid])
+    assert.ok(stored.every((s) => /^[a-f0-9]{64}$/.test(s.code_hash)), 'codes are stored hashed')
+    // The switch: off wins; on without email is only honoured outside production.
+    process.env.STAFF_SIGNIN_CODE = 'off'
+    assert.equal(C.staffCodeOn(), false)
+    process.env.STAFF_SIGNIN_CODE = ''
+    assert.equal(C.staffCodeOn(), false, 'unset, with no email connected, the step is off')
+    process.env.STAFF_SIGNIN_CODE = 'on'
+    assert.equal(C.staffCodeOn(), true)
+  }
   assert.ok('error' in (await A.login(`nobody-${run}@example.com`, pw)))
 
   await pool.end()
