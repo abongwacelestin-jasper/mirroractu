@@ -27,6 +27,7 @@ import { useSyncExternalStore } from 'react'
 
 import { api } from '@/lib/api'
 import { read, writeStored } from '@/lib/store'
+import { action } from '@/lib/track'
 import type { HeadlineItemAnswer } from '@/live/headlines'
 
 /** One thing to listen to: a headline's page, cut into sentences. */
@@ -240,6 +241,7 @@ function hush() {
 
 /** The end of a track: the next in the queue, or the player rests at the top, ready to read it again. */
 function finished() {
+  action('listen-complete')
   if (state.queue.length) return void next()
   hush()
   set({ status: 'paused', index: 0 })
@@ -252,6 +254,8 @@ export function play(track: ListenTrack) {
   state = { ...state, track, index: 0, queue: state.queue.filter((q) => q.id !== track.id) }
   refreshVoices()
   say(0)
+  // Readership measurement, if the reader allowed it: that a listen began, not what was heard.
+  action('listen-start')
 }
 
 export function pause() {

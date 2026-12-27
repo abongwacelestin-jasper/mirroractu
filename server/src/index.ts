@@ -25,6 +25,7 @@ import { bump, redisClient, startCache } from './cache'
 import { notifyStories } from './indexnow'
 import { checkConfig, config } from './config'
 import { migrate, pool, q, unhurried, waitForDb } from './db'
+import { ensureRollups, pruneTotals } from './analytics/queries'
 import { adminRoutes } from './routes/admin'
 import { closeWireStreams, publicRoutes } from './routes/public'
 import { REMOVED_SAMPLE_SLUGS, backfillCountries, seed } from './seed'
@@ -304,6 +305,8 @@ async function housekeeping() {
   ]
   for (const [what, sql, params] of jobs) await q(sql, params).catch((e) => app.log.warn(`Housekeeping: could not remove ${what}: ${e?.message ?? e}`))
   await pruneOld()
+  // Analytics: the daily totals that outlive the events (analytics/queries.ts).
+  await ensureRollups(true).then(() => pruneTotals()).catch((e) => app.log.warn(`Housekeeping: analytics totals failed: ${e?.message ?? e}`))
 }
 const runHousekeeping = () => void unhurried(housekeeping).catch((e) => app.log.warn(`Housekeeping failed: ${e?.message ?? e}`))
 timers.push(setTimeout(runHousekeeping, 60_000).unref(), setInterval(runHousekeeping, 3600_000).unref())

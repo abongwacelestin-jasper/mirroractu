@@ -24,6 +24,12 @@ type Options = { method?: string; body?: unknown; timeoutMs?: number; headers?: 
  */
 const inFlight = new Map<string, Promise<unknown>>()
 
+/** Told about every call that succeeded: how readership measurement counts actions (lib/track.ts). Never sees the answer. */
+let observer: ((method: string, path: string, body: unknown) => void) | null = null
+export const onApiSuccess = (fn: (method: string, path: string, body: unknown) => void) => {
+  observer = fn
+}
+
 /** Call the API. Throws ApiError with a message fit to show a person. */
 export function api<T = any>(path: string, options: Options = {}): Promise<T> {
   const shared = options.body === undefined && (options.method ?? 'GET') === 'GET' && !options.headers
@@ -52,10 +58,18 @@ async function send<T>(path: string, options: Options): Promise<T> {
   } finally {
     window.clearTimeout(timer)
   }
-  if (res.status === 204) return undefined as T
+  const succeeded = () => {
+    try {
+      observer?.(options.method ?? (options.body === undefined ? 'GET' : 'POST'), path, options.body)
+    } catch {
+      /* counting must never break a call */
+    }
+  }
+  if (res.status === 204) return succeeded(), undefined as T
   const type = res.headers.get('content-type') ?? ''
   const data = type.includes('json') ? await res.json().catch(() => null) : await res.text()
   if (!res.ok) throw new ApiError((data as any)?.error ?? 'Something went wrong. Try again.', res.status, (data as any)?.fields)
+  succeeded()
   return data as T
 }
 
