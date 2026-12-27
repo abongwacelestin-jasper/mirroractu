@@ -7,11 +7,20 @@
  *   wire_items   kept 90 days, like readership events. Readers see the latest 40 (live.ts), trends
  *                count the last 24 hours and search looks back 14 days, so 90 days is ample.
  *
+ *   headline_items.body  the full text of an outlet's article (kept only for outlets listed in
+ *                HEADLINES_FULL_TEXT_SOURCES) goes HEADLINES_FULL_TEXT_DAYS days after the headline
+ *                was last seen in a list; an outlet taken off the list loses its texts at the next
+ *                run (and as the server starts: engine.ts, purgeUnlistedBodies), all outlets when
+ *                the list is empty. The
+ *                row stays, so the headline's page still opens, with its excerpt.
+ *
  * Left alone on purpose: enquiries. They are advertiser leads that staff delete themselves from
  * the dashboard, and there is no agreed retention period to apply; deleting them on a timer
  * could lose a lead nobody has answered yet.
  */
+import { config } from './config'
 import { q } from './db'
+import { purgeUnlistedBodies } from './headlines/engine'
 
 export const AUDIT_RETENTION_DAYS = 365
 export const WIRE_RETENTION_DAYS = 90
@@ -28,5 +37,8 @@ export async function pruneOld() {
   }
   const audit = await run('DELETE FROM audit_log WHERE at < now() - make_interval(days => $1)', AUDIT_RETENTION_DAYS)
   const wire = await run('DELETE FROM wire_items WHERE at < now() - make_interval(days => $1)', WIRE_RETENTION_DAYS)
-  return { auditLog: Number(audit), wireItems: Number(wire) }
+  // Outlets no longer listed first (all of them when the list is empty), then listed outlets' texts past their days.
+  const unlisted = await purgeUnlistedBodies()
+  const bodies = await run('UPDATE headline_items SET body = NULL WHERE body IS NOT NULL AND last_seen < now() - make_interval(days => $1)', config.headlines.fullTextDays)
+  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted }
 }

@@ -137,6 +137,14 @@
  *                         across both either way                                       (650)
  *   HEADLINES_IMAGES      "off" hides the publishers' pictures (hotlinked from the outlet,
  *                         credited, never copied to our servers)                          (on)
+ *   HEADLINES_FULL_TEXT_SOURCES  domains of the outlets that have given MirrorActu permission to
+ *                         show their articles in full (comma separated: "example.com,
+ *                         news.example.org"; subdomains are included). Their articles are then
+ *                         kept and shown whole on /news/<id>, credited and linked, and read aloud
+ *                         in full. GNews's terms give no rights in the articles it sends, so
+ *                         there is no "all outlets" setting: list only outlets whose permission
+ *                         or licence you hold. Empty: excerpts only, as before          (empty)
+ *   HEADLINES_FULL_TEXT_DAYS  days a full text is kept after its headline was last seen     (30)
  *   NEWS_DETAILS          "off" stops reading publishers' metadata and Wikipedia for /news
  *                         pages (they then show GNews's data only)                        (on)
  *   NEWS_DETAILS_USER_AGENT  how the fetcher names itself to publishers and Wikipedia
@@ -185,6 +193,8 @@
  *                         with real advertisers.                         (true, false in production)
  *   LOG_LEVEL             fatal | error | warn | info | debug                 (info in production, warn otherwise)
  */
+import { fullTextDomains } from './headlines/fulltext'
+
 const env = process.env
 
 const int = (name: string, fallback: number, min = 1) => {
@@ -327,6 +337,15 @@ export const config = {
     searchBudget: int('GNEWS_SEARCH_BUDGET', 150),
     /** The publisher's picture with each headline (a link to the outlet's own file, credited). "off" hides them. */
     images: !/^(off|false|0|no)$/i.test((env.HEADLINES_IMAGES ?? '').trim()),
+    /**
+     * Outlets whose articles may be shown in full on /news/<id>: their domains, lower case, without
+     * www. Empty (the default): no article's text is kept or shown, only the short excerpt.
+     */
+    fullText: fullTextDomains(env.HEADLINES_FULL_TEXT_SOURCES).allowed,
+    /** Entries of HEADLINES_FULL_TEXT_SOURCES that were refused (a public suffix, a shared platform, not a domain), with why. Logged at start. */
+    fullTextRefused: fullTextDomains(env.HEADLINES_FULL_TEXT_SOURCES).refused,
+    /** Days an article's full text is kept after its headline was last seen in a list. */
+    fullTextDays: int('HEADLINES_FULL_TEXT_DAYS', 30, 1),
   },
   /**
    * A headline's page made complete (server/src/headlines/publisher.ts, wiki.ts): the publisher's own
@@ -393,6 +412,9 @@ export const config = {
 
 export function checkConfig() {
   const problems: string[] = []
+  // Never fatal: a refused entry only means that outlet's articles stay as excerpts.
+  for (const r of config.headlines.fullTextRefused) console.warn(`HEADLINES_FULL_TEXT_SOURCES: "${r.entry}" is ignored: ${r.why}.`)
+  if (config.headlines.fullText.length) console.log(`Headlines: articles shown in full for ${config.headlines.fullText.length} listed outlet domain(s): ${config.headlines.fullText.join(', ')}`)
   if (!config.databaseUrl) problems.push('DATABASE_URL is not set')
   if (config.production && !env.SITE_ORIGIN) problems.push('SITE_ORIGIN must be set in production')
   if (config.production && config.analyticsSalt.length < 16) problems.push('ANALYTICS_SALT must be set (16+ characters) in production')

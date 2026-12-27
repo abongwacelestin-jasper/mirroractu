@@ -62,7 +62,10 @@ export async function headlinesRoutes(app: FastifyInstance) {
     if (!/^[a-f0-9]{16}$/.test(id)) return reply.code(404).send({ error: 'Not found.' })
     const found = await headlineItem(id)
     if (!found) return reply.code(404).send({ error: 'Not found.' })
-    reply.header('Cache-Control', 'public, max-age=60')
+    // An answer that carries an outlet's whole article is kept nowhere but our own database: not by
+    // a proxy and not by the browser, so taking an outlet off the list takes its text away. The
+    // service worker (public/sw.js) must leave no-store answers out of its offline copies too.
+    reply.header('Cache-Control', found.item.body ? 'private, no-store' : 'public, max-age=60')
     // Not our reporting: keep these answers out of search results too.
     reply.header('X-Robots-Tag', 'noindex')
     return found

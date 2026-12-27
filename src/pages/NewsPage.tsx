@@ -1,7 +1,7 @@
 import { headExtra } from '@/lib/head'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { safeHref } from '@/lib/url'
-import { ArrowUpRight, Lock } from 'lucide-react'
+import { ArrowUpRight, Lock, Play } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
@@ -20,7 +20,8 @@ import { useHeadlineDetails, useHeadlineItem, useVisibleHeadlines } from '@/live
 import { Comments } from '@/components/comments/Comments'
 import { MostDiscussed } from '@/components/comments/Discussions'
 import { CiteDialog, Coins } from '@/components/news/CiteDialog'
-import { NewsActionBar, ReportDialog, useSpeech } from '@/components/news/NewsActions'
+import { NewsActionBar, ReportDialog, usePageListen } from '@/components/news/NewsActions'
+import { trackOf } from '@/live/listen'
 import { AtAGlance, BackgroundSection, CoverageTimeline, Fact, MostLiked, SectionHead, WhyNow } from '@/components/news/NewsSections'
 import { SITE_ORIGIN, ShareSheet, shareOrOpen } from '@/components/news/ShareSheet'
 import { Work, parseName } from '@/lib/cite'
@@ -59,8 +60,10 @@ const domainOf = (url: string | null) => {
 }
 
 /**
- * A headline from another outlet, on MirrorActu: /news/:id. Everything we may show about it, and
- * never the article's full text:
+ * A headline from another outlet, on MirrorActu: /news/:id. Everything we may show about it. The
+ * article's full text only for an outlet that has given its permission (the API sends `body` for
+ * those alone: server/src/headlines/lists.ts, fullTextAllowed); it is then set as a reading view,
+ * credited and linked to the original. For every other outlet, never the full text:
  *   - what the outlet published (headline, its own summary, picture, time), a short excerpt of
  *     the opening of its report when the feed carries one (quoted, credited, capped by the API:
  *     server/src/headlines/lists.ts, excerptOf) and, directly under it, a clear button to the
@@ -92,7 +95,9 @@ export function NewsPage() {
   const [stuck, setStuck] = useState(false)
   const meta = details?.publisher.status === 'ok' ? details.publisher : null
   const summary = details?.publisher.description ?? data?.item.description ?? null
-  const speech = useSpeech(data ? `${data.item.title}. ${summary ?? ''}` : '', data?.item.lang ?? null)
+  // What Listen reads: the headline, the outlet, then the article in full where the outlet allows it, otherwise the summary and excerpt.
+  const listenTrack = useMemo(() => (data ? trackOf(data.item, summary) : null), [data, summary])
+  const speech = usePageListen(listenTrack)
   const work: Omit<Work, 'accessed'> | null = useMemo(() => {
     if (!data) return null
     const outlet = data.item.source.name ?? domainOf(data.item.url) ?? 'Unknown outlet'
@@ -185,9 +190,13 @@ export function NewsPage() {
   const share = () => shareOrOpen(item.title, `/news/${item.id}`, () => setShareOpen(true))
   // The opening of the outlet's report, cut short by the API. When it opens with the summary's own
   // words (many outlets' summary is their first sentence), the summary is not shown twice.
-  const excerpt = data.item.excerpt?.trim() || null
+  // The whole article, for an outlet that allows it: it takes the excerpt's place.
+  const body = data.item.body?.trim() || null
+  const bodyParas = body ? body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) : []
+  const bodyMinutes = body ? Math.max(1, Math.round(body.split(/\s+/).length / 230)) : 0
+  const excerpt = body ? null : data.item.excerpt?.trim() || null
   const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  const excerptCovers = !!excerpt && !!summary && flat(excerpt).includes(flat(summary.replace(/…$/, '')).slice(0, 90))
+  const excerptCovers = !!(body ?? excerpt) && !!summary && flat(body ?? excerpt ?? '').includes(flat(summary.replace(/…$/, '')).slice(0, 90))
   const glanceNote = `From ${outlet}’s page`
   const glanceFooter = <button type="button" onClick={() => setCiteOpen(true)} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">Cite the original article</button>
 
@@ -321,10 +330,48 @@ export function NewsPage() {
                   <blockquote cite={item.url} className={twMerge('max-w-[40em] border-l-[3px] border-ink pl-4 font-serif leading-[1.45]', size === 'l' ? 'text-[22px] sm:text-[25px]' : 'text-[19px] sm:text-[21px]')} lang={item.lang ?? undefined}>
                     {summary}
                   </blockquote>
-                ) : excerpt ? null : (
+                ) : excerpt || body ? null : (
                   <p className="max-w-[52ch] font-serif text-[18px] leading-[1.5] text-muted sm:text-[19px]">
                     {`${outlet} shared its headline without a summary. The full story, with everything the outlet reported, is on ${domain ?? 'its site'}.`}
                   </p>
+                )}
+                {/* The outlet's whole article, where it allows that: a reading view, credited above and below, linked to the original. */}
+                {body && (
+                  <div className={summary && !excerptCovers ? 'mt-5 border-t border-rule pt-4' : ''}>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-semibold text-muted">
+                      <OutletIcon h={item} size={14} />
+                      <span>{`The full article, from ${outlet}${byline ? `, by ${byline}` : ''}`}</span>
+                      {item.publishedAt && <span className="font-normal">{`· published ${shortTime(item.publishedAt)}`}</span>}
+                      <span className="font-normal">{`· ${bodyMinutes} min read`}</span>
+                    </div>
+                    {speech && speech.state === 'idle' && (
+                      <button
+                        type="button"
+                        onClick={speech.press}
+                        data-track="news:listen:article"
+                        className="mt-3 inline-flex items-center gap-2.5 rounded-full border border-rule-strong py-1.5 pl-1.5 pr-4 text-[14px] font-semibold text-ink transition-colors duration-150 hover:border-ink"
+                      >
+                        <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full bg-ink text-white"><Play className="size-3.5 translate-x-px" fill="currentColor" /></span>
+                        <span>{`Listen to this article, about ${speech.minutes} min`}</span>
+                      </button>
+                    )}
+                    <div lang={item.lang ?? undefined} className={twMerge('mt-4 max-w-[38em] space-y-[1.05em] font-serif leading-[1.62] text-ink [overflow-wrap:anywhere]', size === 'l' ? 'text-[20.5px] sm:text-[22.5px]' : 'text-[18px] sm:text-[19.5px]')}>
+                      {bodyParas.map((p, i) => <p key={i} className={i === 0 ? 'first-letter:float-left first-letter:mr-2 first-letter:mt-[0.08em] first-letter:font-display first-letter:text-[3.1em] first-letter:font-bold first-letter:leading-[0.82] first-letter:text-ink' : undefined}>{p}</p>)}
+                    </div>
+                    <div className="mt-6 flex flex-col gap-2 border-t border-rule pt-4 sm:flex-row sm:items-center sm:gap-4">
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        data-track="headline:out:article"
+                        className="group inline-flex items-center justify-center gap-2 rounded-full bg-ink py-2.5 pl-5 pr-4 text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-ink-3"
+                      >
+                        <span>Read the original at<span translate="no">{` ${outlet}`}</span></span>
+                        <ArrowUpRight className="size-[17px] text-signal transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+                      </a>
+                      <span className="text-[12.5px] text-muted">{`Reporting and words by ${outlet}. Their page, on ${domain ?? 'their site'}, has their pictures and any later updates.`}</span>
+                    </div>
+                  </div>
                 )}
                 {/* The opening of the outlet's report, quoted and credited, with the way to the rest directly under it. */}
                 {excerpt && (
@@ -353,8 +400,8 @@ export function NewsPage() {
                   </figure>
                 )}
                 <p className="mt-3 text-[12.5px] leading-[1.5] text-muted">
-                  {`This is ${outlet}’s headline${excerpt ? (summary && !excerptCovers ? ', its own short summary and the opening of its report, as they published them' : ' and the opening of its report, as they published them') : summary ? ' and its own short summary, as they published them' : ', as they published it'}${summary && details?.publisher.description && details.publisher.description !== item.description ? ' (the summary is the preview on its page)' : ''}. We have not checked it. `}
-                  <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">The full story is at {outlet}</a>.{' '}
+                  {`This is ${outlet}’s headline${body ? ' and its article in full, as they published them, shown here with their permission' : excerpt ? (summary && !excerptCovers ? ', its own short summary and the opening of its report, as they published them' : ' and the opening of its report, as they published them') : summary ? ' and its own short summary, as they published them' : ', as they published it'}${summary && details?.publisher.description && details.publisher.description !== item.description ? ' (the summary is the preview on its page)' : ''}. We have not checked it. `}
+                  <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">{body ? 'The original is at' : 'The full story is at'} {outlet}</a>.{' '}
                   <Link to="/how-we-work" className="font-semibold text-ink underline decoration-rule-strong decoration-2 underline-offset-[3px] hover:decoration-signal">How we work</Link>
                 </p>
               </div>
