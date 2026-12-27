@@ -67,13 +67,24 @@ const setBoard = (icao: string, next: BoardState) => {
 }
 
 const inflight = new Set<string>()
+/** How many times each airport's still-empty first board has been asked for again. */
+const early = new Map<string, number>()
 function loadBoard(icao: string) {
   if (inflight.has(icao)) return
   const prev = boards.get(icao)?.board ?? null
   if (!apiOnline) return setBoard(icao, prev ? { status: 'ready', board: prev } : { status: 'unavailable', board: null })
   inflight.add(icao)
   api<AirportBoard>(`/flights/airport/${encodeURIComponent(icao)}`)
-    .then((b) => setBoard(icao, b?.airport ? { status: 'ready', board: b } : { status: 'unavailable', board: prev }))
+    .then((b) => {
+      setBoard(icao, b?.airport ? { status: 'ready', board: b } : { status: 'unavailable', board: prev })
+      // The first answer for an airport nobody has opened lately has no data yet (fetchedAt: null);
+      // the real board follows within half a minute. It is usually announced on the live connection,
+      // but that can be down, so ask again a few times rather than wait for the two-minute round.
+      if (b?.airport && !b.fetchedAt && (early.get(icao) ?? 0) < 4) {
+        early.set(icao, (early.get(icao) ?? 0) + 1)
+        window.setTimeout(() => users.has(icao) && !boards.get(icao)?.board?.fetchedAt && loadBoard(icao), 9000)
+      }
+    })
     .catch(() => setBoard(icao, prev ? { status: 'ready', board: prev } : { status: 'unavailable', board: null }))
     .finally(() => inflight.delete(icao))
 }
