@@ -70,7 +70,8 @@ const RATE_DAYS = 3
 const RATE_READS = 5
 
 /** Pages that carry no advertising: the standards and legal pages. */
-const AD_FREE = ['/how-we-work', '/legal']
+// '/video': the page is made of YouTube's data and player, and YouTube's terms do not allow adverts sold against that alone.
+const AD_FREE = ['/how-we-work', '/legal', '/video']
 const isAdFree = (path: string) => AD_FREE.includes(path) || path.startsWith('/offers') || path.startsWith('/newsletter')
 
 /**
@@ -302,6 +303,6 @@ export function Layout() {
 function skeletonFor(path: string): SkeletonKind {
   if (path === '/') return 'home'
   if (path.startsWith('/story/')) return 'story'
-  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights', '/reviews'].includes(path) || path.startsWith('/offers')) return 'page'
+  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights', '/reviews', '/video'].includes(path) || path.startsWith('/offers')) return 'page'
   return 'section'
 }

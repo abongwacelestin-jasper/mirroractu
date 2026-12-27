@@ -9,6 +9,7 @@ import { OFFERS } from '@/lib/features'
 import { ApiError, api } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 import { usePlace } from '@/lib/place'
+import { useVideoReady } from '@/live/video'
 import { CATEGORIES, SEARCH_TOPICS, sectionPath } from '@/data'
 import { Container } from '@/components/ui'
 import { ReviewStrip, ReviewsFootLink } from '@/components/reviews/ReviewStrip'
@@ -25,6 +26,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
   const { openCookieSettings, openCorrection, openEdition } = useSiteActions()
   const [country] = useEdition()
   const { place } = usePlace()
+  const hasVideo = useVideoReady()
   const still = useReducedMotion()
   const anim = (i: number) => (still ? {} : { variants: reveal, custom: i, initial: 'hidden', whileInView: 'shown', viewport: { once: true, margin: '-40px' } })
   return (
@@ -84,6 +86,8 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
               <li><FootLink to="/coming-up">Coming up</FootLink></li>
               <li><FootLink to="/live">Live data</FootLink></li>
               <li><FootLink to="/flights">Flights live</FootLink></li>
+              {/* Only while the Video desk has videos for this edition. */}
+              {hasVideo && <li><FootLink to="/video">Video</FootLink></li>}
               <li><FootLink to="/community">Community</FootLink></li>
               <li><FootLink to="/saved">Saved stories</FootLink></li>
               {OFFERS && <li><FootLink to="/offers">Offers (advertising)</FootLink></li>}
