@@ -178,7 +178,7 @@ export async function publicRoutes(app: FastifyInstance) {
    */
   const siteSearch = z.object({
     q: z.string().trim().min(2).max(100),
-    desk: z.enum(['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport']).optional().or(z.literal('').transform(() => undefined)),
+    desk: z.enum(['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport', 'travel', 'hotels', 'lifestyle', 'fashion', 'beauty']).optional().or(z.literal('').transform(() => undefined)),
     country: z.string().trim().regex(/^[A-Za-z]{2}$/).transform((s) => s.toUpperCase()).optional().or(z.literal('').transform(() => undefined)),
     outlet: z.string().trim().max(120).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
