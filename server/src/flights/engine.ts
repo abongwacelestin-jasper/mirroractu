@@ -17,6 +17,12 @@
  *              reader clicking through every airport never leaves Kigali without data.
  *   Slow down  429 pauses that bucket (OpenSky's Retry-After, or an hour). A failing airport is
  *              retried later and later (2 minutes, doubling, up to 2 hours).
+ *   Stand-in   When OpenSky cannot be asked for positions (it refuses some hosting networks, times
+ *              out, or the credits are gone), adsb.lol's open data is asked instead (adsblol.ts),
+ *              inside its own daily budget. Movements are then read from positions only; the
+ *              board credits the source it came from.
+ *   Timetable  With a schedule provider's key (AeroDataBox: timetable.ts) the same airports'
+ *              timetables are fetched too, on their own budget, and sit beside the tracking data.
  *   Never out  A failed fetch never removes anything: the last good data is served with its age,
  *              marked stale when old.
  *   Coverage   Receivers do not reach every airport. Each airport remembers when anything was last
@@ -39,6 +45,9 @@ import { LOCKS, tryLead as takeLead } from '../leader'
 import { log } from '../log'
 import { AIRPORTS, HOME, airlineFor, airportFor, editionsWithoutAirport, placeFor, publicAirport, type KnownAirport } from './airports'
 import { aggregateAirlines, aggregateRoutes, boxFor, deriveMovements, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds, type Movement } from './derive'
+import { CREDIT as ADSBLOL, POSITIONS_SHARE as STAND_IN_SHARE, adsblolReady, fetchNear } from './adsblol'
+import { OVERHEAD_KM } from './derive'
+import { timetableFor, timetableTick } from './timetable'
 import { Bucket, CREDIT, RateLimited, Refused, State, authenticated, fetchFlights, fetchStates, remaining } from './opensky'
 
 const TICK_MS = 15000
@@ -60,6 +69,14 @@ const DATA_H = 24
  */
 const FLIGHTS_WINDOW_S = 20 * 3600
 const flightsBegin = (end: number) => (authenticated() ? end - FLIGHTS_WINDOW_S : Math.max(end - FLIGHTS_WINDOW_S, end - (end % 86400) + 60))
+
+/**
+ * The stand-in for positions (adsblol.ts): asked only when OpenSky cannot be (it refused, timed
+ * out, or its credits are used up). It may take this share of adsb.lol's daily budget; the rest is
+ * kept for readers opening single flights (adsblol.ts counts both in the database). After OpenSky fails for a
+ * reason other than its credits, it is left alone for OPENSKY_REST_S, so each tick does not wait on it again.
+ */
+const OPENSKY_REST_S = 600
 
 const tryLead = () => takeLead(LOCKS.flights, 'Flights')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -165,28 +182,59 @@ async function fail(a: KnownAirport, e: any, b: Bucket) {
 
 async function fetchPositions(a: KnownAirport, active: number): Promise<boolean> {
   const before = remaining.states?.left ?? null
+  let states: State[] | null = null
+  let source: 'opensky' | 'adsblol' = 'opensky'
+  let failure: unknown = null
+  if (affordable('states', a.icao, 1)) {
+    try {
+      states = (await fetchStates(boxFor(a))).states
+      charge('states', a.icao, before)
+    } catch (e) {
+      if (!(e instanceof RateLimited)) charge('states', a.icao, before)
+      failure = e
+    }
+  }
+  if (!states) {
+    // OpenSky could not be asked, or failed: the stand-in, when it has requests left for this.
+    if (!(await adsblolReady('positions'))) {
+      if (failure) await fail(a, failure, 'states')
+      return false
+    }
+    try {
+      states = await fetchNear(a, OVERHEAD_KM)
+      source = 'adsblol'
+      if (failure instanceof RateLimited) pause('states', Math.min(6 * 3600, failure.retryAfterS ?? 3600), 'OpenSky says the credits are used up')
+      else if (failure) {
+        pausedUntil.states = Date.now() + OPENSKY_REST_S * 1000
+        log.warn(`Flights: OpenSky positions for ${a.icao} failed (${String((failure as Error)?.message ?? failure).slice(0, 160)}); using adsb.lol, and asking OpenSky again in ${OPENSKY_REST_S / 60} min.`)
+      }
+    } catch (e) {
+      await fail(a, failure ?? e, 'states')
+      return false
+    }
+  }
   try {
-    const { states } = await fetchStates(boxFor(a))
-    charge('states', a.icao, before)
     const prev = lastSnapshot.get(a.icao)
     const moves = deriveMovements(a, prev && Date.now() - prev.at < 30 * 60000 ? prev.states : null, states)
     lastSnapshot.set(a.icao, { at: Date.now(), states })
     const added = await store(a.icao, moves)
     const near = overhead(a, states)
     const seen = near.length > 0 || added > 0
-    const next = paceSeconds(active, budget('states') * (a.icao === HOME ? 1 : OTHERS_SHARE), cost.states, 1, minInterval('states'))
+    const share = a.icao === HOME ? 1 : OTHERS_SHARE
+    const next = source === 'opensky'
+      ? paceSeconds(active, budget('states') * share, cost.states, 1, minInterval('states'))
+      : paceSeconds(active, config.flights.adsblolBudget * STAND_IN_SHARE * share, 1, 1, 240)
     await q(
-      `UPDATE flight_airports SET overhead = $2::jsonb, states_at = now(), fails = 0, last_error = NULL,
+      `UPDATE flight_airports SET overhead = $2::jsonb, states_at = now(), states_source = $5, fails = 0, last_error = $6,
          watched_since = coalesce(watched_since, now()),
          seen_at = CASE WHEN $4::boolean THEN now() ELSE seen_at END,
          empty_looks = CASE WHEN $4::boolean THEN 0 ELSE empty_looks + 1 END,
          states_next_at = now() + make_interval(secs => $3::int) WHERE icao = $1`,
-      [a.icao, JSON.stringify(near), next + Math.round(Math.random() * 15), seen]
+      [a.icao, JSON.stringify(near), next + Math.round(Math.random() * 15), seen, source, failure ? `OpenSky: ${String((failure as Error)?.message ?? failure).slice(0, 280)}` : null]
     )
     if (added) log.info(`Flights: ${a.icao} ${added} movement(s) seen from positions`)
     return true
   } catch (e) {
-    if (!(e instanceof RateLimited)) charge('states', a.icao, before)
     await fail(a, e, 'states')
     return false
   }
@@ -238,7 +286,7 @@ async function tick() {
   const touched = new Set<string>()
   for (const [i, row] of dueStates.entries()) {
     const a = airportFor(row.icao)
-    if (!a || !affordable('states', a.icao, 1)) continue
+    if (!a || !(affordable('states', a.icao, 1) || (await adsblolReady('positions')))) continue
     if (i) await wait(1000)
     if (await fetchPositions(a, activeCount)) touched.add(a.icao)
   }
@@ -251,6 +299,9 @@ async function tick() {
     if (!a || !affordable('flights', a.icao, 2)) continue
     if (await fetchMovements(a, activeCount)) touched.add(a.icao)
   }
+  // The timetable, when a schedule provider is configured (timetable.ts): one airport a turn, inside its own budget.
+  const scheduled = await timetableTick(active.map((r) => r.icao)).catch((e) => (log.warn('Flights: timetable turn failed', e?.message ?? e), null))
+  if (scheduled) touched.add(scheduled)
   // Open pages showing these boards refetch them (live.ts sends { t: 'flights', icao }).
   for (const icao of touched) publish('flights', { icao })
   if (Date.now() - lastPrune > 3600000) {
@@ -279,7 +330,7 @@ export async function startFlights() {
   }
   setInterval(run, TICK_MS).unref()
   setTimeout(run, 5000).unref()
-  log.info(`Flights: engine started (OpenSky Network, ${authenticated() ? 'with an account' : 'anonymous'}; budgets ${config.flights.statesBudget} states / ${config.flights.flightsBudget} flights credits a day)`)
+  log.info(`Flights: engine started (OpenSky Network, ${authenticated() ? 'with an account' : 'anonymous'}; budgets ${config.flights.statesBudget} states / ${config.flights.flightsBudget} flights credits a day; adsb.lol ${config.flights.adsblol ? `stands in, ${config.flights.adsblolBudget} requests a day` : 'off'})`)
 }
 
 /* ---------- Demand ---------- */
@@ -300,7 +351,7 @@ function want(icao: string) {
 
 /* ---------- What the site reads ---------- */
 
-type BoardRow = { overhead: Aircraft[] | null; states_at: Date | null; flights_at: Date | null; watched_since: Date | null; seen_at: Date | null; empty_looks: number }
+type BoardRow = { overhead: Aircraft[] | null; states_at: Date | null; states_source: string | null; flights_at: Date | null; watched_since: Date | null; seen_at: Date | null; empty_looks: number }
 
 /**
  * For a quiet airport: the nearest listed airport that has had data in the last day, if any. And
@@ -343,7 +394,7 @@ export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
   if (!a) return null
   want(a.icao)
   return cached('flights', `board:${a.icao}`, 20, async () => {
-    const row = (await q<BoardRow>('SELECT overhead, states_at, flights_at, watched_since, seen_at, empty_looks FROM flight_airports WHERE icao = $1', [a.icao]))[0]
+    const row = (await q<BoardRow>('SELECT overhead, states_at, states_source, flights_at, watched_since, seen_at, empty_looks FROM flight_airports WHERE icao = $1', [a.icao]))[0]
     const recent = await q<MoveRow>(
       `SELECT kind, icao24, callsign, other, at FROM flight_movements
        WHERE airport = $1 AND at > now() - interval '12 hours' AND at <= now() + interval '10 minutes' ORDER BY at DESC LIMIT 300`,
@@ -359,6 +410,9 @@ export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
     const age = fetchedAt ? Date.now() - fetchedAt.getTime() : Infinity
     const watchedSince = row?.watched_since ? new Date(row.watched_since) : null
     const seenAt = row?.seen_at ? new Date(row.seen_at) : null
+    // Who the board's data is from: the positions' source first, and OpenSky too while its flight lists are on the board.
+    const standIn = row?.states_source === 'adsblol'
+    const credits = standIn ? [{ ...ADSBLOL }, ...(flightsAt && Date.now() - flightsAt.getTime() < 48 * 3600000 ? [{ ...CREDIT }] : [])] : [{ ...CREDIT }]
     const quiet = !recent.length && isQuiet({ watchedSince, seenAt, emptyLooks: row?.empty_looks ?? 0 })
     return {
       airport: publicAirport(a),
@@ -370,7 +424,11 @@ export async function boardFor(icaoRaw: string): Promise<AirportBoard | null> {
       routes: aggregateRoutes(week),
       fetchedAt: fetchedAt ? fetchedAt.toISOString() : null,
       stale: age > STALE_MS,
-      credit: { ...CREDIT },
+      credit: credits[0],
+      credits,
+      timetable: await timetableFor(a.icao, recent),
+      positionsAt: statesAt ? statesAt.toISOString() : null,
+      movementsAt: flightsAt ? flightsAt.toISOString() : null,
       quiet: quiet ? { since: seenAt ? seenAt.toISOString() : null, watchedSince: watchedSince!.toISOString(), nearest: await nearestWithData(a) } : null,
     } satisfies AirportBoard
   })

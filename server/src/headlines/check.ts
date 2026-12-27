@@ -230,7 +230,7 @@ assert.equal(gnewsParams(deskList('business')!.request).get('category'), 'busine
 assert.equal(gnewsParams(deskList('tech')!.request).get('category'), 'technology')
 assert.equal(gnewsParams(deskList('culture')!.request).get('category'), 'entertainment')
 assert.equal(gnewsParams(deskList('sport')!.request).get('country'), null, 'desks are worldwide, not per country')
-for (const d of ['climate', 'africa']) {
+for (const d of ['climate', 'africa', 'travel', 'hotels', 'lifestyle', 'fashion', 'beauty']) {
   const r = deskList(d)!.request
   assert.equal(r.endpoint, 'search', `${d} has no GNews category: search`)
   const p = gnewsParams(r)

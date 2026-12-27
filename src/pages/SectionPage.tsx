@@ -16,6 +16,8 @@ import { TrendingList, WebTrends } from '@/components/feed/WebTrends'
 import { PulseList } from '@/components/live/Pulse'
 import { DeskFeed } from '@/components/feed/Headlines'
 import { OursMark, StoryCard } from '@/components/story/StoryParts'
+import { HotelSearch } from '@/components/hotels/HotelSearch'
+import { TravelTools } from '@/components/travel/TravelTools'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CountUp } from '@/components/ui/CountUp'
@@ -118,6 +120,10 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         hero={id === 'sport' ? <SportHero top={hasWeb ? web!.items[0] : undefined} /> : undefined}
         strip={id === 'sport' ? <MatchStrip /> : undefined}
       />
+      {/* The living desks' own tools, each absent when it has nothing real to show: the flight boards
+          and hotel search on Travel; the hotel search (when a provider is configured) on Hotels. */}
+      {id === 'travel' && <TravelTools />}
+      {id === 'hotels' && <HotelSearch />}
       <Container>
 
       {deskFresh && figures.length > 0 && (
