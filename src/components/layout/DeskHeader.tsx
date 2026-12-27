@@ -15,6 +15,7 @@ import { Container, LiveDot } from '@/components/ui'
 import { CountUp } from '@/components/ui/CountUp'
 import { Category, CategoryId } from '@/data'
 import { currencyOf } from '@/data/currency'
+import { apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 import { Headline, HeadlineList, newsPath } from '@/live/headlines'
 import { degrees, useWeather, weatherIcon } from '@/live/weather'
@@ -112,17 +113,24 @@ function Check() {
 function DeskHero({ desk, top, web }: { desk: CategoryId; top?: Headline; web: HeadlineList | null }) {
   const cells = useDeskSignals(desk, web)
   if (!top && !cells.length) return null
+  // The figures arrive one after another (rates, weather, trends). Below the wide layout they sit
+  // two to a row under the headline, so the rows they will fill are kept from the start and the
+  // page below does not jump down as each one lands.
+  const rows = Math.ceil(Math.max(cells.length, apiOnline ? EXPECTED_CELLS(desk) : 0) / 2)
   return (
     <div className={twMerge('mt-5 grid gap-6 lg:mt-6 lg:gap-8', top && cells.length ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]' : '')}>
       {top && <TopHeadline h={top} />}
       {cells.length > 0 && (
-        <ul aria-label={`Live on this desk`} className={twMerge('grid grid-cols-1 gap-px overflow-hidden min-[360px]:grid-cols-2 rounded-[var(--radius-media)] min-[360px]:max-lg:[&>li:last-child:nth-child(odd)]:col-span-2 lg:overflow-visible lg:rounded-none', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][cells.length - 1])}>
+        <ul aria-label={`Live on this desk`} style={{ '--cells-min': `${rows * 140}px` } as React.CSSProperties} className={twMerge('grid grid-cols-1 gap-px overflow-hidden min-[360px]:grid-cols-2 min-[360px]:max-lg:min-h-[var(--cells-min)] rounded-[var(--radius-media)] min-[360px]:max-lg:[&>li:last-child:nth-child(odd)]:col-span-2 lg:overflow-visible lg:rounded-none', !top && ['lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4'][cells.length - 1])}>
           {cells}
         </ul>
       )}
     </div>
   )
 }
+
+/** How many figures a desk normally ends up with (see the order in useDeskSignals): four on the news desks, two elsewhere. */
+const EXPECTED_CELLS = (desk: CategoryId) => (['business', 'africa', 'climate', 'world', 'tech', 'health', 'culture'].includes(desk) ? 4 : 2)
 
 /** The newest headline, dark: picture, outlet, headline, a line of its summary. */
 export function TopHeadline({ h, compact = false }: { h: Headline; compact?: boolean }) {
