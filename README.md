@@ -46,6 +46,9 @@ from `ADMIN_EMAIL` / `ADMIN_PASSWORD`. The dashboard is at **`/admin`**.
   sign-in the dashboard makes them choose their own password before anything else opens.
 - Existing accounts are never changed by a restart: passwords are left alone and nobody is demoted or removed.
 - **Locked out?** Set `ADMIN_FORCE_RESET=true`, restart, sign in with `ADMIN_PASSWORD`, then remove the variable.
+- **A code by email after the password.** When email is connected, the dashboard asks for a six-digit code sent to
+  the member of staff before it opens (`server/src/staffCode.ts`). Inbox unreachable? Set `STAFF_SIGNIN_CODE=off`
+  on the API and restart; set it back afterwards.
 - **One account by hand**, with a one-time password printed once:
   `docker compose exec api node /opt/mirroractu/api/dist/create-admin.js ada@example.com "Ada Obi" admin`
 - **Remove the old sample content** that earlier versions loaded (a dry run unless you add `--yes`; anything an
