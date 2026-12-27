@@ -337,6 +337,10 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `SECURITY_ALERT_TO` | No | administrators | Who gets security alerts, comma separated |
 | `SECURITY_DIGEST` | No | off | `on` sends a daily security summary at `SECURITY_DIGEST_HOUR` (UTC, default 6) |
 | `RATES_URL` | No | open.er-api.com | Exchange-rate source, or `off` |
+| `YOUTUBE_API_KEY` | For the Video desk | | A YouTube Data API v3 key (Google Cloud console). Without it there is no Video page, menu entry or strip |
+| `VIDEO` | No | on with the key | `off` stops the Video desk's fetching and hides it |
+| `VIDEO_DAILY_QUOTA` | No | `5000` | Most YouTube quota units a day (Google allows 10,000 by default; the desk uses about 2,000) |
+| `VIDEO_REFRESH_MINUTES` | No | `30` | Minutes between looks at each broadcaster's uploads |
 | `NODE_ENV` | Yes | | `production` |
 | `PORT` | Yes on Railway | `4000` | Port to listen on |
 | `SITE_ORIGIN` | Yes | | Public site address(es), comma separated |
