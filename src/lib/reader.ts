@@ -60,9 +60,26 @@ export function useReader() {
   return s
 }
 
+/**
+ * Empty the API answers the service worker saved for offline reading (public/sw.js, "ma-data-…").
+ * Only public answers are saved, but a shared device should hold nothing from a session that has
+ * ended; the edition is saved again by the next page load.
+ */
+function forgetSavedAnswers() {
+  try {
+    void caches
+      .keys()
+      .then((names) => Promise.all(names.filter((n) => n.startsWith('ma-data-')).map((n) => caches.delete(n))))
+      .catch(() => {})
+  } catch {
+    /* no Cache API here */
+  }
+}
+
 export async function signOut() {
   await api('/account/signout', { body: {} }).catch(() => {})
   set({ reader: null, blocked: [] })
+  forgetSavedAnswers()
 }
 
 export async function setBlocked(readerId: number, block: boolean) {
@@ -71,7 +88,10 @@ export async function setBlocked(readerId: number, block: boolean) {
 }
 
 /** After a change to the account (a new display name, deletion). */
-export const updateReader = (reader: Reader | null) => set({ reader })
+export const updateReader = (reader: Reader | null) => {
+  set({ reader })
+  if (!reader) forgetSavedAnswers()
+}
 /** The signed-in reader right now, outside React (null when signed out or not yet loaded). */
 export const currentReader = () => state.reader
 /** Told whenever the answer to "who is signed in" changes, outside React (src/lib/sync.ts). */
