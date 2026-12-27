@@ -545,6 +545,30 @@ export function passwordChanged(s: Site, desk: string, o: { name: string; at: Da
   }
 }
 
+/** The second step of staff sign-in: the code to type after the password (server/src/staffCode.ts). */
+export function staffSignInCode(s: Site, desk: string, o: { name: string; code: string; minutes: number }): Mail {
+  const why = 'You are getting this because the right password was just given for your MirrorActu dashboard account. We send a code every time, so a password alone never opens the dashboard.'
+  return {
+    subject: 'Your MirrorActu dashboard sign-in code',
+    html: frame({
+      site: s,
+      preheader: `Type it where you are signing in. It works once, for ${o.minutes} minutes.`,
+      why,
+      stamp: 'Security',
+      body:
+        kicker('Dashboard sign-in') +
+        h1('Here is your sign-in code.') +
+        p(`Hello ${esc(o.name.split(' ')[0])}. Type this code in the browser where you just gave your password:`) +
+        `<p style="margin:0 0 18px;font:700 32px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:0.18em;color:${C.ink};">${esc(o.code)}</p>` +
+        facts([['Works for', `${o.minutes} minutes, once, and only in that browser.`]]) +
+        h2('If this was not you') +
+        p('Someone knows your password. Do not share this code with anyone. Change your password now, or ask an administrator to reset your account.') +
+        small('MirrorActu staff will never ask you for this code.'),
+    }),
+    text: plain(['Here is your sign-in code.', '', `Type this code in the browser where you just gave your password: ${o.code}`, '', `It works once, for ${o.minutes} minutes, and only in that browser.`, '', 'If this was not you, someone knows your password. Do not share this code with anyone. Change your password now, or ask an administrator to reset your account.', '', `Dashboard: ${desk}`], why),
+  }
+}
+
 export const sectionName = (cat: string | undefined) => cap(cat ?? 'news')
 
 /* ---------- Reader accounts and comments ---------- */

@@ -262,6 +262,7 @@ if (dbUrl) {
   // Staff sign-in: a burst of wrong passwords cannot outrun the lock, and a switched-off account
   // is only named to someone who knows its password.
   const A = await import('../auth')
+  const R2 = await import('../readers/session')
   const pw = 'correct horse battery staple'
   const staffEmail = `lock-${run}@example.com`
   await q("INSERT INTO users (email, name, role, password_hash) VALUES ($1, 'Lock Check', 'editor', $2)", [staffEmail, await A.hashPassword(pw)])
@@ -295,6 +296,50 @@ if (dbUrl) {
   assert.ok('error' in offRight && offRight.status === 403)
   await q('UPDATE users SET disabled = false WHERE email = $1', [staffEmail])
   assert.ok('user' in (await A.login(staffEmail, pw)))
+
+  // The emailed code after the password: tied to the browser's token, five tries, once, and a daily cap.
+  {
+    const C = await import('../staffCode')
+    const uid = (await q<{ id: string }>('SELECT id FROM users WHERE email = $1', [staffEmail]))[0].id
+    const give = async (code: string, minutes = 10) => {
+      const token = R2.newSecret()
+      await q('INSERT INTO staff_codes (token_hash, user_id, code_hash, expires_at) VALUES ($1, $2, $3, now() + make_interval(mins => $4))', [R2.sha256(token), uid, C.codeHash(token, code), minutes])
+      return token
+    }
+    const t1 = await give('123456')
+    const other = R2.newSecret()
+    assert.ok('error' in (await C.verifyStaffCode(other, '123456')), 'the right code from another browser is refused')
+    assert.ok('error' in (await C.verifyStaffCode(null, '123456')))
+    const wrong = await C.verifyStaffCode(t1, '654321')
+    assert.ok('error' in wrong && wrong.status === 400)
+    assert.deepEqual(await C.verifyStaffCode(t1, '123456'), { userId: Number(uid) })
+    const again = await C.verifyStaffCode(t1, '123456')
+    assert.ok('error' in again && again.status === 410, 'a code works once')
+    assert.ok('error' in (await C.verifyStaffCode(await give('123456', -1), '123456')), 'an expired code is refused')
+    // A burst of guesses cannot outrun the five tries.
+    const t2 = await give('222222')
+    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => C.verifyStaffCode(t2, String(100000 + i))))
+    assert.ok(burst.every((b) => 'error' in b))
+    assert.equal((await q<{ attempts: number }>('SELECT attempts FROM staff_codes WHERE token_hash = $1', [R2.sha256(t2)]))[0].attempts, C.CODE_TRIES)
+    const spent = await C.verifyStaffCode(t2, '222222')
+    assert.ok('error' in spent && spent.status === 410, 'after five wrong tries the right code no longer works')
+    // Wrong tries across codes are capped per account per day.
+    for (let n = 0; n < 2; n++) {
+      const t = await give('333333')
+      for (let i = 0; i < C.CODE_TRIES; i++) await C.verifyStaffCode(t, '000000')
+    }
+    const capped = await C.verifyStaffCode(await give('444444'), '444444')
+    assert.ok('error' in capped && capped.status === 429, 'fifteen wrong codes in a day stop the step for the account')
+    const stored = await q<{ code_hash: string }>('SELECT code_hash FROM staff_codes WHERE user_id = $1', [uid])
+    assert.ok(stored.every((s) => /^[a-f0-9]{64}$/.test(s.code_hash)), 'codes are stored hashed')
+    // The switch: off wins; on without email is only honoured outside production.
+    process.env.STAFF_SIGNIN_CODE = 'off'
+    assert.equal(C.staffCodeOn(), false)
+    process.env.STAFF_SIGNIN_CODE = ''
+    assert.equal(C.staffCodeOn(), false, 'unset, with no email connected, the step is off')
+    process.env.STAFF_SIGNIN_CODE = 'on'
+    assert.equal(C.staffCodeOn(), true)
+  }
   assert.ok('error' in (await A.login(`nobody-${run}@example.com`, pw)))
 
   await pool.end()
