@@ -567,7 +567,8 @@ function DeskPanel({ id, pinned, onPin }: { id: CategoryId; pinned: boolean; onP
         <PanelSkeleton />
       ) : !lead && !ours.length ? (
         <div className="flex flex-col justify-center border-t border-ink pt-3">
-          <p className="max-w-[46ch] text-[15px] text-muted">Nothing new on this desk in the last few hours.</p>
+          {/* No answer (offline, or still none after the wait) is not the same as nothing new. */}
+          <p className="max-w-[46ch] text-[15px] text-muted">{web ? 'Nothing new on this desk in the last few hours.' : 'These headlines did not load just now.'}</p>
           <TextLink to={sectionPath(id)} className="mt-2 self-start text-[14px]">Open the {cat.name} desk</TextLink>
         </div>
       ) : (
