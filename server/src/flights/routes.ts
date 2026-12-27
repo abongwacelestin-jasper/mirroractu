@@ -11,10 +11,13 @@
  *   GET /api/v1/flights/search?q=WB464    flights seen in the last ten days, by callsign, flight
  *                                         number, airline or city (&from=HRYR: that airport's first)
  *   GET /api/v1/flights/flight/:callsign  one flight: where it is now, and when it was seen
+ *   GET /api/v1/admin/flights             staff: the engine's sources, budgets and each airport's
+ *                                         last fetch and error (why a board is empty)
  */
 import type { FastifyInstance } from 'fastify'
 
-import { airportList, boardFor } from './engine'
+import { requireUser, throughAdminGateway } from '../auth'
+import { airportList, boardFor, flightsStatus } from './engine'
 import { faresFrom } from './fares'
 import { flightDetail, searchFlights } from './flight'
 
@@ -55,5 +58,17 @@ export async function flightsRoutes(app: FastifyInstance) {
     if (!flight) return reply.code(404).send({ error: 'Nothing is known about that flight.' })
     reply.header('Cache-Control', 'public, max-age=30')
     return flight
+  })
+
+  // Staff only, and only through the dashboard's own web server, like every other /admin route.
+  await app.register(async (admin) => {
+    admin.addHook('onRequest', async (req, reply) => {
+      if (!throughAdminGateway(req)) return reply.code(404).send({ error: 'Not found.' })
+    })
+    admin.addHook('preHandler', requireUser())
+    admin.addHook('onSend', async (_req, reply) => {
+      reply.header('Cache-Control', 'no-store')
+    })
+    admin.get('/admin/flights', async () => flightsStatus())
   })
 }

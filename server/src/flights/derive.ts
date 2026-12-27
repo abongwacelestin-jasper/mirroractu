@@ -201,6 +201,27 @@ export function paceSeconds(active: number, budget: number, cost: number, calls:
   return Math.max(minS, Math.ceil((Math.max(1, active) * calls * Math.max(1, cost) * 86400) / Math.max(1, budget)))
 }
 
+/**
+ * How often an airport can be asked of the stand-in (adsb.lol), whose allowance is a few hundred
+ * requests a day for everything: far fewer than OpenSky's, so it is spent where readers are.
+ *   Home     Kigali, which is fetched whether or not anybody looks: every 20 minutes, and once an
+ *            hour while its last looks all came back empty (no receiver hears it).
+ *   Others   What is left of the day's allowance (`left`), less what the home airport will still
+ *            use, spread over the rest of the UTC day (`secondsLeft`) and the `others` airports
+ *            readers have open: never more often than every 4 minutes, never less than every 30
+ *            (a page that is open is not left with a board that has gone stale).
+ */
+export const STAND_IN_HOME_S = 1200
+export const STAND_IN_HOME_EMPTY_S = 3600
+export function standInPace(o: { home: boolean; empty: boolean; others: number; left: number; secondsLeft: number }): number {
+  if (o.home) return o.empty ? STAND_IN_HOME_EMPTY_S : STAND_IN_HOME_S
+  if (o.left < 1) return 1800
+  const secondsLeft = Math.max(60, o.secondsLeft)
+  const reserve = Math.min(o.left * 0.3, Math.ceil(secondsLeft / STAND_IN_HOME_S))
+  const usable = Math.max(1, o.left - reserve)
+  return Math.min(1800, Math.max(240, Math.ceil((Math.max(1, o.others) * secondsLeft) / usable)))
+}
+
 /* ---------- Coverage ---------- */
 
 /** Nothing seen for this long (the board's own window), over at least this many good looks: the airport is quiet. */
