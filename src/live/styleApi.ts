@@ -11,6 +11,11 @@
  *                                                              each with Wikipedia's own summary when it has one
  *   GET /style/products?q=nivea+creme   -> ProductLookup       a reader's look-up in Open Beauty Facts (asked of
  *                                                              the source, on a budget, and kept a few hours)
+ *   GET /style/ingredients/all          -> IngredientIndex     every ingredient held, to search and to browse by function
+ *   GET /style/ingredient/glycerin      -> IngredientAnswer    one ingredient's whole record (404 when not held)
+ *   GET /style/product/42164104         -> ProductAnswer       one product's record (asked of the source on a budget
+ *                                                              unless a look-up just returned it; kept a few hours)
+ *   GET /style/object/81112?desk=fashion-> ArchiveObjectAnswer one museum object's record (404 when it was never on a shelf)
  */
 export type StyleDesk = 'lifestyle' | 'fashion' | 'beauty'
 export const STYLE_DESKS: StyleDesk[] = ['lifestyle', 'fashion', 'beauty']
@@ -42,6 +47,38 @@ export type ArchiveItem = {
   url: string
 }
 
+/** What the museum's record says beyond the plate's label. Every field is the museum's own. */
+export type ArchiveObject = ArchiveItem & {
+  detail: {
+    /** The full-size public-domain picture, to open; the page itself shows `image`. */
+    imageFull: string | null
+    /** Other views of the object. */
+    more: string[]
+    /** "French, 1858–1956" */
+    makerBio: string | null
+    /** "Design House", "Designer" */
+    makerRole: string | null
+    dimensions: string | null
+    classification: string | null
+    /** Period, dynasty or reign, as the museum words it. */
+    period: string | null
+    /** Where it was made or found, as the museum words it. */
+    place: string | null
+    accession: string | null
+    /** The gallery it is on view in, when it is. */
+    gallery: string | null
+  } | null
+}
+
+export type ArchiveObjectAnswer = {
+  configured: boolean
+  desk: StyleDesk
+  item: ArchiveObject
+  /** Other objects on that desk's shelf now. */
+  others: ArchiveItem[]
+  credit: StyleCredit
+}
+
 export type ArchiveShelf = {
   desk: StyleDesk
   /** False when the engine is off: the section is left out. */
@@ -69,6 +106,56 @@ export type Ingredient = {
   wiki: { title: string; description: string | null; extract: string; url: string } | null
 }
 
+/** "en:glycerin" → "glycerin": the part of an ingredient's id that its address on the site carries. */
+export const ingredientSlug = (id: string) => id.replace(/^en:/, '')
+export const ingredientPath = (id: string) => `/beauty/ingredient/${ingredientSlug(id)}`
+export const isIngredientSlug = (s: string | null | undefined): s is string => !!s && /^[a-z0-9-]{2,70}$/.test(s)
+/** Where a museum object's record is on the site. */
+export const objectPath = (desk: StyleDesk, id: number) => `/${desk}/object/${id}`
+export const productPath = (code: string) => `/beauty/product/${code}`
+
+/** An ingredient in a list: enough to name it, sort it and filter it. */
+export type IngredientBrief = Pick<Ingredient, 'id' | 'inci' | 'functions' | 'products'>
+
+/** A product whose label lists an ingredient, as Open Beauty Facts records it. */
+export type ExampleProduct = { code: string; name: string; brand: string | null; quantity: string | null }
+
+/** One ingredient's whole record. Every field is the source's; nothing is ours. */
+export type IngredientRecord = Ingredient & {
+  /** The chemical or other name CosIng gives it: "Glycerol". */
+  description: string | null
+  /** Other names the source lists: its synonyms, its international non-proprietary name, its pharmacopoeia name. */
+  names: { label: string; value: string }[]
+  /** Every CAS number the source gives (one substance can have several). */
+  allCas: string[]
+  /** EC (EINECS) numbers. */
+  einecs: string[]
+  /** Its reference number in CosIng, the European Commission's database of cosmetic ingredients. */
+  cosing: string | null
+  /** CosIng's annex references in the EU Cosmetics Regulation, verbatim: "III/88 III/167". */
+  restriction: string | null
+  /** Groups Open Beauty Facts files it under: "allergenic fragrances". */
+  groups: string[]
+  /** Up to six of the most-scanned products that list it. Null: not read yet. */
+  examples: ExampleProduct[] | null
+  /** Other ingredients held that share a function, the most listed first. */
+  related: { function: string; items: IngredientBrief[] }[]
+  /** When the product count was last read. */
+  countedAt: string | null
+}
+
+export type IngredientAnswer = { configured: boolean; item: IngredientRecord; credit: StyleCredit; wikiCredit: StyleCredit }
+
+export type IngredientIndex = {
+  configured: boolean
+  /** Every ingredient held, the most listed first. */
+  items: IngredientBrief[]
+  /** Each function and how many of the ingredients held have it, the commonest first. */
+  functions: { name: string; count: number }[]
+  fetchedAt: string | null
+  credit: StyleCredit
+}
+
 export type IngredientShelf = {
   configured: boolean
   items: Ingredient[]
@@ -91,6 +178,31 @@ export type BeautyProduct = {
   updatedAt: string | null
   /** The product's page at Open Beauty Facts. */
   url: string
+}
+
+/** One product's whole record, as its Open Beauty Facts page has it. No photograph: see server/src/style/obf.ts. */
+export type BeautyProductDetail = Omit<BeautyProduct, 'ingredients'> & {
+  /** What kind of product the record says it is: "Hand cream". */
+  genericName: string | null
+  /** The label, in its order. `id` is set when the site holds that ingredient's record, with what it does. */
+  label: { text: string; id: string | null; functions: string[] }[]
+  categories: string[]
+  /** Labels and certifications on the pack, as recorded: "Vegan", "Not tested on animals". */
+  labels: string[]
+  /** Countries where contributors found it on sale. */
+  countries: string[]
+  /** "12 months": how long the pack says it keeps once opened. */
+  afterOpening: string | null
+  packaging: string[]
+  createdAt: string | null
+}
+
+export type ProductAnswer = {
+  configured: boolean
+  /** ok: here it is. none: the source has no such product. busy: this minute's budget is spent. error: the source did not answer. */
+  status: 'ok' | 'none' | 'busy' | 'error'
+  product: BeautyProductDetail | null
+  credit: StyleCredit
 }
 
 export type ProductLookup = {

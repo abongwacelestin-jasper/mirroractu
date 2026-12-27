@@ -1,10 +1,13 @@
 import React, { useRef, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
-import { Container } from '@/components/ui'
-import { useIngredients } from '@/live/style'
-import type { Ingredient } from '@/live/styleApi'
+import { FunctionLink, calm, count } from '@/components/style/parts'
+import { Container, buttonClass } from '@/components/ui'
+import { useIngredientIndex, useIngredients } from '@/live/style'
+import type { Ingredient, IngredientIndex } from '@/live/styleApi'
+import { ingredientPath } from '@/live/styleApi'
 import { ago } from '@/live/webTrends'
 
 /*
@@ -18,16 +21,16 @@ import { ago } from '@/live/webTrends'
  * labels carry it; the chosen ingredient's record beside them. On phones the names are a row
  * that scrolls sideways above the record. With fewer than three ingredients, or the shelf off or
  * out of date, the section is left out.
+ *
+ * Each record leads to the ingredient's own page (src/pages/StylePages.tsx), and each function to
+ * every ingredient that has it. Under the day's set, when the whole list is held: a search of it
+ * (sent to the list's page, which searches what is stored; nothing is asked of the source) and
+ * the commonest functions to browse by.
  */
-
-const count = (n: number) => n.toLocaleString('en-GB')
-/** Abbreviations that labels print, and readers know, in capitals. */
-const CAPITALS = new Set(['CI', 'PEG', 'PPG', 'EDTA', 'BHT', 'BHA', 'DMDM', 'MEA', 'DEA', 'TEA', 'PVP', 'VP', 'PCA', 'SD', 'HCL', 'MIPA', 'PABA'])
-/** "GLYCERIN" → "Glycerin", "CI 19140" stays: the label's spelling, set in ordinary case. */
-const calm = (inci: string) => inci.replace(/\p{L}+/gu, (w) => (CAPITALS.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()))
 
 export function IngredientShelf({ className }: { className?: string }) {
   const { status, shelf } = useIngredients()
+  const index = useIngredientIndex(status === 'ready')
   const [chosen, setChosen] = useState<string | null>(null)
   const tabs = useRef<HTMLDivElement>(null)
 
@@ -104,6 +107,8 @@ export function IngredientShelf({ className }: { className?: string }) {
           </div>
         </div>
 
+        {index.shelf && <Browse index={index.shelf} />}
+
         <p className="mt-8 max-w-[84ch] border-t border-rule-dark pt-4 text-[12.5px] leading-[1.5] text-mirror">
           Names, functions and counts:{' '}
           <a href={shelf.credit.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-[3px] hover:text-white" translate="no">{shelf.credit.name}</a>
@@ -113,6 +118,54 @@ export function IngredientShelf({ className }: { className?: string }) {
         </p>
       </Container>
     </section>
+  )
+}
+
+/** The whole list, from the day's set: find an ingredient by name, or start from what ingredients do. */
+function Browse({ index }: { index: IngredientIndex }) {
+  const navigate = useNavigate()
+  const [text, setText] = useState('')
+  const go = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = text.trim().slice(0, 40)
+    navigate(q ? `/beauty/ingredients?q=${encodeURIComponent(q)}` : '/beauty/ingredients')
+  }
+  return (
+    <div className="mt-9 grid gap-x-10 gap-y-6 border-t border-rule-dark pt-7 lg:grid-cols-12">
+      <form onSubmit={go} role="search" aria-label="Find an ingredient" className="min-w-0 lg:col-span-4">
+        <label htmlFor="bottle-q" className="block text-[17px] font-bold tracking-[-0.015em]">{`All ${count(index.items.length)} ingredients held`}</label>
+        <p className="mt-1 text-[13.5px] text-mirror">Find one by the name on the label.</p>
+        <div className="mt-3 flex gap-2">
+          <span className="relative min-w-0 flex-1">
+            <Search size={16} strokeWidth={2.2} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-mirror" />
+            <input
+              id="bottle-q"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              maxLength={40}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="h-11 w-full rounded-full border border-rule-dark bg-ink-2 pl-10 pr-4 text-[16px] text-white outline-none transition-colors hover:border-mirror focus-visible:border-signal focus-visible:ring-2 focus-visible:ring-signal/40"
+            />
+          </span>
+          <button type="submit" className={buttonClass({ variant: 'line', className: 'h-11 flex-none border-rule-dark text-white hover:border-white' })}>{text.trim() ? 'Find' : 'See all'}</button>
+        </div>
+      </form>
+      <div className="min-w-0 lg:col-span-8 lg:border-l lg:border-rule-dark lg:pl-10">
+        <p id="bottle-functions" className="text-[17px] font-bold tracking-[-0.015em]">By what they do</p>
+        <p className="mt-1 text-[13.5px] text-mirror">The commonest functions, with how many of the ingredients held have each.</p>
+        <ul aria-labelledby="bottle-functions" className="mt-3 flex flex-wrap gap-1.5">
+          {index.functions.slice(0, 12).map((f) => <li key={f.name}><FunctionLink name={f.name} n={f.count} dark /></li>)}
+          <li>
+            <Link to="/beauty/ingredients" className="inline-flex items-center gap-1.5 px-2 py-[5px] text-[13.5px] font-semibold text-white underline decoration-signal decoration-2 underline-offset-[4px] hover:decoration-current">
+              {`All ${index.functions.length} functions`} <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
+            </Link>
+          </li>
+        </ul>
+      </div>
+    </div>
   )
 }
 
@@ -135,9 +188,7 @@ function Record({ i, wikiCredit }: { i: Ingredient; wikiCredit: { name: string; 
           <div className="min-w-0">
             <dt className="text-[12.5px] font-semibold text-mirror">What it does in a product</dt>
             <dd className="mt-2 flex flex-wrap gap-1.5">
-              {i.functions.map((f) => (
-                <span key={f} className="rounded-full border border-rule-dark px-2.5 py-[3px] text-[13.5px] text-white first-letter:uppercase">{f}</span>
-              ))}
+              {i.functions.map((f) => <FunctionLink key={f} name={f} dark />)}
             </dd>
           </div>
         )}
@@ -165,10 +216,11 @@ function Record({ i, wikiCredit }: { i: Ingredient; wikiCredit: { name: string; 
         </blockquote>
       )}
 
-      <p className="mt-6">
-        <a href={i.url} target="_blank" rel="noopener noreferrer" data-track="ingredient:products" className="inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px] hover:decoration-current">
-          Products that list it, at Open Beauty Facts <ArrowUpRight size={15} strokeWidth={2.2} aria-hidden="true" />
-        </a>
+      <p className="mt-7">
+        <Link to={ingredientPath(i.id)} data-track="ingredient:record" className={buttonClass({ className: 'max-w-full whitespace-normal text-left' })}>
+          <span><span translate="no">{calm(i.inci)}</span>: its whole record</span> <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" className="flex-none" />
+        </Link>
+        <span className="mt-2.5 block text-[13.5px] text-mirror">Its registry numbers, products that list it and others that do the same job.</span>
       </p>
     </div>
   )

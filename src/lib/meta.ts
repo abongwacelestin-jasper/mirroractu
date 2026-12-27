@@ -54,6 +54,11 @@ export function metaFor(pathname: string, search = ''): PageMeta {
   if (first === 'newsletter' && second) return page(second === 'unsubscribe' ? 'Unsubscribe from the morning email' : 'Your morning email', 'Confirm or stop the MirrorActu morning email.', DEFAULT_IMAGE, 'website', [], true)
   const fixed = STATIC_PAGES[`/${first}`]
   if (fixed && !second) return page(fixed.title, fixed.description, DEFAULT_IMAGE, 'website', fixed.keywords, fixed.noindex)
+  // The style desks' record pages (src/pages/StylePages.tsx): each sets its own title once its record is in.
+  if (first === 'beauty' && second === 'ingredients' && !third) return page('Cosmetic ingredients: what each does, and how many products list it', 'The ingredients most often printed on cosmetics’ labels: what each is used for and how many products list it, from Open Beauty Facts. Search them, or browse by function.', DEFAULT_IMAGE, 'website', ['cosmetic ingredients', 'INCI list', 'skincare ingredients', 'what is in cosmetics'])
+  if (first === 'beauty' && second === 'ingredient' && third) return page('A cosmetic ingredient', 'What a cosmetic ingredient is and what it does in a product, with its registry numbers, from Open Beauty Facts and Wikipedia.')
+  if (first === 'beauty' && second === 'product' && third) return page('A product’s label', 'A cosmetic product’s ingredient list, in the order its label prints it, as recorded in Open Beauty Facts.', DEFAULT_IMAGE, 'website', [], true)
+  if (second === 'object' && third && ['fashion', 'lifestyle', 'beauty'].includes(first)) return page('From the archive', 'An object from The Met’s Open Access collection, as the museum records it.')
   const section = getCategory(first)
   if (section && !second) {
     const seo = SECTION_SEO[section.id]

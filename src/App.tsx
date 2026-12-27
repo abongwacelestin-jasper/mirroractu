@@ -59,6 +59,11 @@ const NotFoundPage = page(() => import('@/pages/NotFoundPage'), 'NotFoundPage')
 // Reader accounts and comments
 const AccountPage = page(() => import('@/pages/AccountPage'), 'AccountPage')
 const CommunityPage = page(() => import('@/pages/CommunityPage'), 'CommunityPage')
+// The style desks' record pages: an ingredient, the ingredient list, a product, a museum object
+const IngredientsPage = page(() => import('@/pages/StylePages'), 'IngredientsPage')
+const IngredientPage = page(() => import('@/pages/StylePages'), 'IngredientPage')
+const ProductPage = page(() => import('@/pages/StylePages'), 'ProductPage')
+const ObjectPage = page(() => import('@/pages/StylePages'), 'ObjectPage')
 // Readers' ratings and reviews of MirrorActu itself
 const ReviewsPage = page(() => import('@/pages/ReviewsPage'), 'ReviewsPage')
 
@@ -155,6 +160,10 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           {OFFERS && <Route path="offers" element={<OffersPage />} />}
           {OFFERS && <Route path="offers/:category" element={<OffersPage />} />}
           {OFFERS && <Route path="offers/:category/:offerId" element={<OfferPage />} />}
+          <Route path="beauty/ingredients" element={<IngredientsPage />} />
+          <Route path="beauty/ingredient/:slug" element={<IngredientPage />} />
+          <Route path="beauty/product/:code" element={<ProductPage />} />
+          <Route path=":sectionId/object/:objectId" element={<ObjectPage />} />
           <Route path=":sectionId" element={<SectionPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

@@ -8,10 +8,10 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
-import type { HotelDetail, HotelSearchAnswer, HotelsStatus } from './hotelsApi'
+import type { HotelDetail, HotelOffersAnswer, HotelSearchAnswer, HotelsStatus } from './hotelsApi'
 import { ApiError, api, apiOnline } from '@/lib/api'
 
-export type { HotelDetail, HotelRate, HotelSearchAnswer, HotelsStatus } from './hotelsApi'
+export type { CancelStep, HotelDetail, HotelOffer, HotelOffersAnswer, HotelRate, HotelRoom, HotelSearchAnswer, HotelsStatus } from './hotelsApi'
 
 let status: HotelsStatus | null = null
 let asked: Promise<void> | null = null
@@ -56,8 +56,8 @@ export type HotelSearch = { status: 'idle' | 'searching' | 'ready' | 'problem'; 
 
 const answers = new Map<string, HotelSearchAnswer>()
 
-/** Hotels with a price for a stay. `stay` null: nothing is asked. The same stay is asked once per visit to the page, however often it is shown. */
-export function useHotelSearch(stay: Stay | null): HotelSearch {
+/** Hotels with a price for a stay. `stay` null: nothing is asked. The same stay is asked once per visit to the page, however often it is shown. `turn`: raise it to ask again after a problem. */
+export function useHotelSearch(stay: Stay | null, turn = 0): HotelSearch {
   const key = stay ? stayQuery(stay) : ''
   const [state, setState] = useState<HotelSearch>(() => (key && answers.has(key) ? { status: 'ready', answer: answers.get(key)!, problem: null } : { status: key ? 'searching' : 'idle', answer: null, problem: null }))
   useEffect(() => {
@@ -81,7 +81,7 @@ export function useHotelSearch(stay: Stay | null): HotelSearch {
     return () => {
       live = false
     }
-  }, [key])
+  }, [key, turn])
   return state
 }
 
@@ -108,4 +108,51 @@ export function useHotelDetail(id: string | null, key: string | undefined): Hote
     }
   }, [id, key])
   return hotel
+}
+
+/** loading; ready: an answer (possibly no rooms left); problem: a sentence to show. */
+export type HotelOffers = { status: 'loading' | 'ready' | 'problem'; answer: HotelOffersAnswer | null; problem: string | null }
+
+const offered = new Map<string, { at: number; answer: HotelOffersAnswer }>()
+/** Rates are meant to be live: an answer is shown again for five minutes, as the API itself keeps it. */
+const OFFERS_MS = 300000
+
+/**
+ * Every room and rate one hotel offers for a stay, asked for when a reader opens the hotel.
+ * `turn`: raise it to ask again after a problem.
+ */
+export function useHotelOffers(id: string | null, key: string | undefined, stay: Stay | null, turn = 0): HotelOffers {
+  const path = id && key && stay ? `/hotels/hotel/${encodeURIComponent(id)}/rates?k=${encodeURIComponent(key)}&${stayQuery(stay)}` : ''
+  const known = () => {
+    const hit = offered.get(path)
+    return hit && Date.now() - hit.at < OFFERS_MS ? hit.answer : null
+  }
+  const [state, setState] = useState<HotelOffers & { path: string }>(() => ({ path, status: known() ? 'ready' : 'loading', answer: known(), problem: null }))
+  useEffect(() => {
+    if (!path) return setState({ path, status: 'problem', answer: null, problem: 'Search for your dates to see this hotel’s rooms and prices.' })
+    const hit = known()
+    if (hit) return setState({ path, status: 'ready', answer: hit, problem: null })
+    let live = true
+    setState({ path, status: 'loading', answer: null, problem: null })
+    api<HotelOffersAnswer>(path, { timeoutMs: 20000 })
+      .then((a) => {
+        if (!live) return
+        offered.set(path, { at: Date.now(), answer: a })
+        if (offered.size > 40) offered.delete(offered.keys().next().value!)
+        setState({ path, status: 'ready', answer: a, problem: null })
+      })
+      .catch((e: unknown) => {
+        if (!live) return
+        const status = e instanceof ApiError ? e.status : 0
+        setState({
+          path, status: 'problem', answer: null,
+          problem: status === 429 ? 'That is a lot of searches in a short time. Try again in a few minutes.' : status === 404 ? 'This hotel’s prices can no longer be opened from this link. Search again to see them.' : status ? (e as ApiError).message : 'Prices could not be fetched just now. Check your connection and try again.',
+        })
+      })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, turn])
+  return state.path === path ? state : { status: 'loading', answer: null, problem: null }
 }

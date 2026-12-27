@@ -14,6 +14,7 @@
 import { getCountry } from '../../src/data/geo'
 import { MEDIA_LIST } from '../../src/data/media.generated'
 import { ADVERTISERS, OFFER_CATEGORIES } from '../../src/data/offers'
+import { stylePage } from './style/seo'
 import { MIN_FOR_STRUCTURED_DATA, type ReviewSummary, summary as reviewSummary } from './reviews/service'
 import { LIVING_DESKS } from '../../src/data/desks'
 import { videoListed } from './video/engine'
@@ -156,7 +157,7 @@ export function aggregateRating(s: Pick<ReviewSummary, 'count' | 'average' | 'wi
 async function describe(raw: string): Promise<Page> {
   const { path: stripped } = stripLocale(raw.split('?')[0] || '/')
   const path = stripped.length > 1 ? stripped.replace(/\/+$/, '') : '/'
-  const [, first, second, third] = path.split('/')
+  const [, first, second, third, fourth] = path.split('/')
   const cats = await categories()
   const sectionLinks: Link[] = cats.map((c) => ({ h: `${c.name} news`, url: `/${c.id}`, note: c.blurb }))
   const base = { path, type: 'website' as const, image: defaultImage() }
@@ -321,6 +322,10 @@ async function describe(raw: string): Promise<Page> {
     const rating = first === 'reviews' ? aggregateRating(await reviewSummary()) : null
     return { ...base, seo: fixed, crumbs, jsonld: fixed.noindex ? [] : [webPage(fixed, path, latest.length ? { mainEntity: itemList(latest) } : first === 'how-we-work' ? { about: { '@id': `${siteUrl()}/#organization` } } : {}), breadcrumbs(crumbs), ...(rating ? [rating] : [])], content: { h1: fixed.title, lead: fixed.description, links: [...(latest.length ? ([['Stories we are following', storyLinks(latest)]] as [string, Link[]][]) : []), ['Sections', sectionLinks]] } }
   }
+
+  /* The style desks' record pages: an ingredient, the ingredient list, a product, a museum object (style/seo.ts) */
+  const styled = await stylePage(first, second, third, fourth).catch(() => null)
+  if (styled) return styled === 'none' ? notFound() : { ...base, ...styled, jsonld: styled.seo.noindex ? [] : [webPage(styled.seo, path), breadcrumbs(styled.crumbs)] }
 
   /* A section */
   const section = cats.find((c) => c.id === first)

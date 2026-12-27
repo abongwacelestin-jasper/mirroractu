@@ -14,7 +14,7 @@
  *   - the API sits behind a bot filter that sometimes answers with a web page instead of JSON:
  *     that is a failure like any other, and the last good shelf stays.
  */
-import type { ArchiveItem, StyleCredit, StyleDesk } from '../../../src/live/styleApi'
+import type { ArchiveItem, ArchiveObject, StyleCredit, StyleDesk } from '../../../src/live/styleApi'
 
 export const MET_CREDIT: StyleCredit = {
   name: 'The Metropolitan Museum of Art',
@@ -71,6 +71,33 @@ export function parseObject(o: any): ArchiveItem | null {
   }
 }
 
+const IMAGE = /^https:\/\/images\.metmuseum\.org\/[\w\-./%()]+\.(jpe?g|png)$/i
+/** The museum's full-size file → the same picture at the size its own pages show ("web-large"). */
+const webLarge = (url: string | null) => (url && IMAGE.test(url) && url.includes('/original/') ? url.replace('/original/', '/web-large/') : null)
+
+/** One object record → the plate's label and the rest of the museum's record, or null as parseObject. Exported for the check. */
+export function parseObjectDetail(o: any): ArchiveObject | null {
+  const item = parseObject(o)
+  if (!item) return null
+  const full = str(o.primaryImage, 400)
+  const gallery = str(o.GalleryNumber, 20)
+  return {
+    ...item,
+    detail: {
+      imageFull: full && IMAGE.test(full) ? full : null,
+      more: [...new Set((Array.isArray(o.additionalImages) ? o.additionalImages : []).map((u: unknown) => webLarge(str(u, 400))).filter((u: string | null): u is string => !!u && u !== item.image))].slice(0, 6) as string[],
+      makerBio: item.maker ? said(str(o.artistDisplayBio, 160)) : null,
+      makerRole: item.maker ? str(o.artistRole, 60) : null,
+      dimensions: said(str(o.dimensions, 300)),
+      classification: said(str(o.classification, 120)),
+      period: [o.period, o.dynasty, o.reign].map((v) => said(str(v, 120))).filter(Boolean).join(', ') || null,
+      place: [...new Set([o.city, o.region, o.subregion, o.country].map((v) => said(str(v, 80))).filter(Boolean))].join(', ') || null,
+      accession: str(o.accessionNumber, 60),
+      gallery: gallery && /^[\w .-]+$/.test(gallery) ? gallery : null,
+    },
+  }
+}
+
 /** A search answer → object ids ([] past the end). Throws when it is not a search answer. */
 export function parseSearch(body: any): { total: number; ids: number[] } {
   if (!body || typeof body.total !== 'number' || !(body.objectIDs === null || Array.isArray(body.objectIDs))) throw new Error('The Met: not a search answer')
@@ -95,5 +122,5 @@ export async function searchMet(query: string, departmentId: number | undefined,
   return parseSearch(await ask(`${API}/v1.1/search?${p}`, userAgent))
 }
 
-/** One object, or null when it is gone or may not be shown. */
-export const fetchObject = async (id: number, userAgent: string) => parseObject(await ask(`${API}/v1/objects/${id}`, userAgent))
+/** One object with its whole record, or null when it is gone or may not be shown. */
+export const fetchObject = async (id: number, userAgent: string) => parseObjectDetail(await ask(`${API}/v1/objects/${id}`, userAgent))
