@@ -46,7 +46,8 @@ export type ListenTrack = {
 /** A headline waiting its turn: its text is fetched when its turn comes. */
 export type QueueItem = { id: string; title: string; outlet: string | null }
 export type ListenStatus = 'idle' | 'loading' | 'playing' | 'paused'
-export type ListenVoice = { uri: string; name: string; lang: string; local: boolean }
+/** `kind`: a woman's or a man's voice where the voice's name tells us; null when it does not. */
+export type ListenVoice = { uri: string; name: string; lang: string; local: boolean; kind: 'female' | 'male' | null }
 export type ListenState = {
   supported: boolean
   status: ListenStatus
@@ -177,12 +178,28 @@ export const listenState = () => state
 
 const base = (lang: string | null | undefined) => (lang ?? 'en').toLowerCase().split(/[-_]/)[0]
 
+/*
+ * The browser says nothing about who a voice is, only its name. These are the names the common
+ * systems give their voices (Apple, Google, Microsoft, Android), so that a newsreader-like woman's
+ * voice is the one a reader hears first, and the picker can sort voices into women's and men's.
+ * A name on neither list is "other". The reader's own choice, once made, always wins.
+ */
+const FEMALE = /\bfemale\b|#female|\b(samantha|karen|moira|tessa|serena|kate|susan|victoria|allison|ava|zoe|fiona|veena|nicky|martha|stephanie|catherine|isha|sangeeta|aria|jenny|sonia|libby|natasha|zira|hazel|michelle|emma|clara|neerja|ezinne|asilia|leah|imani|luna|molly|maisie|heera|ana|am[eé]lie|audrey|aur[eé]lie|marie|denise|[eé]lo[iï]se|sylvie|julie|hortense|vivienne|ariane|charline|c[eé]line|chantal|coralie|brigitte|virginie|zuri|rehema|salma|zariyah|laila|hala|fatima|amina|helena|katja|anna|petra|marlene|m[oó]nica|paulina|elvira|dalia|helia|laura|francisca|luciana|fernanda|raquel|joana|alice|federica|elsa|isabella|kyoko|nanami|yuna|sunhi|ting-?ting|mei-?jia|sin-?ji|xiaoxiao|lekha|swara|kalpana)\b/i
+const MALE = /\bmale\b|#male|\b(daniel|alex|fred|tom|oliver|arthur|aaron|gordon|rishi|ralph|albert|bruce|junior|lee|evan|nathan|reed|rocko|eddy|grandpa|david|mark|george|james|guy|ryan|christopher|eric|brian|andrew|roger|steffan|thomas|liam|william|mitchell|prabhat|abeo|chilemba|luke|elimu|ravi|thomas|henri|paul|claude|jacques|nicolas|r[eé]my|antoine|alain|jean|fabrice|g[eé]rard|daudi|rafiki|hamed|maged|tarik|shakir|hamdan|stefan|conrad|killian|jorge|juan|diego|pablo|alvaro|enrique|daniel|antonio|duarte|luca|diego|cosimo|ichiro|keita|hemant|madhur)\b/i
+const kindOf = (name: string): ListenVoice['kind'] => (FEMALE.test(name) ? 'female' : MALE.test(name) ? 'male' : null)
+/** The fuller voices a system offers ("Natural", "Enhanced", "Premium", "Neural", Google's online ones) sound least like a machine. */
+const FULLER = /natural|neural|enhanced|premium|online|wavenet|google|siri/i
+
 function voicesFor(lang: string | null): SpeechSynthesisVoice[] {
   if (!supported) return []
   const want = base(lang)
   const mine = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase().replace('_', '-')
-  // The reader's own region first (en-GB before en-US for a British phone), then voices on the device, then the rest by name.
-  const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase().replace('_', '-') === mine ? 4 : 0) + (v.localService ? 2 : 0) + (v.default ? 1 : 0)
+  // A woman's voice first, then the fuller-sounding ones, then the reader's own region (en-GB before
+  // en-US for a British phone), then voices on the device, then the rest by name.
+  const score = (v: SpeechSynthesisVoice) => {
+    const kind = kindOf(v.name)
+    return (kind === 'female' ? 16 : kind === 'male' ? 0 : 6) + (FULLER.test(v.name) ? 8 : 0) + (v.lang.toLowerCase().replace('_', '-') === mine ? 4 : 0) + (v.localService ? 2 : 0) + (v.default ? 1 : 0)
+  }
   return synth()
     .getVoices()
     .filter((v) => base(v.lang) === want)
@@ -192,7 +209,7 @@ function voicesFor(lang: string | null): SpeechSynthesisVoice[] {
 function refreshVoices() {
   const list = voicesFor(state.track?.lang ?? null)
   const chosen = storedVoices()[base(state.track?.lang)]
-  set({ voices: list.map((v) => ({ uri: v.voiceURI, name: v.name, lang: v.lang, local: v.localService })), voice: list.find((v) => v.voiceURI === chosen)?.voiceURI ?? list[0]?.voiceURI ?? null })
+  set({ voices: list.map((v) => ({ uri: v.voiceURI, name: v.name, lang: v.lang, local: v.localService, kind: kindOf(v.name) })), voice: list.find((v) => v.voiceURI === chosen)?.voiceURI ?? list[0]?.voiceURI ?? null })
 }
 // Voices arrive after the page has loaded in Chrome and on Android.
 if (supported) synth().addEventListener?.('voiceschanged', refreshVoices)

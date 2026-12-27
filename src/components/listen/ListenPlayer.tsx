@@ -107,9 +107,13 @@ export function ListenPlayer() {
                   translate="no"
                   className="mt-1.5 h-9 w-full min-w-0 rounded-full border border-rule-dark bg-ink-2 px-3 text-[13.5px] font-semibold text-white outline-offset-2 hover:border-mirror"
                 >
-                  {s.voices.map((v) => (
-                    <option key={v.uri} value={v.uri}>{`${v.name.replace(/\s*\(.*\)\s*$/, '')} · ${v.lang}`}</option>
-                  ))}
+                  {([['female', "Women's voices"], ['male', "Men's voices"], [null, 'Other voices']] as const).map(([kind, label]) => {
+                    const group = s.voices.filter((v) => v.kind === kind)
+                    if (!group.length) return null
+                    const options = group.map((v) => <option key={v.uri} value={v.uri}>{`${v.name.replace(/\s*\(.*\)\s*$/, '')} · ${v.lang}`}</option>)
+                    // One kind only on this device: a plain list, with no heading over it.
+                    return group.length === s.voices.length ? options : <optgroup key={label} label={label}>{options}</optgroup>
+                  })}
                 </select>
               ) : (
                 <p className="mt-1.5 text-[13px] leading-[1.4] text-mirror-light">{`This device lists no ${languageName(track.lang)} voice, so your browser reads with its own default.`}</p>
