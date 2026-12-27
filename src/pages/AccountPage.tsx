@@ -3,7 +3,10 @@
  *   /account            display name, your comments (and appeals), export, delete, sign out
  *   /account/verify?t=  where the sign-in email's link lands. The page sends the token to the
  *                       API itself (a mail program that opens links to scan them signs nobody
- *                       in), and takes it out of the address bar at once.
+ *                       in), and takes it out of the address bar at once. In the browser that
+ *                       asked for the link it signs in straight away; anywhere else it first
+ *                       asks "Sign in as …?", so a link sent by a stranger signs nobody in to
+ *                       the stranger's account unnoticed.
  */
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, Download, LogOut } from 'lucide-react'
@@ -33,18 +36,21 @@ function Verify() {
   const navigate = useNavigate()
   const toast = useToast()
   const [failed, setFailed] = useState('')
+  /** The masked address to confirm, when the link was opened outside the browser that asked for it. */
+  const [asking, setAsking] = useState('')
+  const [busy, setBusy] = useState(false)
   const started = useRef(false)
+  const held = useRef('')
 
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    const url = new URL(location.href)
-    const token = takeSignInToken() ?? url.searchParams.get('t') ?? ''
-    url.searchParams.delete('t')
-    history.replaceState(history.state, '', url.pathname + url.search + url.hash)
-    if (!token) return setFailed('This link is incomplete. Open it again from the email, or ask for a new one.')
-    api<{ next: string }>('/account/verify', { body: { token } })
+  const send = (confirm: boolean) => {
+    setBusy(true)
+    api<{ ok: boolean; next?: string; confirm?: boolean; email?: string }>('/account/verify', { body: confirm ? { token: held.current, confirm: true } : { token: held.current } })
       .then(async (r) => {
+        if (!r.ok) {
+          setBusy(false)
+          return r.confirm && r.email ? setAsking(r.email) : setFailed('Something went wrong. Try again.')
+        }
+        held.current = ''
         await refreshReader()
         // Say so, and take the reader back to where they were: on a story, straight to its comments.
         const name = currentReader()?.displayName
@@ -52,15 +58,41 @@ function Verify() {
         const next = r.next && r.next !== '/' ? r.next : '/account'
         navigate(next.startsWith('/story/') && !next.includes('#') ? `${next}#comments` : next, { replace: true })
       })
-      .catch((e) => setFailed(e instanceof ApiError ? e.message : 'Something went wrong. Try again.'))
+      .catch((e) => {
+        setAsking('')
+        setFailed(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      })
+  }
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    const url = new URL(location.href)
+    held.current = takeSignInToken() ?? url.searchParams.get('t') ?? ''
+    url.searchParams.delete('t')
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+    if (!held.current) return setFailed('This link is incomplete. Open it again from the email, or ask for a new one.')
+    send(false)
   }, [])
 
   return (
     <>
-      <PageHeader title={failed ? 'Sign in' : 'Signing in'} />
+      <PageHeader title={failed || asking ? 'Sign in' : 'Signing in'} />
       <Container className="py-8 lg:py-10">
         <div className="max-w-[62ch]" aria-live="polite">
-          {!failed ? (
+          {asking && !failed ? (
+            <section aria-labelledby="signin-confirm">
+              <h2 id="signin-confirm" className="font-serif text-[32px] font-normal leading-[1.08] sm:text-[40px] sm:leading-[1.05]">
+                Sign in as <span translate="no" className="break-all">{asking}</span>?
+              </h2>
+              <p className="mt-3 border-l-[3px] border-signal bg-paper px-4 py-3 text-[16px]">This link was opened in a different browser from the one that asked for it, so we are checking before signing you in.</p>
+              <p className="mt-4 text-[16px] text-muted">Continue only if this is your address and you asked for the link. What you saved and follow in this browser is then kept with that account. If someone sent you this link, do not continue.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button disabled={busy} onClick={() => send(true)} className="disabled:opacity-60">{busy ? 'Signing in' : 'Continue'}</Button>
+                <ButtonLink to="/" variant="line">This is not me</ButtonLink>
+              </div>
+            </section>
+          ) : !failed ? (
             <>
               <div className="shimmer h-9 w-[70%] bg-paper-2" />
               <div className="shimmer mt-4 h-5 w-full bg-paper-2" />

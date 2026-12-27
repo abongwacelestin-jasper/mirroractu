@@ -82,7 +82,7 @@ export async function requestSubscription(email: string, o: { source?: string; c
   sendLater({ to: email, kind: 'subscribe.confirm', mail: T.confirmSubscription(site(), confirmLink(token)) })
 }
 
-const mask = (email: string) => email.replace(/^(.).*?(.?)@/, (_m, a, b) => `${a}•••${b}@`)
+export const mask = (email: string) => email.replace(/^(.).*?(.?)@/, (_m, a, b) => `${a}•••${b}@`)
 
 export async function subscriptionStatus(token: string) {
   const s = await one<Subscriber>('SELECT email, status FROM subscribers WHERE token = $1', [token])
