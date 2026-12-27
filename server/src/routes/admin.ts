@@ -7,6 +7,7 @@ import { z } from 'zod'
 
 import { audit, currentUser, endSession, hashPassword, login, requireUser, sameOrigin, startSession, throughAdminGateway, userOf } from '../auth'
 import { one, q, unhurried } from '../db'
+import { announceStaffCode, beginCodeStep, staffCodeOn, staffCodeRoutes } from '../staffCode'
 import { slugify } from '../slug'
 import { notifyStories } from '../indexnow'
 import { addWire } from '../wire'
@@ -96,10 +97,17 @@ export async function adminRoutes(app: FastifyInstance) {
       await audit(null, 'login.failed', z.string().email().max(100).safeParse(typed).success ? typed : undefined)
       return reply.code(result.status).send({ error: result.error })
     }
+    // The password was right. With the code step on, the session starts only after the emailed code (staffCode.ts).
+    if (staffCodeOn()) {
+      const step = await beginCodeStep(req, reply, result.user)
+      return 'error' in step ? reply.code(step.status).send({ error: step.error }) : step
+    }
     await startSession(reply, result.user.id, req.headers['user-agent'])
     await audit(result.user, 'login')
     return { user: result.user }
   })
+  announceStaffCode()
+  app.register(staffCodeRoutes)
 
   app.post('/auth/logout', async (req, reply) => {
     if (!sameOrigin(req, 'admin')) return reply.code(403).send({ error: 'Request did not come from the MirrorActu dashboard.' })

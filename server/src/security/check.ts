@@ -118,7 +118,7 @@ for (const path of ['/api/v1/stories', '/api/v1/stories/some-story-about-php-dev
 
 /* ---------- What a finished request counts as ---------- */
 
-const seen = (o: Partial<import('./logic').Seen>) => L.classify({ method: 'GET', path: '/api/v1/stories', route: '/api/v1/stories', status: 200, originOk: true, gatewayOk: true, ...o })
+const seen = (o: Partial<import('./logic').Seen>) => L.classify({ method: 'GET', path: '/api/v1/stories', route: '/api/v1/stories', status: 200, originOk: true, gatewayOk: true, sessionStarted: false, ...o })
 assert.equal(seen({}), null, 'a good answer counts as nothing')
 assert.deepEqual(seen({ status: 429, path: '/api/v1/search', route: '/api/v1/search' }), ['ratelimit', '/api/v1/search'])
 assert.deepEqual(seen({ status: 429, path: '/api/v1/stories/abc/comments', route: '/api/v1/stories/:key/comments', method: 'POST' }), ['ratelimit', '/api/v1/stories/:key/comments'], 'the pattern, never the address a caller chose')
@@ -139,10 +139,16 @@ assert.deepEqual(seen({ ...login, status: 401 }), ['staff.login.failed', '/api/v
 assert.deepEqual(seen({ ...login, status: 403 }), ['staff.login.failed', '/api/v1/auth/login'], 'a switched-off account')
 assert.deepEqual(seen({ ...login, status: 403, originOk: false }), ['origin.refused', '/api/v1/auth/login'])
 assert.deepEqual(seen({ ...login, status: 429 }), ['ratelimit', '/api/v1/auth/login'])
-assert.equal(seen({ ...login, status: 200 }), null, 'a sign-in is recognised by its session cookie (hooks.ts), not here')
+assert.equal(seen({ ...login, status: 200, sessionStarted: true }), null, 'a sign-in is recognised by its session cookie (hooks.ts), not here')
+assert.deepEqual(seen({ ...login, status: 200, sessionStarted: false }), ['staff.code.sent', '/api/v1/auth/login'], 'the right password with the code step on: a code went out, nobody is signed in yet')
 assert.equal(seen({ ...login, status: 400 }), null)
-assert.deepEqual(seen({ method: 'POST', path: '/api/v1/auth/verify-code', route: '/api/v1/auth/verify-code', status: 400 }), ['staff.code.failed', '/api/v1/auth/verify-code'])
-assert.deepEqual(seen({ method: 'POST', path: '/api/v1/auth/login/verify', route: '/api/v1/auth/login/verify', status: 200 }), ['staff.code.ok', '/api/v1/auth/login/verify'])
+assert.equal(seen({ ...login, status: 503 }), null)
+const code = { method: 'POST', path: '/api/v1/auth/login/code', route: '/api/v1/auth/login/code' }
+assert.deepEqual(seen({ ...code, status: 400 }), ['staff.code.failed', '/api/v1/auth/login/code'])
+assert.deepEqual(seen({ ...code, status: 200, sessionStarted: true }), ['staff.code.ok', '/api/v1/auth/login/code'])
+assert.equal(seen({ ...code, status: 410 }), null, 'a step that ran out is not a wrong code')
+assert.deepEqual(seen({ ...code, status: 429 }), ['ratelimit', '/api/v1/auth/login/code'])
+assert.deepEqual(seen({ ...code, status: 403, originOk: false }), ['origin.refused', '/api/v1/auth/login/code'])
 assert.deepEqual(seen({ method: 'POST', path: '/api/v1/auth/login/resend', route: '/api/v1/auth/login/resend', status: 200 }), ['staff.code.sent', '/api/v1/auth/login/resend'])
 // Reader sign-in.
 assert.deepEqual(seen({ method: 'POST', path: '/api/v1/account/signin', route: '/api/v1/account/signin', status: 200 }), ['reader.signin.request', '/api/v1/account/signin'])

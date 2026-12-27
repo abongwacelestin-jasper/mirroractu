@@ -530,11 +530,135 @@ export function PasswordInput({ value, onChange, autoComplete }: { value: string
   )
 }
 
+/** What the API answers to the right password when the second step is on: a code was emailed (server/src/staffCode.ts). */
+type CodeStep = { step: 'code'; email: string; wait: number; minutes: number }
+
+/**
+ * The second step of sign-in: the six-digit code emailed after the right password. The step
+ * belongs to this browser (an httpOnly cookie), so there is nothing to keep here but the wait.
+ */
+function LoginCode({ step, onDone, onRestart }: { step: CodeStep; onDone: (u: User) => void; onRestart: (why?: string) => void }) {
+  const [code, setCode] = useState('')
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [wait, setWait] = useState(step.wait)
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
+  const failed = (err: unknown) => {
+    const e = err as ApiError
+    // The code ran out or was tried too often: back to the password, saying why.
+    if (e.status === 410) return onRestart(e.message)
+    setError(e.message)
+  }
+  return (
+    <AuthFrame>
+      <form
+        noValidate
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (code.length !== 6) return setError('Enter the six digits from the email.')
+          setBusy(true)
+          setError('')
+          setNote('')
+          try {
+            onDone((await api<{ user: User }>('/auth/login/code', { body: { code } })).user)
+          } catch (err) {
+            failed(err)
+            setCode('')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <h1 className="text-[32px] font-extrabold leading-none tracking-[-0.035em] sm:text-[38px]">Check your email</h1>
+        <p className="mt-2 text-[15px] text-muted">We sent a six-digit code to <b translate="no" className="font-semibold text-ink [overflow-wrap:anywhere]">{step.email}</b>. Type it here to finish signing in. It works once, for {step.minutes} minutes, in this browser only.</p>
+        <div className="mt-7 grid gap-5">
+          <Field label="Sign-in code">
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]*"
+              maxLength={11}
+              autoFocus
+              required
+              aria-invalid={!!error}
+              aria-describedby="login-code-status"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                setError('')
+              }}
+              placeholder="000000"
+              className={`${inputClass} h-14 text-center font-mono text-[26px] font-bold tracking-[0.3em] placeholder:font-normal placeholder:text-faint`}
+            />
+          </Field>
+          <div id="login-code-status" className="grid gap-3 empty:hidden">
+            {error && <Notice kind="error">{error}</Notice>}
+            {note && !error && <Notice kind="ok">{note}</Notice>}
+          </div>
+          <Btn type="submit" tone="signal" disabled={busy || code.length !== 6} className="h-12 w-full text-[16px]">{busy ? 'Checking…' : 'Finish signing in'}</Btn>
+        </div>
+        <div className="mt-7 grid gap-3 border-t border-rule pt-5 text-[13.5px] text-muted">
+          <p>No email yet? It can take a minute, and may be in your spam folder.</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Btn
+              tone="line"
+              size="sm"
+              disabled={busy || wait > 0}
+              onClick={async () => {
+                setBusy(true)
+                setError('')
+                setNote('')
+                try {
+                  const next = await api<CodeStep>('/auth/login/resend', { body: {} })
+                  setWait(next.wait)
+                  setCode('')
+                  setNote('A new code is on its way. The earlier one no longer works.')
+                } catch (err) {
+                  failed(err)
+                  if ((err as ApiError).status === 429) setWait((w) => Math.max(w, 30))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              Send a new code
+            </Btn>
+            <span aria-live="polite" className="tabular-nums">{wait > 0 ? `You can ask again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.` : ''}</span>
+          </div>
+          <button type="button" onClick={() => onRestart()} className="justify-self-start py-1 font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">Use a different account</button>
+          <p>Cannot reach your inbox? Ask an administrator, or whoever runs the server.</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint">{VERSION}</p>
+        </div>
+      </form>
+    </AuthFrame>
+  )
+}
+
 function Login({ onDone }: { onDone: (u: User) => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState<CodeStep | null>(null)
+  if (step) {
+    return (
+      <LoginCode
+        step={step}
+        onDone={onDone}
+        onRestart={(why) => {
+          setStep(null)
+          setPassword('')
+          setError(why ?? '')
+        }}
+      />
+    )
+  }
   return (
     <AuthFrame>
       <form
@@ -543,7 +667,9 @@ function Login({ onDone }: { onDone: (u: User) => void }) {
           setBusy(true)
           setError('')
           try {
-            onDone((await api<{ user: User }>('/auth/login', { body: { email, password } })).user)
+            const r = await api<{ user: User } | CodeStep>('/auth/login', { body: { email, password } })
+            if ('user' in r) onDone(r.user)
+            else setStep(r)
           } catch (err) {
             setError((err as ApiError).message)
           } finally {
@@ -563,7 +689,7 @@ function Login({ onDone }: { onDone: (u: User) => void }) {
         </div>
         <div className="mt-7 grid gap-2 border-t border-rule pt-5 text-[13.5px] text-muted">
           <p>New here? An administrator creates your account and gives you a first password.</p>
-          <p>Locked out? Wrong passwords lock an account for a short while. An administrator can reset it.</p>
+          <p>Locked out? Several wrong passwords pause sign-in from your network for a short while. An administrator can reset your account.</p>
           {HAS_SITE_LINK && <a href={SITE_URL || '/'} className="mt-1 justify-self-start font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">Back to the site</a>}
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint">{VERSION}</p>
         </div>

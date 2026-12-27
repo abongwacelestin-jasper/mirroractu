@@ -286,6 +286,7 @@ async function housekeeping() {
     ['old events', 'DELETE FROM events WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]],
     ['old web trend usage', 'DELETE FROM web_trend_usage WHERE day < current_date - 30', []],
     ['old sport usage', 'DELETE FROM sport_usage WHERE day < current_date - 30', []],
+    ['old staff sign-in codes', "DELETE FROM staff_codes WHERE created_at < now() - interval '2 days'", []],
     ['old sign-in failures', "DELETE FROM login_failures WHERE last_at < now() - interval '2 days' AND (locked_until IS NULL OR locked_until < now())", []],
     ['old emails', 'DELETE FROM emails WHERE at < now() - make_interval(days => $1)', [config.eventsRetentionDays]],
     // A confirmation email nobody answered within 30 days: forget the address.

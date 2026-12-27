@@ -32,6 +32,14 @@ export function AccountPage() {
   return <Account />
 }
 
+type VerifyAnswer = { ok: boolean; next?: string; confirm?: boolean; email?: string }
+/**
+ * The link's token and the first request made with it, kept outside the component: the page can
+ * be mounted more than once while it loads, and the token leaves the address bar the first time.
+ */
+let heldToken = ''
+let opening: Promise<VerifyAnswer> | null = null
+
 function Verify() {
   const navigate = useNavigate()
   const toast = useToast()
@@ -39,19 +47,20 @@ function Verify() {
   /** The masked address to confirm, when the link was opened outside the browser that asked for it. */
   const [asking, setAsking] = useState('')
   const [busy, setBusy] = useState(false)
-  const started = useRef(false)
-  const held = useRef('')
+  const alive = useRef(false)
 
-  const send = (confirm: boolean) => {
-    setBusy(true)
-    api<{ ok: boolean; next?: string; confirm?: boolean; email?: string }>('/account/verify', { body: confirm ? { token: held.current, confirm: true } : { token: held.current } })
+  const follow = (request: Promise<VerifyAnswer>) => {
+    request
       .then(async (r) => {
+        if (!alive.current) return
         if (!r.ok) {
           setBusy(false)
           return r.confirm && r.email ? setAsking(r.email) : setFailed('Something went wrong. Try again.')
         }
-        held.current = ''
+        heldToken = ''
+        opening = null
         await refreshReader()
+        if (!alive.current) return
         // Say so, and take the reader back to where they were: on a story, straight to its comments.
         const name = currentReader()?.displayName
         toast(name ? `Signed in as ${name}.` : "You're signed in. Choose a display name to start commenting.", undefined, 6000)
@@ -59,21 +68,31 @@ function Verify() {
         navigate(next.startsWith('/story/') && !next.includes('#') ? `${next}#comments` : next, { replace: true })
       })
       .catch((e) => {
+        heldToken = ''
+        opening = null
+        if (!alive.current) return
         setAsking('')
         setFailed(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
       })
   }
 
   useEffect(() => {
-    if (started.current) return
-    started.current = true
+    alive.current = true
     const url = new URL(location.href)
-    held.current = takeSignInToken() ?? url.searchParams.get('t') ?? ''
+    heldToken = takeSignInToken() ?? url.searchParams.get('t') ?? heldToken
     url.searchParams.delete('t')
     history.replaceState(history.state, '', url.pathname + url.search + url.hash)
-    if (!held.current) return setFailed('This link is incomplete. Open it again from the email, or ask for a new one.')
-    send(false)
+    if (!heldToken) setFailed('This link is incomplete. Open it again from the email, or ask for a new one.')
+    else follow((opening ??= api<VerifyAnswer>('/account/verify', { body: { token: heldToken } })))
+    return () => {
+      alive.current = false
+    }
   }, [])
+
+  const confirm = () => {
+    setBusy(true)
+    follow(api<VerifyAnswer>('/account/verify', { body: { token: heldToken, confirm: true } }))
+  }
 
   return (
     <>
@@ -83,12 +102,12 @@ function Verify() {
           {asking && !failed ? (
             <section aria-labelledby="signin-confirm">
               <h2 id="signin-confirm" className="font-serif text-[32px] font-normal leading-[1.08] sm:text-[40px] sm:leading-[1.05]">
-                Sign in as <span translate="no" className="break-all">{asking}</span>?
+                Sign in as <span translate="no" className="[overflow-wrap:anywhere]">{asking}</span>?
               </h2>
               <p className="mt-3 border-l-[3px] border-signal bg-paper px-4 py-3 text-[16px]">This link was opened in a different browser from the one that asked for it, so we are checking before signing you in.</p>
               <p className="mt-4 text-[16px] text-muted">Continue only if this is your address and you asked for the link. What you saved and follow in this browser is then kept with that account. If someone sent you this link, do not continue.</p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button disabled={busy} onClick={() => send(true)} className="disabled:opacity-60">{busy ? 'Signing in' : 'Continue'}</Button>
+                <Button disabled={busy} onClick={confirm} className="disabled:opacity-60">{busy ? 'Signing in' : 'Continue'}</Button>
                 <ButtonLink to="/" variant="line">This is not me</ButtonLink>
               </div>
             </section>

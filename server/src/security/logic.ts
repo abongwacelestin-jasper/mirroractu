@@ -67,15 +67,20 @@ export type Seen = {
   originOk: boolean
   /** Whether the request came through the dashboard's web server. */
   gatewayOk: boolean
+  /** Whether the answer set the staff session cookie: somebody is now signed in. */
+  sessionStarted: boolean
 }
 
 const STAFF_AREA = /^\/api\/v1\/(admin|auth)(\/|$)/
-/** Route patterns that are a step of staff sign-in: [pattern, status → kind]. */
-const STAFF_STEPS: [RegExp, (s: number) => Kind | null][] = [
-  [/^\/api\/v1\/auth\/login$/, (s) => (s === 401 || s === 403 ? 'staff.login.failed' : null)],
-  // An emailed-code step, wherever the dashboard has one: asking for the code again, and checking it.
-  [/^\/api\/v1\/auth\/(login\/)?(code|resend|code\/resend)$/, (s) => (s >= 200 && s < 300 ? 'staff.code.sent' : null)],
-  [/^\/api\/v1\/auth\/(login\/)?(verify|verify-code|code\/verify|confirm)$/, (s) => (s >= 200 && s < 300 ? 'staff.code.ok' : s === 400 || s === 401 || s === 403 ? 'staff.code.failed' : null)],
+/**
+ * The steps of staff sign-in (routes/admin.ts, staffCode.ts): [route, (status, session started) → kind].
+ * With the emailed code on, a right password answers 200 without a session: a code went out.
+ */
+const STAFF_STEPS: [string, (s: number, session: boolean) => Kind | null][] = [
+  ['/api/v1/auth/login', (s, session) => (s === 401 || s === 403 ? 'staff.login.failed' : s >= 200 && s < 300 && !session ? 'staff.code.sent' : null)],
+  ['/api/v1/auth/login/resend', (s) => (s >= 200 && s < 300 ? 'staff.code.sent' : null)],
+  // 400 is a wrong code. 410 (the step ran out, or was used up) is not counted: a stale page gives it too.
+  ['/api/v1/auth/login/code', (s) => (s >= 200 && s < 300 ? 'staff.code.ok' : s === 400 ? 'staff.code.failed' : null)],
 ]
 const READER_STEPS: [string, (s: number) => Kind | null][] = [
   ['/api/v1/account/signin', (s) => (s >= 200 && s < 300 ? 'reader.signin.request' : null)],
@@ -98,8 +103,8 @@ export function classify(r: Seen): [Kind, string] | null {
   if (r.status === 429) return ['ratelimit', routeName]
   if (r.status === 413) return ['body.too_large', routeName]
   if (r.method === 'POST') {
-    for (const [re, kind] of STAFF_STEPS) if (re.test(r.route)) {
-      const k = kind(r.status)
+    for (const [route, kind] of STAFF_STEPS) if (r.route === route) {
+      const k = kind(r.status, r.sessionStarted)
       // A refusal for coming from the wrong place is counted as that, below.
       if (k && !(r.status === 403 && !r.originOk)) return [k, r.route]
     }

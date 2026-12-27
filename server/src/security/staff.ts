@@ -107,3 +107,24 @@ export async function staffSignedIn(f: From, sessionToken: string, userAgent: st
     log.warn(`Security: could not check a staff sign-in: ${(e as Error)?.message ?? e}`)
   }
 }
+
+/** Wrong sign-in codes seen by this API instance in the last hour (times only). */
+let wrongCodes: number[] = []
+export const WRONG_CODES_ALERT = 3
+
+/**
+ * A wrong emailed code. Whoever typed it had already given the right password, so a few of them
+ * in an hour (one mistyped code is ordinary) means somebody may hold a member of staff's password.
+ */
+export async function staffCodeWrong(f: From) {
+  const now = Date.now()
+  wrongCodes = [...wrongCodes.filter((t) => now - t < 3600_000), now].slice(-50)
+  if (wrongCodes.length < WRONG_CODES_ALERT) return
+  await raiseAlert({
+    kind: 'staff.code_wrong',
+    title: `${wrongCodes.length} wrong sign-in codes in an hour`,
+    summary: `A sign-in code is only asked for after the right password. ${wrongCodes.length} wrong codes were typed in the last hour, so someone may know a member of staff’s password but not have their inbox.`,
+    facts: [['Wrong codes, last hour', String(wrongCodes.length)], ['Latest from', place(f)]],
+    advice: ['The audit log names the account ("Typed a wrong sign-in code"). If it was not that person mistyping, reset their password on the Staff page now.', 'Block the network on the Security page.'],
+  })
+}

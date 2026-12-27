@@ -10,7 +10,8 @@
  *
  * Staff and reader sign-in are recognised by their route and answer, so the sign-in code itself
  * carries no monitoring calls: a wrong password is a 401 from POST /auth/login; a sign-in is any
- * /auth/ answer that sets the session cookie (which also covers an emailed-code step).
+ * /auth/ answer that sets the session cookie, so it is the same with the emailed code on
+ * (staffCode.ts: a right password then answers without a session, and POST /auth/login/code starts it).
  *
  * What this cannot see: anything the web servers in front answer themselves (see
  * deploy/nginx.*.conf.template): their own rate limits, hidden files and file types they refuse,
@@ -26,7 +27,7 @@ import { refusedBy, startBlocks } from './blocks'
 import { flushSecurityEvents, recordSecurityEvent } from './events'
 import { classify } from './logic'
 import { securityRoutes } from './routes'
-import { staffRefused, staffSignedIn } from './staff'
+import { staffCodeWrong, staffRefused, staffSignedIn } from './staff'
 
 const STAFF_AREA = /^\/api\/v1\/(admin|auth)(\/|$)/
 /** Answers from these set the session cookie without being a sign-in. */
@@ -71,8 +72,10 @@ export async function registerSecurity(app: FastifyInstance) {
       if (status < 400 && !auth && route !== '/api/v1/account/signin') return
       const from = { ip: req.ip, country: countryFromHeaders(req.headers), route }
 
+      let sessionStarted = false
       if (auth && status < 300 && req.method === 'POST' && !NOT_A_SIGN_IN.has(route)) {
         const token = sessionSet(reply.getHeader('set-cookie'))
+        sessionStarted = !!token
         if (token) void staffSignedIn(from, token, req.headers['user-agent'])
       }
       const path = pathOf(req.url)
@@ -84,11 +87,15 @@ export async function registerSecurity(app: FastifyInstance) {
         status,
         originOk: status === 403 ? sameOrigin(req, staffArea ? 'admin' : 'site') : true,
         gatewayOk: status === 404 && staffArea ? throughAdminGateway(req) : true,
+        sessionStarted,
       })
       if (!seen) return
       const [kind, name] = seen
       if (kind === 'staff.login.failed') void staffRefused({ ...from, route: name }, (req.body as { email?: unknown } | undefined)?.email)
-      else recordSecurityEvent(kind, { ...from, route: name })
+      else {
+        recordSecurityEvent(kind, { ...from, route: name })
+        if (kind === 'staff.code.failed') void staffCodeWrong({ ...from, route: name })
+      }
     } catch {
       /* counting must never break anything */
     }
