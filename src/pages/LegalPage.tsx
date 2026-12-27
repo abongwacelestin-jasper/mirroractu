@@ -321,9 +321,13 @@ const describe = (value: string) => {
     const v = JSON.parse(value)
     if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? 'item' : 'items'}`
     if (v && typeof v === 'object' && 'at' in v) return `${'edition' in v ? 'Saved' : 'Chosen'} ${new Date(v.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+    // Any other record (the desks' markers, the prompt log): say that it is kept, not its raw contents.
+    if (v && typeof v === 'object') return 'Kept'
   } catch {
     /* plain text */
   }
+  // "3:2026-12-27" (a count and the day it was last added to): the count.
+  if (/^\d+:\d{4}-\d\d-\d\d$/.test(value)) return value.split(':')[0]
   return /^\d{12,}$/.test(value) ? new Date(Number(value)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : value || 'Set'
 }
 
@@ -378,11 +382,12 @@ function YourData() {
         </div>
         <div className="min-w-0 lg:col-span-8">
           {keys.length ? (
-            <dl className="grid gap-x-8 sm:grid-cols-2">
+            // One real column on phones (grid-cols-1), so a long stored value is cut short and never widens the page.
+            <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
               {keys.map((k) => (
-                <div key={k} className="flex items-baseline justify-between gap-4 border-t border-rule py-2.5 text-[14.5px]">
-                  <dt>{LABELS[k] ?? k}</dt>
-                  <dd className="max-w-[45%] truncate text-right text-muted tabular-nums">{describe(data[k])}</dd>
+                <div key={k} className="flex min-w-0 items-baseline justify-between gap-4 border-t border-rule py-2.5 text-[14.5px]">
+                  <dt className="min-w-0">{LABELS[k] ?? k}</dt>
+                  <dd className="min-w-0 max-w-[45%] flex-none truncate text-right text-muted tabular-nums">{describe(data[k])}</dd>
                 </div>
               ))}
             </dl>

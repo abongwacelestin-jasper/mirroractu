@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { siteSocket } from './socket'
-import { api, apiOnline } from '@/lib/api'
+import { ApiError, api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 import { deviceId, useHiddenOutlets } from '@/lib/store'
 
@@ -116,20 +116,41 @@ export const headlineItemPath = (id: string | undefined) => (id && /^[a-f0-9]{16
  * 10 minutes. A tab nobody is looking at asks nothing: it catches up when the reader comes back to it.
  */
 function useLive<T>(path: string | null): T | null {
+  return useLiveState<T>(path).data
+}
+/**
+ * The same, with whether the first answer is in. `settled` is false only while that first request
+ * is still out; it is true once there is an answer, the request failed, or the API is offline. A
+ * page uses it to tell "still loading" from "nothing to show".
+ */
+function useLiveState<T>(path: string | null): { data: T | null; settled: boolean } {
   const [data, setData] = useState<T | null>(path ? ((cache.get(path) as T) ?? null) : null)
+  // The address whose first request has come back (answered or failed).
+  const [tried, setTried] = useState<string | null>(null)
   useEffect(() => {
     if (!apiOnline || !path) return
     let alive = true
     let behind = false
+    // A request that failed with nothing yet to show is asked again a few times, a little later
+    // each time, so one slow or dropped answer does not leave the block empty until the next refresh.
+    let retries = 0
+    let again = 0
     setData((cache.get(path) as T) ?? null)
-    const load = () =>
+    const load = (): Promise<unknown> =>
       api<T>(path)
         .then((d) => {
           cache.set(path, d)
           warmedAt.set(path, Date.now())
           if (alive) setData(d)
         })
-        .catch(() => {})
+        .catch((e) => {
+          // Only what may pass: no answer, or the server in trouble. A refusal (4xx) is final.
+          const status = e instanceof ApiError ? e.status : 0
+          if (!alive || cache.has(path) || retries >= 3 || (status > 0 && status < 500)) return
+          retries++
+          again = window.setTimeout(refresh, 6000 * retries)
+        })
+        .finally(() => alive && setTried(path))
     const refresh = () => {
       if (document.hidden) behind = true
       else load()
@@ -147,10 +168,11 @@ function useLive<T>(path: string | null): T | null {
       alive = false
       off()
       window.clearInterval(t)
+      window.clearTimeout(again)
       document.removeEventListener('visibilitychange', back)
     }
   }, [path])
-  return data
+  return { data, settled: data !== null || !apiOnline || !path || tried === path }
 }
 
 /**
@@ -173,11 +195,16 @@ export function loadedDeskIds(desk: string): string[] {
  * when headlines are not configured: blocks then hide themselves.
  */
 export function useHeadlines(desk?: string, limit = 10): HeadlineList | null {
+  return useHeadlinesState(desk, limit).list
+}
+/** The same list, with `settled`: false only while the first answer is still on its way (see useLiveState). */
+export function useHeadlinesState(desk?: string, limit = 10): { list: HeadlineList | null; settled: boolean } {
   const [country] = useEdition()
-  const list = useLive<HeadlineList>(headlinesPath(country.code, desk, limit))
+  const { data: list, settled } = useLiveState<HeadlineList>(headlinesPath(country.code, desk, limit))
   const [hidden] = useHiddenOutlets()
   const key = hidden.join('|')
-  return useMemo(() => (list && hidden.length ? { ...list, items: withoutHidden(list.items, hidden) } : list), [list, key])
+  const shown = useMemo(() => (list && hidden.length ? { ...list, items: withoutHidden(list.items, hidden) } : list), [list, key])
+  return { list: shown, settled }
 }
 
 /** Leave out the outlets the reader hid (Hide this outlet). */

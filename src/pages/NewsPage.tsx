@@ -179,6 +179,9 @@ export function NewsPage() {
   const byline = meta?.authors.length ? meta.authors.join(', ').replace(/, ([^,]*)$/, ' and $1') : null
   const outlets = new Set([item, ...coverage].map((h) => h.source.name ?? h.url)).size
   const updated = meta?.modifiedAt && item.publishedAt && new Date(meta.modifiedAt).getTime() - new Date(item.publishedAt).getTime() > 10 * 60000 ? meta.modifiedAt : null
+  // Some publishers put their publishing system's own fields in the keywords ("content-type: Default",
+  // "contentId: 69be…"): those are not tags a reader can use, so they are left out, as are very long ones.
+  const tags = (meta?.keywords ?? []).filter((k) => k.length <= 40 && !/^[\w-]+\s*:/.test(k) && !/[0-9a-f]{8}-[0-9a-f]{4}/i.test(k) && !/(…|\.\.\.)$/.test(k))
   const facts: Fact[] = [
     { term: 'Outlet', value: <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"><OutletIcon h={item} size={14} /><span translate="no">{meta?.siteName ?? outlet}</span>{domain && <a href={safeHref(item.source.url) ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all font-normal text-muted underline-offset-2 hover:underline" translate="no">{domain}</a>}</span> },
     { term: 'Byline', value: byline ? <span translate="no">{byline}</span> : <span className="font-normal text-muted">{details === undefined ? 'Looking…' : 'Not given'}</span> },
@@ -190,7 +193,7 @@ export function NewsPage() {
     ...(place ? [{ term: 'Country', value: place.name }] : []),
     ...(desks.length ? [{ term: 'Desk', value: <span className="flex flex-wrap gap-x-3">{desks.map((c) => <Link key={c.id} to={sectionPath(c.id as CategoryId)} className="underline decoration-signal decoration-2 underline-offset-[3px]">{c.name}</Link>)}</span> }] : []),
     ...(meta?.paywalled ? [{ term: 'Access', value: `Paywalled at ${outlet}`, tone: 'signal' as const }] : []),
-    ...(meta?.keywords.length ? [{ term: 'Tags', value: <span className="font-normal" translate="no">{meta.keywords.slice(0, 6).join(', ')}</span> }] : []),
+    ...(tags.length ? [{ term: 'Tags', value: <span className="font-normal" translate="no">{tags.slice(0, 6).join(', ')}</span> }] : []),
     { term: 'Found on MirrorActu', value: <span>Via {data.credit.name}, <time dateTime={item.firstSeen}>{ago(item.firstSeen)}</time></span> },
     { term: 'Coverage', value: outlets > 1 ? `${outlets} outlets reporting this` : 'Only this outlet so far' },
   ]

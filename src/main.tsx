@@ -15,6 +15,7 @@ import { TrendTopic, hydrateTopics } from '@/data/trends'
 import { api, setApiOnline } from '@/lib/api'
 import { readConsent } from '@/lib/consent'
 import { DEMO } from '@/lib/demo'
+import { watchForApi } from '@/lib/online'
 import { startSync } from '@/lib/sync'
 import { localeFromPath, redirectToPreferredLanguage } from '@/lib/translate'
 import { Unreachable } from '@/components/layout/EditionNotice'
@@ -58,22 +59,48 @@ let unreachable = false
 let sampleTopics: TrendTopic[] | undefined
 // The sample is imported only behind DEMO, so a production build does not contain it at all.
 if (DEMO) sampleTopics = await (await import('@/data/sample')).loadSample()
+// How long the splash waits for today's edition before it shows the one saved on this device.
+const QUICK_MS = 4000
+// A browser with nothing saved to read has nothing else to show, so it keeps waiting this long
+// before saying the site cannot be reached. (A slow moment on a phone network is often more than four seconds.)
+const PATIENT_MS = 15000
+const last = DEMO ? null : saved()
+const ask = () => api<FullEdition>('/bootstrap', { timeoutMs: DEMO || ADMIN_ONLY ? QUICK_MS : PATIENT_MS })
+const started = Date.now()
+// A request refused at once (a dropped connection, a gateway error) is asked once more after a
+// moment: that is usually a blip, and the reader would otherwise be told they are offline.
+const request = ask().catch((e) => {
+  if (DEMO || ADMIN_ONLY || Date.now() - started > 2500) throw e
+  return new Promise<void>((done) => window.setTimeout(done, 1200)).then(ask)
+})
+const LATE = Symbol('late')
+let edition: FullEdition | null = null
+// The first request, when it is slow rather than refused: still on its way after the quick wait.
+let arriving: Promise<FullEdition> | null = null
 try {
-  const edition = await api<FullEdition>('/bootstrap', { timeoutMs: 4000 })
+  // A saved edition with no stories in it is nothing to read either: wait for the live one just the same.
+  const first = last?.edition.stories.length ? await Promise.race([request, new Promise<typeof LATE>((done) => window.setTimeout(done, QUICK_MS, LATE))]) : await request
+  if (first === LATE) arriving = request
+  else edition = first
+} catch {
+  /* refused or timed out: handled below */
+}
+if (edition) {
   if (!DEMO || edition.stories?.length) {
     hydrate(edition, 'api')
     hydrateTopics(edition.trendTopics)
     if (!ADMIN_ONLY) save(edition)
   } else hydrateTopics(sampleTopics)
   setApiOnline(true)
-} catch {
+} else {
   setApiOnline(false)
-  const last = DEMO ? null : saved()
   if (DEMO) hydrateTopics(sampleTopics)
   else if (last) {
     hydrate(last.edition, 'saved', last.at)
     hydrateTopics(last.edition.trendTopics)
   } else unreachable = !ADMIN_ONLY
+  // Keep asking, so one slow answer does not leave the reader offline for the whole visit.
+  if (!DEMO && !ADMIN_ONLY) watchForApi(arriving)
 }
 
 // A signed-in reader's saves, follows, tuning and streak are kept with their account too. Signed out, nothing is sent.

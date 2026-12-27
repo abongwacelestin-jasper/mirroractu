@@ -188,7 +188,7 @@ server {
   add_header X-Content-Type-Options "nosniff" always;
   add_header X-Frame-Options "SAMEORIGIN" always;
   add_header Referrer-Policy $ma_referrer_policy always;
-  add_header Permissions-Policy "camera=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), microphone=(self)" always;
+  add_header Permissions-Policy "camera=(), geolocation=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), microphone=(self)" always;
   # Pop-ups (sharing, Google's ad pages) still open; nothing else gets a handle on this window.
   add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
   add_header Cross-Origin-Resource-Policy $ma_corp always;

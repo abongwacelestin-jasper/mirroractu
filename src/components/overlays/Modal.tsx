@@ -109,9 +109,11 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                // Sticky in the corner, so a long dialog scrolled on a phone can still be closed.
+                // Sticky in the corner, so a long dialog scrolled on a phone can still be closed. No
+                // negative top margin: a sticky box cannot rise above its container's content, so it was
+                // drawn lower than the room the float kept for it and the first lines ran under it.
                 className={twMerge(
-                  'sticky top-0 z-10 float-right -mr-3 -mt-3 ml-2 flex size-11 items-center justify-center rounded-full text-2xl transition-colors duration-150 sm:-mr-5 sm:-mt-5',
+                  'sticky top-0 z-10 float-right -mr-3 ml-2 flex size-11 items-center justify-center rounded-full text-2xl transition-colors duration-150 sm:-mr-5',
                   tone === 'dark' ? 'bg-ink/85 text-mirror hover:bg-white/10 hover:text-white' : 'bg-white/85 text-muted hover:bg-ink/5 hover:text-ink'
                 )}
               >

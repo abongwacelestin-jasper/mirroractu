@@ -239,7 +239,9 @@ export function Layout() {
             onQueryChange={(query) => setSearch((s) => ({ ...s, query }))}
             onClose={() => setSearch((s) => ({ ...s, open: false }))}
           />
-          <main id="content" tabIndex={-1} className="min-h-[60vh] outline-none" aria-busy={showSkeleton}>
+          {/* Tall enough that the footer starts below the screen: a page still loading its content
+              would otherwise show the footer first and then push it away. */}
+          <main id="content" tabIndex={-1} className="min-h-[92vh] outline-none" aria-busy={showSkeleton}>
             {/* Pages are code-split: Suspense shows the same skeleton while a page's code downloads. */}
             {showSkeleton ? (
               skeleton

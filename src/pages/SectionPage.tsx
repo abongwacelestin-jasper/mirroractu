@@ -20,12 +20,13 @@ import { HotelSearch } from '@/components/hotels/HotelSearch'
 import { TravelTools } from '@/components/travel/TravelTools'
 import { StyleDesk } from '@/components/style/StyleDesk'
 import { TvTonight } from '@/components/tv/TvTonight'
+import { Bone } from '@/components/loading/Loading'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CountUp } from '@/components/ui/CountUp'
 import { Container, Hl, MonoDate, Pill, TextLink } from '@/components/ui'
 import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, getStory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
 import { isLivingDesk } from '@/data/desks'
-import { useHeadlines } from '@/live/headlines'
+import { useHeadlinesState } from '@/live/headlines'
 import { DEMO } from '@/lib/demo'
 import { useFollowedSections } from '@/lib/store'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -65,7 +66,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   // follow under a dated heading without figures or charts.
   const deskFresh = isFresh(all[0])
   // The desk's feed from other outlets: its own list (Africa: with every African edition's), newest first.
-  const web = useHeadlines(id, id === 'africa' ? 80 : 25)
+  // `settled`: the first answer is in (or will not come), so the page can tell loading from empty.
+  const { list: web, settled } = useHeadlinesState(id, id === 'africa' ? 80 : 25)
   const hasWeb = !!web?.configured && web.items.length > 0
   // The newest headline leads the header; the feed below starts from the next one.
   const deskList = useMemo(() => (web ? { ...web, items: web.items.slice(1) } : null), [web])
@@ -197,7 +199,26 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               <p className="mt-2 max-w-[52ch] text-[16px] text-muted">This desk gathers {cat.name.toLowerCase()} headlines from outlets around the web and refreshes through the day. The newest ones appear here as soon as they are in.</p>
             </div>
           )}
-          {!lead && !hasWeb && !isLivingDesk(id) && (
+          {/* Still loading (a slow connection): the shape of the feed, never a claim that the desk is empty. */}
+          {!lead && !settled && (
+            <div role="status" aria-label={`Loading ${cat.name} headlines`} className="border-t-2 border-ink pt-5">
+              <Bone className="h-8 w-2/3 max-w-[420px]" />
+              <Bone className="mt-3 h-4 w-48" />
+              <Bone className="mt-7 aspect-[16/10] w-full sm:aspect-[16/9]" />
+              <Bone className="mt-5 h-7 w-11/12" />
+              <Bone className="mt-2.5 h-7 w-3/5" />
+              <Bone className="mt-4 h-4 w-full" />
+              <Bone className="mt-2 h-4 w-4/5" />
+            </div>
+          )}
+          {/* The request failed or the API is away: say that, and that the page fills in by itself. */}
+          {!lead && settled && !web && (
+            <div className="border-t-2 border-ink pt-4">
+              <h2 className="text-[24px]">The {cat.name} headlines did not load</h2>
+              <p className="mt-2 max-w-[52ch] text-[16px] text-muted">We could not reach the headlines just now. Check your connection; this page fills in by itself as soon as they arrive.</p>
+            </div>
+          )}
+          {!lead && !hasWeb && !isLivingDesk(id) && web && (
             <div className="border-t-2 border-ink pt-4">
               <h2 className="text-[24px]">No stories yet</h2>
               <p className="mt-2 max-w-[48ch] text-[16px] text-muted">Nothing has been published on the {cat.name} desk yet. Stories appear here as soon as editors publish them.</p>

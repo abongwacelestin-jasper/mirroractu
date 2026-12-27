@@ -29,7 +29,7 @@ import { StickyRail } from '@/components/ui/StickyRail'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
 import { EDITION_DATE, STORIES, frontPage, isFresh, longDate, newestStory, storyPath } from '@/data'
-import { useHeadlines } from '@/live/headlines'
+import { useHeadlinesState } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
 import { ReviewStrip } from '@/components/reviews/ReviewStrip'
 import { WatchStrip } from '@/components/video/WatchStrip'
@@ -56,7 +56,8 @@ function Front() {
   // under a dated heading, without their counts.
   const newest = newestStory()
   const fresh = isFresh(newest)
-  const edition = useHeadlines(undefined, 25)
+  // `settled`: the first answer is in (or will not come), so the stage can tell loading from empty.
+  const { list: edition, settled } = useHeadlinesState(undefined, 25)
   const webLead = !fresh && !!edition?.configured && edition.items.length > 0
   // The page opens with what is trending now; without a list from any source, with the newest headlines.
   const now = useTrendingNow()
@@ -98,12 +99,18 @@ function Front() {
           now === 'wait' ? <StageWait /> : <TrendingStage now={now!} />
         ) : webLead ? (
           <HeadlinesStage list={edition!} count={STAGE_HEADLINES} />
+        ) : !lead && !settled ? (
+          // Still loading on a slow connection: the stage's ground, never a claim that there is nothing.
+          <StageWait />
         ) : !lead ? (
           <Container className="grid gap-y-7 pb-10 pt-8 lg:grid-cols-12 lg:gap-x-8 lg:pb-14 lg:pt-10">
             <div className="lg:col-span-7">
-              <h1 className="text-[clamp(30px,3.4vw,48px)] leading-none tracking-[-0.035em]">No stories yet</h1>
+              {/* No answer (offline, or the request failed) is not the same as nothing published. */}
+              <h1 className="text-[clamp(30px,3.4vw,48px)] leading-none tracking-[-0.035em]">{edition ? 'No stories yet' : 'The latest headlines did not load'}</h1>
               <p className="mt-4 max-w-[34em] font-serif text-[20px] leading-[1.25] text-mirror-light sm:text-[23px]">
-                The newsroom has not published anything in this edition yet. Stories appear here as soon as editors publish them.
+                {edition
+                  ? 'The newsroom has not published anything in this edition yet. Stories appear here as soon as editors publish them.'
+                  : 'We could not reach MirrorActu just now. Check your connection; we keep trying, and the front page fills in as soon as it answers.'}
               </p>
             </div>
             <LiveWire dark max={3} className="border-t border-rule-dark pt-5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" />

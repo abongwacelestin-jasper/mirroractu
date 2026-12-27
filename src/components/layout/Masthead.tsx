@@ -265,7 +265,9 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             {(shown < desks.length || hasVideo) && <MoreDesks ids={hiddenDesks.map((c) => c.id)} active={activeSection} video={hasVideo} onOpen={() => hover(null)} nav={nav} onPin={pin} onReset={reset} />}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)}>
+          {/* Keyboard focus moving on to the tools closes the desk panel too, so it is not left open
+              under them with its links waiting as extra stops after Subscribe. */}
+          <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)} onFocus={() => (keep(), setMenu(null))}>
             <NavLink
               to="/live"
               className={({ isActive }) => twMerge('hidden items-center gap-2 rounded-full px-3 py-2 text-[14px] font-semibold text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white lg:flex', isActive && 'text-white')}
@@ -567,7 +569,8 @@ function DeskPanel({ id, pinned, onPin }: { id: CategoryId; pinned: boolean; onP
         <PanelSkeleton />
       ) : !lead && !ours.length ? (
         <div className="flex flex-col justify-center border-t border-ink pt-3">
-          <p className="max-w-[46ch] text-[15px] text-muted">Nothing new on this desk in the last few hours.</p>
+          {/* No answer (offline, or still none after the wait) is not the same as nothing new. */}
+          <p className="max-w-[46ch] text-[15px] text-muted">{web ? 'Nothing new on this desk in the last few hours.' : 'These headlines did not load just now.'}</p>
           <TextLink to={sectionPath(id)} className="mt-2 self-start text-[14px]">Open the {cat.name} desk</TextLink>
         </div>
       ) : (

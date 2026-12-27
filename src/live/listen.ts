@@ -191,6 +191,12 @@ const kindOf = (name: string): ListenVoice['kind'] => (FEMALE.test(name) ? 'fema
 /** The fuller voices a system offers ("Natural", "Enhanced", "Premium", "Neural", Google's online ones) sound least like a machine. */
 const FULLER = /natural|neural|enhanced|premium|online|wavenet|google|siri/i
 
+/**
+ * Apple's novelty voices (bells, a pipe organ, whispering, "Bad News"): they sing or distort the
+ * text, so they are not offered for reading the news. A reader who had already chosen one keeps it.
+ */
+const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|superstar|trinoids|whisper|wobble|zarvox)\b/i
+
 function voicesFor(lang: string | null): SpeechSynthesisVoice[] {
   if (!supported) return []
   const want = base(lang)
@@ -203,7 +209,7 @@ function voicesFor(lang: string | null): SpeechSynthesisVoice[] {
   }
   return synth()
     .getVoices()
-    .filter((v) => base(v.lang) === want)
+    .filter((v) => base(v.lang) === want && (!NOVELTY.test(v.name) || v.voiceURI === storedVoices()[want]))
     .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
 }
 
