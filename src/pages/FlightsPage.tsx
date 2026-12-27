@@ -19,7 +19,10 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { HeadlineCard } from '@/components/feed/Headlines'
 import { FlightSearchField, FlightView, StatusChip, delayWords } from '@/components/flights/FlightFinder'
+import { AdTag } from '@/components/ads/AdSlot'
 import { Container, LiveDot, TextLink } from '@/components/ui'
+import { TOWNS, nearestTown } from '@/data/towns'
+import { useHotelsStatus } from '@/live/hotels'
 import { AIRLINES } from '@/data/offers'
 import { OFFERS } from '@/lib/features'
 import { useEdition } from '@/lib/edition'
@@ -143,6 +146,7 @@ export function FlightsPage() {
           <Airlines board={shown} airport={airport} first={!hasBoard && !hasWeek && !timetable} />
           {fares && airport && <Fares answer={fares} airport={airport} />}
           <TravelNews />
+          {airport && <StayNear airport={airport} />}
           <About board={shown} />
         </Container>
       </div>
@@ -821,6 +825,25 @@ function TimetableSide({ kind, list, airport, onOpen, className }: { kind: 'dep'
         </button>
       ) : null}
     </div>
+  )
+}
+
+/* ---------- A hotel near the airport: commercial, and only with a hotel provider ---------- */
+
+function StayNear({ airport }: { airport: Airport }) {
+  const hotels = useHotelsStatus()
+  // The listed town this airport serves: the nearest one in its country, within reach of the airport.
+  const town = useMemo(() => nearestTown(airport, 60, TOWNS.filter((t) => t.country === airport.country))?.town ?? null, [airport])
+  if (!hotels || !town) return null
+  return (
+    <Link to={`/hotels?place=${town.id}#hotel-search`} data-track="flights:hotels" className="group mt-9 flex items-center gap-4 rounded-[10px] border border-rule-strong bg-white px-5 py-4 hover:border-ink">
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-[12.5px] text-muted"><AdTag className="text-[9.5px]">Commercial</AdTag> Rates from {hotels.credit?.name}</span>
+        <span className="mt-1 block text-[19px] font-bold leading-tight tracking-[-0.02em]">Find a hotel in {town.city}</span>
+        <span className="block text-[13.5px] text-muted">Real prices for your dates. A booking earns MirrorActu a commission.</span>
+      </span>
+      <ArrowUpRight aria-hidden="true" className="size-5 flex-none rotate-45 text-signal-deep" />
+    </Link>
   )
 }
 

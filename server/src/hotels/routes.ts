@@ -135,11 +135,14 @@ export async function hotelsRoutes(app: FastifyInstance) {
     const none = { configured: hotelsOn(), query: null, hotels: [], fetchedAt: null, credit: hotelsOn() ? { ...CREDIT } : null }
     if (!hotelsOn()) return none
     const read = stayOf(req.query)
-    if ('problem' in read) return reply.code(400).send({ ...none, problem: read.problem })
+    if ('problem' in read) return reply.code(400).send({ ...none, problem: read.problem, error: read.problem })
     const { stay, nights, place } = read
     const query = { place, ...stay, nights }
     const found = await search(stay)
-    if (found.problem) return reply.code(503).send({ ...none, query, problem: found.problem === 'busy' ? 'Many people are searching at the moment. Try again in a few minutes.' : 'Hotel prices could not be fetched just now. Try again in a few minutes.' })
+    if (found.problem) {
+      const problem = found.problem === 'busy' ? 'Many people are searching at the moment. Try again in a few minutes.' : 'Hotel prices could not be fetched just now. Try again in a few minutes.'
+      return reply.code(503).send({ ...none, query, problem, error: problem })
+    }
     reply.header('Cache-Control', 'public, max-age=120')
     return { configured: true, query, hotels: found.hotels.map((h) => ({ ...h, detailKey: detailKey(h.id) })), fetchedAt: found.fetchedAt, credit: { ...CREDIT } }
   })
