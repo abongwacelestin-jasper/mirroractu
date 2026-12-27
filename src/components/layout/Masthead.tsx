@@ -228,7 +228,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
                 ...(nav.personal ? [{ value: RESET, label: 'Reset the order of the desks' }] : []),
               ]}
               onChange={(id) => (id === RESET ? reset() : id && navigate(sectionPath(id as CategoryId)))}
-              mark={newInAll > 0 ? <NewDot cue={desks.reduce((n, c) => n + nav.cue(c.id), 0)} words={`, ${countWords({ n: newInAll, more: false })}`} className="-ml-0.5 self-center" /> : undefined}
+              mark={newInAll > 0 ? <NewDot cue={desks.reduce((n, c) => n + nav.cue(c.id), 0)} words=", new headlines on some desks" className="-ml-0.5 self-center" /> : undefined}
               className="h-10 rounded-none border-x-0 border-b-0 border-white/10 bg-transparent px-0 text-[14.5px] focus-within:ring-inset md:hidden"
             />
             <ul ref={navRef} className="no-scrollbar hidden min-w-0 overflow-x-auto px-[15px] md:flex lg:h-full lg:flex-none lg:overflow-visible lg:px-0">
@@ -373,7 +373,7 @@ function MoreDesks({ ids, active, onOpen, nav, onPin, onReset }: { ids: Category
         )}
       >
         <span>{lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}</span>
-        {fresh > 0 && <NewDot cue={freshCue} words={`, ${countWords({ n: fresh, more: false })} on these desks`} className="absolute right-[5px] top-1/2 -translate-y-[11px] xl:right-[9px]" />}
+        {fresh > 0 && <NewDot cue={freshCue} words=", new headlines on these desks" className="absolute right-[5px] top-1/2 -translate-y-[11px] xl:right-[9px]" />}
         <svg viewBox="0 0 12 12" className={twMerge('size-3 transition-transform duration-150', open && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
       </button>
       <AnimatePresence>
