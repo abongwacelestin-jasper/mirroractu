@@ -25,7 +25,8 @@ export function ForYouStrip({ items }: { items: Headline[] }) {
   return (
     <Link to="/for-you" data-track="foryou:strip" className="group flex items-center gap-4 border-b border-rule bg-white px-[18px] py-3.5 transition-colors duration-150 hover:bg-paper sm:px-6 lg:rounded-[6px] lg:border">
       <span className="flex flex-none -space-x-2" aria-hidden="true">
-        {faces.map((h) => <span key={h.id} className="rounded-full ring-2 ring-white"><OutletIcon h={h} size={26} /></span>)}
+        {/* Each a full circle with a white edge, so the overlapping row reads as a stack of faces. */}
+        {faces.map((h) => <span key={h.id} className="flex overflow-hidden rounded-full ring-2 ring-white"><OutletIcon h={h} size={26} className="rounded-full ring-0" /></span>)}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-bold leading-tight text-ink">For you</span>
