@@ -6,19 +6,27 @@
  * names its source and age. Parts with nothing observed are left out, never shown empty; fares
  * appear only when a fare provider is configured and has found some. Airlines appear as facts
  * (who was seen flying where), never as advertisers.
+ *
+ * Two kinds of data, never mixed up: what tracking saw (positions, and take-offs and landings read
+ * from them), and, when the API has a schedule provider's key, the airport's timetable (flight
+ * numbers, planned and revised times, status, gate). Any flight can be looked up from the header
+ * and opens in a view of its own (?flight=RWD464), which can be linked to.
  */
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Check, ChevronDown, LocateFixed, PlaneLanding, PlaneTakeoff, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 
+import { HeadlineCard } from '@/components/feed/Headlines'
+import { FlightSearchField, FlightView, StatusChip, delayWords } from '@/components/flights/FlightFinder'
 import { Container, LiveDot, TextLink } from '@/components/ui'
 import { AIRLINES } from '@/data/offers'
 import { OFFERS } from '@/lib/features'
 import { useEdition } from '@/lib/edition'
 import { distanceKm, usePlace } from '@/lib/place'
 import { useStoredValue } from '@/lib/store'
-import { Aircraft, Airport, AirportBoard, FaresAnswer, FlightMovement, localTime, nearestAirport, useAirportBoard, useAirports, useFares } from '@/live/flights'
+import { Aircraft, Airport, AirportBoard, FaresAnswer, FlightMovement, ScheduledFlight, Timetable, aircraftType, localTime, nearestAirport, useAirportBoard, useAirports, useFares } from '@/live/flights'
+import { useHeadlines } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
 
 /** Each edition's main airport: the last resort, when nothing is known about where the reader is. */
@@ -105,20 +113,36 @@ export function FlightsPage() {
     return true
   }
 
+  /** The flight open in its own view (?flight=): a callsign or a flight number. */
+  const flight = (params.get('flight') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || null
+  const openFlight = (id: string | null) => {
+    const p = new URLSearchParams(params)
+    if (id) p.set('flight', id)
+    else p.delete('flight')
+    setParams(p, { replace: !!flight === !!id, preventScrollReset: true })
+  }
+
   const hasBoard = !!shown && (shown.departures.length > 0 || shown.arrivals.length > 0)
+  const timetable = shown?.timetable ?? null
   const hasWeek = !!shown && (shown.routes.length > 0 || shown.airlines.length > 0)
 
   return (
     <>
       <Hero airport={airport} board={shown} unreachable={status === 'unavailable' && !shown} onChoose={choose}>
-        {airports.length > 1 && <AirportPicker airports={airports} value={icao} onChange={choose} why={why} home={place?.country ?? edition.code} nearest={near?.airport.icao ?? null} onLocate={followLocation} />}
+        <div className="grid gap-x-6 gap-y-3.5 sm:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+          {airports.length > 1 && <AirportPicker airports={airports} value={icao} onChange={choose} why={why} home={place?.country ?? edition.code} nearest={near?.airport.icao ?? null} onLocate={followLocation} />}
+          <FlightSearchField from={icao} onOpen={openFlight} />
+        </div>
       </Hero>
       <div className="bg-paper">
         <Container className="pb-12 pt-6">
-          {hasBoard && <Board board={shown!} />}
-          {hasWeek && <Week board={shown!} first={!hasBoard} />}
-          <Airlines board={shown} airport={airport} first={!hasBoard && !hasWeek} />
+          {flight && <FlightView key={flight} id={flight} onClose={() => openFlight(null)} />}
+          {timetable && <TimetableBoard timetable={timetable} airport={shown!.airport} onOpen={openFlight} />}
+          {hasBoard && <Board board={shown!} onOpen={openFlight} first={!timetable} />}
+          {hasWeek && <Week board={shown!} first={!hasBoard && !timetable} />}
+          <Airlines board={shown} airport={airport} first={!hasBoard && !hasWeek && !timetable} />
           {fares && airport && <Fares answer={fares} airport={airport} />}
+          <TravelNews />
           <About board={shown} />
         </Container>
       </div>
@@ -561,7 +585,7 @@ function Radar({ airport, aircraft, board }: { airport: Airport; aircraft: Aircr
           <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
             <span className="inline-flex items-center gap-1.5"><svg viewBox="-10 -10 20 20" className="size-3.5"><path d={PLANE} fill="#ff5a36" /></svg> In the air</span>
             <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-mirror" /> On the ground</span>
-            <span>Positions {ago(seen || board.fetchedAt)}, from <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white">{board.credit.name}</a></span>
+            <span>Positions {ago(seen || board.positionsAt || board.fetchedAt)}, from <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white">{board.credit.name}</a></span>
           </span>
         )}
       </figcaption>
@@ -571,20 +595,74 @@ function Radar({ airport, aircraft, board }: { airport: Airport; aircraft: Aircr
 
 const feet = (m: number) => Math.round((m * 3.28084) / 100) * 100
 function describe(a: Aircraft, km: number) {
-  const bits = [a.onGround ? 'On the ground' : a.altitude != null ? `${feet(a.altitude).toLocaleString('en')} ft` : null, a.speed != null && !a.onGround ? `${Math.round(a.speed * 3.6)} km/h` : null, `${Math.round(km)} km from the airport`, `registered in ${a.originCountry}`]
-  return `${bits.filter(Boolean).join(', ')}. Seen ${ago(a.seenAt)}.`
+  const bits = [
+    aircraftType(a.type) ?? a.type ?? null,
+    a.onGround ? 'on the ground' : a.altitude != null ? `${feet(a.altitude).toLocaleString('en')} ft` : null,
+    a.speed != null && !a.onGround ? `${Math.round(a.speed * 3.6)} km/h` : null,
+    `${Math.round(km)} km from the airport`,
+    a.registration ? `registration ${a.registration}` : a.originCountry ? `registered in ${a.originCountry}` : null,
+  ]
+  const text = bits.filter(Boolean).join(', ')
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. Seen ${ago(a.seenAt)}.`
 }
 
 /* ---------- Departures and arrivals ---------- */
 
-function Board({ board }: { board: AirportBoard }) {
+/** "OpenSky Network and adsb.lol", each linked: who the board's data is from. */
+function Sources({ board }: { board: AirportBoard }) {
+  const list = board.credits?.length ? board.credits : [board.credit]
   return (
-    <section aria-label="Departures and arrivals" className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-      {board.departures.length > 0 && <Movements kind="dep" list={board.departures} board={board} />}
-      {board.arrivals.length > 0 && <Movements kind="arr" list={board.arrivals} board={board} />}
-      <p className="text-[12.5px] leading-snug text-muted lg:col-span-2">
-        Times are when tracking data saw each aircraft take off or land, in {board.airport.city} time, not timetable times. Data from{' '}
-        <a href={board.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{board.credit.name}</a>, updated {ago(board.fetchedAt)}.
+    <>
+      {list.map((c, i) => (
+        <React.Fragment key={c.name}>
+          {i > 0 && (i === list.length - 1 ? ' and ' : ', ')}
+          <a href={c.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{c.name}</a>
+        </React.Fragment>
+      ))}
+    </>
+  )
+}
+
+/** Two lists side by side on a wide screen; on a phone one at a time, chosen by a pair of tabs. */
+function SideTabs({ value, onChange, label, sides }: { value: 'dep' | 'arr'; onChange: (v: 'dep' | 'arr') => void; label: string; sides: { id: 'dep' | 'arr'; label: string; count: number }[] }) {
+  if (sides.length < 2) return null
+  return (
+    <div role="tablist" aria-label={label} className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-paper-2 p-1 lg:hidden">
+      {sides.map((t) => {
+        const Icon = t.id === 'dep' ? PlaneTakeoff : PlaneLanding
+        return (
+          <button key={t.id} type="button" role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)} className={`flex min-h-10 items-center justify-center gap-2 rounded-full text-[14.5px] font-semibold transition-colors ${value === t.id ? 'bg-ink text-white' : 'text-ink hover:bg-white/60'}`}>
+            <Icon aria-hidden="true" className="size-4" strokeWidth={2.25} /> {t.label} <span className="tabular-nums opacity-70">{t.count}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function Board({ board, onOpen, first }: { board: AirportBoard; onOpen: (id: string) => void; first: boolean }) {
+  const [tab, setTab] = useState<'dep' | 'arr'>(board.departures.length ? 'dep' : 'arr')
+  const both = board.departures.length > 0 && board.arrivals.length > 0
+  const side = both ? tab : board.departures.length ? 'dep' : 'arr'
+  // Aircraft from these lists that are in the air around the airport at the last look.
+  const flying = useMemo(() => new Set(board.overhead.filter((a) => !a.onGround).map((a) => a.icao24)), [board.overhead])
+  const positions = board.positionsAt ?? board.fetchedAt
+  return (
+    <section aria-labelledby="seen-title" className={first ? '' : 'mt-9'}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+        <h2 id="seen-title" className={H2}>Seen by tracking</h2>
+        <p className="flex items-center gap-2 text-[13px] text-muted tabular-nums">
+          <LiveDot live={!board.stale} />
+          <span>Positions {ago(positions)}{board.movementsAt && Math.abs(Date.parse(board.movementsAt) - Date.parse(positions ?? board.movementsAt)) > 10 * 60000 ? `, flight lists ${ago(board.movementsAt)}` : ''}</span>
+        </p>
+      </div>
+      <SideTabs value={side} onChange={setTab} label="Flights seen" sides={[{ id: 'dep', label: 'Leaving', count: board.departures.length }, { id: 'arr', label: 'Arriving', count: board.arrivals.length }]} />
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
+        {board.departures.length > 0 && <Movements kind="dep" list={board.departures} board={board} flying={flying} onOpen={onOpen} className={side === 'dep' ? '' : 'max-lg:hidden'} />}
+        {board.arrivals.length > 0 && <Movements kind="arr" list={board.arrivals} board={board} flying={flying} onOpen={onOpen} className={side === 'arr' ? '' : 'max-lg:hidden'} />}
+      </div>
+      <p className="mt-3 text-[12.5px] leading-snug text-muted">
+        Times are when tracking data saw each aircraft take off or land, in {board.airport.city} time, not timetable times. Choose a flight to see where it is now. Data from <Sources board={board} />.
       </p>
     </section>
   )
@@ -592,50 +670,60 @@ function Board({ board }: { board: AirportBoard }) {
 
 const FIRST = 8
 
-/** One line a flight where it fits: time, the other city, the airline, the callsign. */
-function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMovement[]; board: AirportBoard }) {
+/** One line a flight where it fits: time, the other city, the airline, the callsign (which opens the flight). */
+function Movements({ kind, list, board, flying, onOpen, className }: { kind: 'dep' | 'arr'; list: FlightMovement[]; board: AirportBoard; flying: Set<string>; onOpen: (id: string) => void; className?: string }) {
   const [all, setAll] = useState(false)
   const rows = all ? list : list.slice(0, FIRST)
   const Icon = kind === 'dep' ? PlaneTakeoff : PlaneLanding
   const title = kind === 'dep' ? 'Seen leaving' : 'Seen arriving'
   return (
-    <div className="min-w-0">
-      <h2 className="flex items-baseline gap-2.5 border-b-2 border-ink pb-1.5 text-[21px] font-bold tracking-[-0.02em]">
+    <div className={`min-w-0 ${className ?? ''}`}>
+      <h3 className="flex items-baseline gap-2.5 border-b-2 border-ink pb-1.5 text-[21px] font-bold tracking-[-0.02em]">
         <Icon aria-hidden="true" className="size-5 self-center text-signal-deep" strokeWidth={2.25} />
         {title}
         <span className="ml-auto text-[13px] font-medium tracking-normal text-muted tabular-nums">{list.length} in 12 hours</span>
-      </h2>
+      </h3>
       <ol>
-        {rows.map((m) => (
-          <li key={`${m.icao24}-${m.at}`} className="grid grid-cols-[46px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-b border-rule py-1">
-            <time dateTime={m.at} className="text-[15.5px] font-bold tabular-nums">{localTime(m.at, board.airport.tz)}</time>
-            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 leading-tight">
-              <span className="text-[15.5px] font-semibold">
-                {m.other ? (
-                  <>
-                    {kind === 'dep' ? 'To ' : 'From '}
-                    {m.other.city}
-                    {m.other.iata && <span className="ml-1.5 text-[12.5px] font-medium text-muted" translate="no">{m.other.iata}</span>}
-                  </>
-                ) : (
-                  <span className="font-medium text-muted">{kind === 'dep' ? 'Destination not reported' : 'Origin not reported'}</span>
-                )}
+        {rows.map((m) => {
+          const callsign = m.callsign.trim()
+          const opens = /^[A-Za-z0-9]{2,8}$/.test(callsign)
+          return (
+            <li key={`${m.icao24}-${m.at}`} className="grid grid-cols-[46px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-b border-rule py-1">
+              <time dateTime={m.at} className="text-[15.5px] font-bold tabular-nums">{localTime(m.at, board.airport.tz)}</time>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 leading-tight">
+                <span className="text-[15.5px] font-semibold">
+                  {m.other ? (
+                    <>
+                      {kind === 'dep' ? 'To ' : 'From '}
+                      {m.other.city}
+                      {m.other.iata && <span className="ml-1.5 text-[12.5px] font-medium text-muted" translate="no">{m.other.iata}</span>}
+                    </>
+                  ) : (
+                    <span className="font-medium text-muted">{kind === 'dep' ? 'Destination not reported' : 'Origin not reported'}</span>
+                  )}
+                </span>
+                <span className="text-[13px] text-muted">{m.airline?.name ?? 'Airline not identified'}</span>
+                {flying.has(m.icao24) && <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-signal-deep"><LiveDot /> In the air nearby</span>}
               </span>
-              <span className="text-[13px] text-muted">{m.airline?.name ?? 'Airline not identified'}</span>
-            </span>
-            <a
-              href={`https://globe.adsbexchange.com/?icao=${encodeURIComponent(m.icao24)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Follow this aircraft on a flight tracker"
-              className="-mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 pointer-coarse:min-h-10 text-[13px] font-semibold tabular-nums text-ink hover:bg-paper-2"
-              translate="no"
-            >
-              {m.callsign.trim()}
-              <ArrowUpRight aria-hidden="true" className="size-3.5 text-muted" />
-            </a>
-          </li>
-        ))}
+              {opens ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen(callsign.toUpperCase())}
+                  title="See this flight: where it is now and when it was seen"
+                  className="-mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 text-[13px] font-semibold tabular-nums text-ink underline decoration-rule-strong underline-offset-[3px] hover:bg-paper-2 hover:decoration-ink pointer-coarse:min-h-10"
+                  translate="no"
+                >
+                  {callsign}
+                </button>
+              ) : (
+                <a href={`https://globe.adsbexchange.com/?icao=${encodeURIComponent(m.icao24)}`} target="_blank" rel="noopener noreferrer" title="Follow this aircraft on a flight tracker" className="-mr-2 inline-flex min-h-7 items-center gap-1 rounded-full px-2 text-[13px] font-semibold tabular-nums text-ink hover:bg-paper-2 pointer-coarse:min-h-10" translate="no">
+                  {callsign || m.icao24.toUpperCase()}
+                  <ArrowUpRight aria-hidden="true" className="size-3.5 text-muted" />
+                </a>
+              )}
+            </li>
+          )
+        })}
       </ol>
       {list.length > FIRST && (
         <button type="button" onClick={() => setAll((v) => !v)} className="mt-2.5 min-h-9 rounded-full border border-rule-strong px-4 text-[13.5px] font-semibold hover:border-ink">
@@ -643,6 +731,119 @@ function Movements({ kind, list, board }: { kind: 'dep' | 'arr'; list: FlightMov
         </button>
       )}
     </div>
+  )
+}
+
+/* ---------- The timetable, from a schedule provider ---------- */
+
+const SOON = 10
+
+/**
+ * The airport's timetable: what is meant to leave and arrive, from an hour ago onwards. Shown only
+ * when the API has a schedule provider. Each row is the provider's own: a status, a revised time or
+ * a gate appears only where it sent one; "seen" times are ours, from tracking, and say so.
+ */
+function TimetableBoard({ timetable, airport, onOpen }: { timetable: Timetable; airport: Airport; onOpen: (id: string) => void }) {
+  const [tab, setTab] = useState<'dep' | 'arr'>(timetable.departures.length ? 'dep' : 'arr')
+  const both = timetable.departures.length > 0 && timetable.arrivals.length > 0
+  const side = both ? tab : timetable.departures.length ? 'dep' : 'arr'
+  return (
+    <section aria-labelledby="timetable-title">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+        <h2 id="timetable-title" className={H2}>Timetable at {airport.city}</h2>
+        <p className="flex items-center gap-2 text-[13px] text-muted tabular-nums"><LiveDot live={timetable.live && !timetable.stale} /> Updated {ago(timetable.fetchedAt)}</p>
+      </div>
+      <SideTabs value={side} onChange={setTab} label="Timetable" sides={[{ id: 'dep', label: 'Departures', count: timetable.departures.length }, { id: 'arr', label: 'Arrivals', count: timetable.arrivals.length }]} />
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
+        {timetable.departures.length > 0 && <TimetableSide kind="dep" list={timetable.departures} airport={airport} onOpen={onOpen} className={side === 'dep' ? '' : 'max-lg:hidden'} />}
+        {timetable.arrivals.length > 0 && <TimetableSide kind="arr" list={timetable.arrivals} airport={airport} onOpen={onOpen} className={side === 'arr' ? '' : 'max-lg:hidden'} />}
+      </div>
+      <p className="mt-3 text-[12.5px] leading-snug text-muted">
+        Timetable from <a href={timetable.credit.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">{timetable.credit.name}</a>, in {airport.city} time.{' '}
+        {timetable.live
+          ? 'A status or a new time appears where the airport reports one.'
+          : `${timetable.credit.name} has the timetable for this airport but does not follow it live, so times are as planned and may have changed: check with the airline.`}{' '}
+        “Seen” times are from tracking data.
+      </p>
+    </section>
+  )
+}
+
+function TimetableSide({ kind, list, airport, onOpen, className }: { kind: 'dep' | 'arr'; list: ScheduledFlight[]; airport: Airport; onOpen: (id: string) => void; className?: string }) {
+  const [all, setAll] = useState(false)
+  // From an hour ago: what has just gone is still worth a glance; the rest of the past is behind "Show all".
+  const from = Date.now() - 3600000
+  const due = (f: ScheduledFlight) => Date.parse(f.revised ?? f.scheduled ?? '')
+  const upcoming = list.filter((f) => due(f) >= from)
+  const rows = all ? list : (upcoming.length ? upcoming : list).slice(0, SOON)
+  const Icon = kind === 'dep' ? PlaneTakeoff : PlaneLanding
+  return (
+    <div className={`min-w-0 ${className ?? ''}`}>
+      <h3 className="flex items-baseline gap-2.5 border-b-2 border-ink pb-1.5 text-[21px] font-bold tracking-[-0.02em]">
+        <Icon aria-hidden="true" className="size-5 self-center text-signal-deep" strokeWidth={2.25} />
+        {kind === 'dep' ? 'Departures' : 'Arrivals'}
+      </h3>
+      <ol>
+        {rows.map((f) => {
+          const moved = !!f.revised && !!f.scheduled && Math.abs(Date.parse(f.revised) - Date.parse(f.scheduled)) >= 60000
+          const late = delayWords(f.delayMin)
+          const facts = [f.terminal && `Terminal ${f.terminal}`, f.gate && `Gate ${f.gate}`, kind === 'dep' ? f.checkInDesk && `Check-in ${f.checkInDesk}` : f.baggageBelt && `Belt ${f.baggageBelt}`, f.aircraft?.model].filter(Boolean)
+          const id = f.number.toUpperCase().replace(/[^A-Z0-9]/g, '')
+          return (
+            <li key={`${f.number}-${f.scheduled}`} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-b border-rule py-1.5">
+              <span className="leading-tight">
+                {f.scheduled && <time dateTime={f.scheduled} className={`block tabular-nums ${moved ? 'text-[12.5px] text-muted line-through decoration-1' : 'text-[15.5px] font-bold'}`}>{localTime(f.scheduled, airport.tz)}</time>}
+                {moved && <time dateTime={f.revised!} className="block text-[15.5px] font-bold tabular-nums">{localTime(f.revised!, airport.tz)}</time>}
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <span className="text-[15.5px] font-semibold">
+                    {f.other ? <>{kind === 'dep' ? 'To ' : 'From '}{f.other.city}{f.other.iata && <span className="ml-1.5 text-[12.5px] font-medium text-muted" translate="no">{f.other.iata}</span>}</> : <span className="font-medium text-muted">{kind === 'dep' ? 'Destination not given' : 'Origin not given'}</span>}
+                  </span>
+                  <StatusChip status={f.status} />
+                  {late && <span className="text-[12.5px] font-semibold text-signal-deep">{late}</span>}
+                </span>
+                <span className="mt-0.5 block text-[13px] text-muted">
+                  {[f.airline?.name, ...facts].filter(Boolean).join(' · ')}
+                  {f.observedAt && <span className="text-ink"> · Seen {kind === 'dep' ? 'leaving' : 'landing'} {localTime(f.observedAt, airport.tz)}</span>}
+                </span>
+              </span>
+              <button type="button" onClick={() => onOpen(id)} title="See this flight" className="-mr-2 inline-flex min-h-7 items-center rounded-full px-2 text-[13px] font-semibold tabular-nums text-ink underline decoration-rule-strong underline-offset-[3px] hover:bg-paper-2 hover:decoration-ink pointer-coarse:min-h-10" translate="no">
+                {f.number}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      {list.length > rows.length || all ? (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-2.5 min-h-9 rounded-full border border-rule-strong px-4 text-[13.5px] font-semibold hover:border-ink">
+          {all ? 'Show the next few' : `Show all ${list.length}`}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/* ---------- Travel news beside the boards ---------- */
+
+/** The Travel desk's newest headlines from other outlets, each opening its own page here. Left out when there are none. */
+function TravelNews() {
+  const list = useHeadlines('travel', 5)
+  const items = list?.configured ? list.items.slice(0, 4) : []
+  if (items.length < 2) return null
+  return (
+    <section aria-labelledby="travel-news" className="mt-10">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+        <div>
+          <h2 id="travel-news" className={H2}>Travel news</h2>
+          <p className="mt-0.5 text-[14px] text-muted">Airlines, borders and destinations, from other outlets. Not MirrorActu reporting.</p>
+        </div>
+        <TextLink to="/travel" className="text-[14.5px]">All travel news</TextLink>
+      </div>
+      <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+        {items.map((h) => <HeadlineCard key={h.id} h={h} />)}
+      </div>
+    </section>
   )
 }
 
@@ -819,6 +1020,7 @@ function About({ board }: { board: AirportBoard | null }) {
         so a flight that was not picked up is missing, and a destination is shown only when the data includes it.
       </p>
       <div className="flex flex-wrap items-start gap-x-5 gap-y-1.5 text-[14px] lg:flex-col">
+        <TextLink to="/travel">Travel news</TextLink>
         <TextLink to="/live">All live data</TextLink>
         {OFFERS && <Link to="/offers/flights" className="text-muted underline underline-offset-2 hover:text-ink">Advertiser flight offers</Link>}
       </div>

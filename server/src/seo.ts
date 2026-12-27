@@ -15,6 +15,7 @@ import { getCountry } from '../../src/data/geo'
 import { MEDIA_LIST } from '../../src/data/media.generated'
 import { ADVERTISERS, OFFER_CATEGORIES } from '../../src/data/offers'
 import { MIN_FOR_STRUCTURED_DATA, type ReviewSummary, summary as reviewSummary } from './reviews/service'
+import { LIVING_DESKS } from '../../src/data/desks'
 import { DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
 import { cached } from './cache'
 import { config } from './config'
@@ -109,8 +110,10 @@ async function webLinks(desk: string | null, limit = 15): Promise<{ links: Link[
 }
 const WEB_LABEL = 'Latest headlines from other outlets (not MirrorActu reporting)'
 
+/** The desks: the edition's own (content key "categories"), then the living desks it does not list (src/data/desks.ts). */
 async function categories(): Promise<Category[]> {
-  return ((await one<{ data: Category[] }>("SELECT data FROM content WHERE key = 'categories'"))?.data ?? []) as Category[]
+  const own = ((await one<{ data: Category[] }>("SELECT data FROM content WHERE key = 'categories'"))?.data ?? []) as Category[]
+  return [...own, ...LIVING_DESKS.filter((d) => !own.some((c) => c.id === d.id))]
 }
 const stories = (where = '', params: unknown[] = [], limit = 200) =>
   q<StoryRow>(`SELECT id, slug, data, version, updated_at, to_char(story_date, 'YYYY-MM-DD') AS story_date FROM stories WHERE published ${where} ORDER BY story_date DESC, CASE tier WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id LIMIT ${limit}`, params)

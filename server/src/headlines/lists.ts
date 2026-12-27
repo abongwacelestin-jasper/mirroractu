@@ -8,8 +8,8 @@
  *              country where it has them, otherwise the same search. International: GNews's top
  *              headlines in English, with no country.
  *   Desks      One list per desk. World, Business, Tech, Health, Culture (entertainment) and
- *              Sport use GNews's category of the same kind; Africa and Climate, which have none,
- *              use a search (DESK_SEARCH). Worldwide, in English, not per country, to keep
+ *              Sport use GNews's category of the same kind; Africa, Climate and the living desks
+ *              (Travel, Hotels, Lifestyle, Fashion, Beauty), which have none, use a search (DESK_SEARCH). Worldwide, in English, not per country, to keep
  *              requests down.
  *   Kept       Title, link, source name and address, time, language, the outlet's own short
  *              description (trimmed to about 400 characters on a sentence), its picture as a
@@ -173,6 +173,13 @@ export function editionList(code: string, max = 25): ListDef | null {
 export const DESK_SEARCH: Record<string, string> = {
   africa: 'Africa OR African OR "African Union" OR ECOWAS OR "East African Community" OR SADC',
   climate: '"climate change" OR "global warming" OR emissions OR drought OR "extreme weather" OR "renewable energy"',
+  // The living desks (src/data/desks.ts). Words that name the subject in a headline; none that
+  // mostly mean something else there ("designer", "style", "model", "trip").
+  travel: 'travel OR tourism OR tourists OR airline OR airlines OR airport OR visa OR safari OR cruise OR "national park"',
+  hotels: 'hotel OR hotels OR resort OR resorts OR hospitality OR Airbnb OR Marriott OR Hilton OR Accor OR "Radisson"',
+  lifestyle: 'lifestyle OR wellness OR recipe OR recipes OR "interior design" OR parenting OR wellbeing OR "self-care" OR gardening',
+  fashion: 'fashion OR runway OR couture OR streetwear OR menswear OR womenswear OR "red carpet" OR "Fashion Week" OR Vogue',
+  beauty: 'beauty OR skincare OR makeup OR cosmetics OR fragrance OR perfume OR haircare OR "skin care" OR sunscreen',
 }
 
 /** One desk's list: its GNews category, or a search for desks without one. Null for an unknown desk. */

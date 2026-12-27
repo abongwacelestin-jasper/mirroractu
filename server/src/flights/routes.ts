@@ -8,11 +8,15 @@
  *                                         airlines and destinations, with its age and OpenSky's credit
  *   GET /api/v1/flights/fares?from=KGL    cheapest known fares from a listed airport (IATA), or
  *                                         { configured: false, fares: [] } with no fare provider
+ *   GET /api/v1/flights/search?q=WB464    flights seen in the last ten days, by callsign, flight
+ *                                         number, airline or city (&from=HRYR: that airport's first)
+ *   GET /api/v1/flights/flight/:callsign  one flight: where it is now, and when it was seen
  */
 import type { FastifyInstance } from 'fastify'
 
 import { airportList, boardFor } from './engine'
 import { faresFrom } from './fares'
+import { flightDetail, searchFlights } from './flight'
 
 export async function flightsRoutes(app: FastifyInstance) {
   app.get('/flights/airports', async (_req, reply) => {
@@ -35,5 +39,20 @@ export async function flightsRoutes(app: FastifyInstance) {
     if (!answer) return reply.code(404).send({ error: 'Unknown airport.' })
     reply.header('Cache-Control', 'public, max-age=600')
     return answer
+  })
+
+  app.get('/flights/search', async (req, reply) => {
+    const query = (req.query ?? {}) as Record<string, unknown>
+    const from = /^[A-Za-z]{4}$/.test(String(query.from ?? '')) ? String(query.from).toUpperCase() : null
+    reply.header('Cache-Control', 'public, max-age=30')
+    return searchFlights(String(query.q ?? '').slice(0, 40), from)
+  })
+
+  app.get('/flights/flight/:callsign', async (req, reply) => {
+    const callsign = String((req.params as { callsign?: unknown })?.callsign ?? '').toUpperCase()
+    const flight = /^[A-Z0-9]{2,8}$/.test(callsign) ? await flightDetail(callsign) : null
+    if (!flight) return reply.code(404).send({ error: 'Nothing is known about that flight.' })
+    reply.header('Cache-Control', 'public, max-age=30')
+    return flight
   })
 }
