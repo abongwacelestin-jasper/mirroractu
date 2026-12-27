@@ -233,7 +233,40 @@ async function tick() {
   if (row && def) await fetchOne(def, row, slow)
 }
 
+/**
+ * Full texts whose outlet is not (or no longer) on HEADLINES_FULL_TEXT_SOURCES leave the database:
+ * every one when the list is empty, otherwise those whose article address is on no listed domain.
+ * The rows stay (the pages still open, with their excerpts). Run once as the server starts and
+ * with the hourly housekeeping (prune.ts). When anything went, answers cached with a text go too.
+ * Returns how many were emptied. Never throws.
+ */
+export async function purgeUnlistedBodies(): Promise<number> {
+  const domains = fullTextSources()
+  try {
+    // The address's host (no sign-in part, no port), lower case, without www: the same comparison as fullTextAllowed (lists.ts).
+    const host = "regexp_replace(lower(substring(url from '^https?://(?:[^/?#@]*@)?([^/?#:]+)')), '^www\\.', '')"
+    const rows = domains.length
+      ? await q<{ n: string }>(
+          `WITH gone AS (UPDATE headline_items SET body = NULL WHERE body IS NOT NULL AND NOT coalesce(${host} = ANY($1::text[]) OR ${host} LIKE ANY($2::text[]), false) RETURNING 1) SELECT count(*) AS n FROM gone`,
+          // Domains hold only letters, digits, dots and hyphens (fulltext.ts), so none is a LIKE wildcard.
+          [domains, domains.map((d) => `%.${d}`)]
+        )
+      : await q<{ n: string }>('WITH gone AS (UPDATE headline_items SET body = NULL WHERE body IS NOT NULL RETURNING 1) SELECT count(*) AS n FROM gone')
+    const n = Number(rows[0]?.n ?? 0)
+    if (n) {
+      await bump('headlines')
+      log.info(`Headlines: removed the full text of ${n} article(s) whose outlet is not on HEADLINES_FULL_TEXT_SOURCES`)
+    }
+    return n
+  } catch (e) {
+    log.warn('Headlines: could not remove full texts of unlisted outlets', (e as Error)?.message ?? e)
+    return 0
+  }
+}
+
 export async function startHeadlines() {
+  // Before anything else, and even with the headlines off: a text kept for an outlet since taken off the list goes now.
+  await purgeUnlistedBodies()
   if (!config.headlines.on) return log.info('Headlines: off (HEADLINES=off)')
   if (!config.leads.gnews.apiKey) return log.info('Headlines: not connected (GNEWS_API_KEY is not set). Nothing is fetched and the panel is hidden.')
   await ensureRows()
@@ -426,7 +459,8 @@ export type ItemAnswer = {
 /** Everything about one headline we may show: what the outlet published about it, never its text. Null: no such headline (any more). */
 export async function headlineItem(id: string): Promise<ItemAnswer | null> {
   if (!headlinesOn() || !isItemId(id)) return null
-  return cached('headlines', `item:${id}:${imagesOn() ? 1 : 0}`, 60, async () => {
+  // The list of full-text outlets is part of the key: a changed list never meets an answer cached under the old one.
+  return cached('headlines', `item:${id}:${imagesOn() ? 1 : 0}:${fullTextSources().join(',')}`, 60, async () => {
     const item = await findItem(id)
     if (!item) return null
     const images = imagesOn()

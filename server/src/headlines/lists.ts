@@ -28,6 +28,7 @@
 import { COUNTRIES } from '../../../src/data/geo'
 import { GNewsArticle, GNewsCategory, GNewsRequest, gnewsCountryRequest } from '../leads/gnews'
 import { linkHash } from '../leads/newsdata'
+import { fullTextDomainProblem } from './fulltext'
 import { ALWAYS_BLOCKED, GAMBLING } from '../webtrends/engine'
 
 export const CREDIT = { name: 'GNews', url: 'https://gnews.io' }
@@ -175,7 +176,8 @@ const hostOf = (url: string | null | undefined) => {
  */
 export function fullTextAllowed(url: string | null | undefined, allowed: string[]): boolean {
   const host = hostOf(url)
-  return !!host && allowed.some((d) => host === d || host.endsWith(`.${d}`))
+  // A public suffix or a shared platform never counts, even if a caller passes one (fulltext.ts; config.ts already refuses them).
+  return !!host && allowed.some((d) => !fullTextDomainProblem(d) && (host === d || host.endsWith(`.${d}`)))
 }
 
 /**

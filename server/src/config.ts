@@ -193,6 +193,8 @@
  *                         with real advertisers.                         (true, false in production)
  *   LOG_LEVEL             fatal | error | warn | info | debug                 (info in production, warn otherwise)
  */
+import { fullTextDomains } from './headlines/fulltext'
+
 const env = process.env
 
 const int = (name: string, fallback: number, min = 1) => {
@@ -339,7 +341,9 @@ export const config = {
      * Outlets whose articles may be shown in full on /news/<id>: their domains, lower case, without
      * www. Empty (the default): no article's text is kept or shown, only the short excerpt.
      */
-    fullText: (env.HEADLINES_FULL_TEXT_SOURCES ?? '').split(',').map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter((s) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s)).slice(0, 200),
+    fullText: fullTextDomains(env.HEADLINES_FULL_TEXT_SOURCES).allowed,
+    /** Entries of HEADLINES_FULL_TEXT_SOURCES that were refused (a public suffix, a shared platform, not a domain), with why. Logged at start. */
+    fullTextRefused: fullTextDomains(env.HEADLINES_FULL_TEXT_SOURCES).refused,
     /** Days an article's full text is kept after its headline was last seen in a list. */
     fullTextDays: int('HEADLINES_FULL_TEXT_DAYS', 30, 1),
   },
@@ -408,6 +412,9 @@ export const config = {
 
 export function checkConfig() {
   const problems: string[] = []
+  // Never fatal: a refused entry only means that outlet's articles stay as excerpts.
+  for (const r of config.headlines.fullTextRefused) console.warn(`HEADLINES_FULL_TEXT_SOURCES: "${r.entry}" is ignored: ${r.why}.`)
+  if (config.headlines.fullText.length) console.log(`Headlines: articles shown in full for ${config.headlines.fullText.length} listed outlet domain(s): ${config.headlines.fullText.join(', ')}`)
   if (!config.databaseUrl) problems.push('DATABASE_URL is not set')
   if (config.production && !env.SITE_ORIGIN) problems.push('SITE_ORIGIN must be set in production')
   if (config.production && config.analyticsSalt.length < 16) problems.push('ANALYTICS_SALT must be set (16+ characters) in production')

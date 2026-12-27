@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { checkDetails } from './check-details'
+import { fullTextDomainProblem, fullTextDomains } from './fulltext'
 import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './search'
 import { gnewsSearchQuery } from './engine'
 import { indexNowBody } from '../indexnow'
@@ -147,6 +148,16 @@ assert.ok(oneLong.length <= DESCRIPTION_MAX && oneLong.endsWith('…'), 'no sent
   assert.equal(full[2].body, null, 'cut by the feed: nothing, the excerpt stands')
   assert.equal(parseGNews({ articles: [art('e', 'An article with its opening text', 'https://e.example/a', { content: long })] }, { content: 500 }).articles[0].contentComplete, false, 'cut by our own limit')
   assert.ok(fullTextAllowed('https://news.e.example/x', ['e.example']) && !fullTextAllowed('https://note.example/x', ['e.example']) && !fullTextAllowed('https://e.example.evil.test/x', ['e.example']) && !fullTextAllowed('not a link', ['e.example']))
+  // The list itself: one outlet per entry, never an address many publishers share.
+  for (const shared of ['substack.com', 'blogspot.com', 'wordpress.com', 'medium.com', 'co.uk', 'com.ng', 'org.za', 'ac.ke', 'com', 'msn.com', 'https://www.Medium.com/', '10.0.0.1', 'not a domain', '*.example.com', '']) assert.ok(fullTextDomainProblem(shared), `${shared || '(empty)'} must be refused`)
+  for (const one of ['example.com', 'news.example.org', 'someone.substack.com', 'theeastafrican.co.ke', 'https://www.example.co.uk/news']) assert.equal(fullTextDomainProblem(one), null, `${one} is one outlet`)
+  const sorted = fullTextDomains(' Example.com, https://www.example.co.uk/x ,substack.com, co.uk,example.com,, someone.substack.com')
+  assert.deepEqual(sorted.allowed, ['example.com', 'example.co.uk', 'someone.substack.com'])
+  assert.deepEqual(sorted.refused.map((r) => r.entry), ['substack.com', 'co.uk'])
+  assert.deepEqual(fullTextDomains(undefined), { allowed: [], refused: [] })
+  // Even handed a shared address directly, nothing under it is allowed.
+  assert.ok(!fullTextAllowed('https://anyone.substack.com/p/x', ['substack.com']) && !fullTextAllowed('https://www.bbc.co.uk/news/1', ['co.uk']) && fullTextAllowed('https://someone.substack.com/p/x', ['someone.substack.com']))
+  assert.equal(toItems(parsedFull, [], 'KE', ['example'])[0].body, undefined, 'a bare suffix lists nobody')
   assert.equal(bodyOf(long, { complete: false }), null)
   assert.equal(bodyOf('Too short.', { complete: true }), null)
   assert.ok(!bodyOf(`A headline of its own\n\n${long}`, { title: 'A headline of its own', complete: true })!.startsWith('A headline'))
