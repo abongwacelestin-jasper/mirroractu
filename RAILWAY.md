@@ -333,6 +333,9 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `MAIL_NEWSROOM_TO` | No | administrators | Who hears about new corrections and enquiries |
 | `MAIL_POSTAL_ADDRESS` | Before sending newsletters | | Publisher's postal address in the newsletter footer |
 | `RESEND_WEBHOOK_SECRET` | Recommended | | Signing secret of the Resend webhook |
+| `SECURITY_ALERTS` | No | on with email | `off` stops security alert emails to administrators (they stay on the dashboard's Security page) |
+| `SECURITY_ALERT_TO` | No | administrators | Who gets security alerts, comma separated |
+| `SECURITY_DIGEST` | No | off | `on` sends a daily security summary at `SECURITY_DIGEST_HOUR` (UTC, default 6) |
 | `RATES_URL` | No | open.er-api.com | Exchange-rate source, or `off` |
 | `NODE_ENV` | Yes | | `production` |
 | `PORT` | Yes on Railway | `4000` | Port to listen on |

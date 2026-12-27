@@ -545,6 +545,35 @@ export function passwordChanged(s: Site, desk: string, o: { name: string; at: Da
   }
 }
 
+/**
+ * A security alert or the daily security summary, for administrators (server/src/security/alerts.ts).
+ * Every value is plain text and is escaped here. Callers pass networks cut to their range, never
+ * a full address, and nothing secret.
+ */
+export function securityAlert(s: Site, desk: string, o: { kicker: string; title: string; summary: string; facts: [string, string][]; advice: string[]; at: Date }): Mail {
+  const when = o.at.toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC'
+  const why = 'You are getting this because you are an administrator of MirrorActu. At most one email an hour is sent for each kind of alert. SECURITY_ALERTS=off in the API settings stops them.'
+  const rows: [string, string][] = [['When', when], ...o.facts]
+  const page = `${desk.replace(/\/$/, '')}/security`
+  return {
+    subject: `MirrorActu security: ${o.title}`,
+    html: frame({
+      site: s,
+      preheader: o.summary,
+      why,
+      stamp: 'Security',
+      body:
+        kicker(o.kicker) +
+        h1(esc(o.title)) +
+        p(esc(o.summary)) +
+        facts(rows.map(([k, v]) => [k, esc(v)])) +
+        (o.advice.length ? h2('What to do') + o.advice.map((a) => p(esc(a))).join('') : '') +
+        button(page, 'Open the Security page'),
+    }),
+    text: plain([o.title, '', o.summary, '', ...rows.map(([k, v]) => `${k}: ${v}`), ...(o.advice.length ? ['', 'What to do:', ...o.advice.map((a) => `- ${a}`)] : []), '', `Security page: ${page}`], why),
+  }
+}
+
 /** The second step of staff sign-in: the code to type after the password (server/src/staffCode.ts). */
 export function staffSignInCode(s: Site, desk: string, o: { name: string; code: string; minutes: number }): Mail {
   const why = 'You are getting this because the right password was just given for your MirrorActu dashboard account. We send a code every time, so a password alone never opens the dashboard.'

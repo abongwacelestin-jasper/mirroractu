@@ -810,8 +810,10 @@ export function Staff() {
 
 /* ---------- Audit ---------- */
 
-const ACTION: Record<string, string> = {
+export const ACTION: Record<string, string> = {
   login: 'Signed in', 'login.failed': 'Failed sign-in', 'login.code.sent': 'Was emailed a sign-in code', 'login.code.failed': 'Typed a wrong sign-in code', 'login.code.send_failed': 'Sign-in code could not be emailed', 'password.changed': 'Changed their password',
+  'login.new_device': 'Signed in from a new device', 'login.new_country': 'Signed in from a new country',
+  'security.block': 'Blocked a network', 'security.unblock': 'Unblocked a network',
   'story.created': 'Created a story', 'story.updated': 'Edited a story', 'story.deleted': 'Deleted a story',
   'wire.posted': 'Filed to the wire', 'wire.deleted': 'Removed a wire update', 'correction.updated': 'Updated a correction',
   'subscribers.exported': 'Exported subscribers', 'user.created': 'Added a member of staff', 'user.updated': 'Changed a staff account',
@@ -823,7 +825,7 @@ export function Audit() {
   const { data, error } = useLoad<{ entries: { id: number; at: string; action: string; target: string | null; detail: any; user_name: string | null }[] }>('/admin/audit', ['audit', 'staff', 'inbox', 'subscribers', 'mail', 'engine', 'content', 'wire.changed'])
   const [filter, setFilter] = useState<'all' | 'content' | 'access'>('all')
   if (error) return <Notice kind="error">{error}</Notice>
-  const access = (a: string) => /^(login|password|user)/.test(a)
+  const access = (a: string) => /^(login|password|user|security)/.test(a)
   const list = (data?.entries ?? []).filter((e) => filter === 'all' || (filter === 'access') === access(e.action))
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -834,8 +836,8 @@ export function Audit() {
             {list.map((e) => (
               <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 border-t border-rule px-4 py-3 first:border-t-0 sm:px-5">
                 <span className="min-w-0">
-                  <span className="block text-[14.5px]"><b className="font-semibold">{e.user_name ?? 'System'}</b> · {ACTION[e.action] ?? e.action}{e.action === 'login.failed' && <Pill tone="warn" className="ml-2">Check</Pill>}</span>
-                  <span className="block truncate text-[13px] text-muted">{e.detail?.headline ?? e.detail?.text ?? e.detail?.email ?? e.target ?? ''}</span>
+                  <span className="block text-[14.5px]"><b className="font-semibold">{e.user_name ?? 'System'}</b> · {ACTION[e.action] ?? e.action}{(e.action === 'login.failed' || e.action.startsWith('login.new')) && <Pill tone="warn" className="ml-2">Check</Pill>}</span>
+                  <span className="block truncate text-[13px] text-muted">{e.detail?.headline ?? e.detail?.text ?? e.detail?.email ?? ([e.detail?.device, e.detail?.country, e.detail?.network].filter(Boolean).join(' · ') || (e.target ?? ''))}</span>
                 </span>
                 <span className="whitespace-nowrap text-right text-[12px] tabular-nums text-muted">{when(e.at)}</span>
               </li>
