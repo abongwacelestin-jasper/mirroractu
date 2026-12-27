@@ -221,5 +221,69 @@ for (const odd of ['\u0149', 'kenya\u02BC', '\u02B9\u02BB\u02BC\u02BD\u02C8\u02D
   assert.ok(C.memorySize() <= C.MEMORY_MAX, `memory cache holds ${C.memorySize()}`)
 }
 
+// The engine's start-up (engine.ts, ensureRows): new lists first, unfetched lists brought forward, and
+// the living desks' stored headlines put through the guard (guard.ts). Database only.
+{
+  const hotel = { title: '13-yr-old girl lured on pretext of lift, raped in Ludhiana hotel; 1 held, second on the run', url: `https://ht.example/${run}/ludhiana`, source: { name: 'Hindustan Times', url: null }, description: 'The arrested accused has been identified.' }
+  const good = { title: 'Hotels check in a holiday surge as demand runs hot', url: `https://et.example/${run}/surge`, source: { name: 'Economic Times', url: null }, description: 'Hotel chains across India are reporting strong leisure demand.' }
+  const plane = { title: 'Pilot uninjured after plane veers off runway at east San Jose airport', url: `https://mn.example/${run}/plane`, source: { name: 'The Mercury News', url: null }, description: null }
+  const worldStory = { title: 'Police arrest three after hotel shooting', url: `https://w.example/${run}/shooting`, source: { name: 'World Outlet', url: null }, description: 'Three people were arrested on Saturday.' }
+  await q('DELETE FROM headline_lists')
+  // An older deploy's lists: fetched, and not due for hours. Hotels and Fashion hold a wrong story each; World holds a crime story, rightly.
+  await q(
+    `INSERT INTO headline_lists (key, items, status, fetched_at, next_at) VALUES
+       ('ed:INT', '[]', 'ok', now(), now() + interval '3 hours'),
+       ('desk:world', $1::jsonb, 'ok', now(), now() + interval '3 hours'),
+       ('desk:hotels', $2::jsonb, 'ok', now(), now() + interval '3 hours'),
+       ('desk:fashion', $3::jsonb, 'ok', now(), now() + interval '3 hours'),
+       ('desk:beauty', '[]', 'error', NULL, now() + interval '5 hours')`,
+    [JSON.stringify([worldStory]), JSON.stringify([hotel, good]), JSON.stringify([plane])]
+  )
+  const L = await import('./lists')
+  const item = (i: { title: string; url: string; description: string | null; source: { name: string } }, lists: string[]) =>
+    q('INSERT INTO headline_items (id, url, title, description, source_name, lists) VALUES ($1, $2, $3, $4, $5, $6)', [L.itemId(i.url), i.url, i.title, i.description, i.source.name, lists])
+  await item(hotel, ['desk:hotels', 'ed:IN'])
+  await item(good, ['desk:hotels'])
+  await item(plane, ['desk:fashion'])
+  await item(worldStory, ['desk:world'])
+  await E.ensureRows()
+  const rows = await q<{ key: string; n: number; due_s: number; fetched: boolean }>('SELECT key, jsonb_array_length(items) AS n, extract(epoch FROM next_at - now())::int AS due_s, fetched_at IS NOT NULL AS fetched FROM headline_lists')
+  const by = new Map(rows.map((r) => [r.key, r]))
+  assert.equal(rows.length, L.allLists().length, 'every list has its row')
+  // Lists that were not there: numbered among themselves, 20 seconds apart, whatever their place in the whole list.
+  const fresh = rows.filter((r) => !['ed:INT', 'desk:world', 'desk:hotels', 'desk:fashion', 'desk:beauty'].includes(r.key))
+  assert.ok(Math.min(...fresh.map((r) => r.due_s)) <= 20, 'the first new list is due within 20 seconds')
+  assert.ok(Math.max(...fresh.map((r) => r.due_s)) <= fresh.length * 20, 'the last new list is due after only the new ones before it')
+  assert.ok(by.get('desk:travel')!.due_s <= fresh.length * 20)
+  // A list that never had an answer does not sit out its backoff across a restart.
+  assert.ok(by.get('desk:beauty')!.due_s <= rows.length * 20, `the unfetched list is due soon (${by.get('desk:beauty')!.due_s}s)`)
+  // The guard: the wrong stories leave the Hotels and Fashion lists, and those lists are fetched again soon.
+  const hotels = (await one<{ items: { title: string }[] }>("SELECT items FROM headline_lists WHERE key = 'desk:hotels'"))!.items
+  assert.deepEqual(hotels.map((i) => i.title), [good.title])
+  assert.equal(by.get('desk:fashion')!.n, 0)
+  assert.ok(by.get('desk:hotels')!.due_s <= 60 && by.get('desk:fashion')!.due_s <= 60, 'guarded lists that lost a headline are due within a minute')
+  assert.ok(by.get('desk:hotels')!.fetched, 'the list keeps its age')
+  // Other lists are untouched: World keeps its crime story and its turn.
+  assert.equal(by.get('desk:world')!.n, 1)
+  assert.ok(by.get('desk:world')!.due_s > 2 * 3600)
+  assert.ok(by.get('ed:INT')!.due_s > 2 * 3600)
+  // The refused headlines are no longer filed under the desk; they stay in their other lists, and their pages stay.
+  const listsOf = async (i: { url: string }) => (await one<{ lists: string[] }>('SELECT lists FROM headline_items WHERE id = $1', [L.itemId(i.url)]))!.lists
+  assert.deepEqual(await listsOf(hotel), ['ed:IN'])
+  assert.deepEqual(await listsOf(plane), [])
+  assert.deepEqual(await listsOf(good), ['desk:hotels'])
+  assert.deepEqual(await listsOf(worldStory), ['desk:world'])
+  // As served: Hotels without the crime story; a desk with nothing left answers as one with no headlines.
+  assert.deepEqual((await E.headlines(null, 'hotels', 10, { hurry: false })).items.map((i) => i.title), [good.title])
+  assert.deepEqual((await E.headlines(null, 'fashion', 10, { hurry: false })).items, [])
+  const tops = await E.deskTops()
+  assert.deepEqual(tops.desks.hotels.items.map((i) => i.title), [good.title])
+  assert.equal(tops.desks.fashion, undefined, 'a desk with nothing fit to show is left out of the desk grid, as before its first fetch')
+  // A second start changes nothing more.
+  assert.equal(await E.guardStored(), 0)
+  await q('DELETE FROM headline_lists')
+  await q('DELETE FROM headline_items WHERE id = ANY($1)', [[hotel, good, plane, worldStory].map((i) => L.itemId(i.url))])
+}
+
 await pool.end()
 console.log(`Search check passed (unaccent ${has.has('unaccent') ? 'on' : 'off'}, pg_trgm ${has.has('pg_trgm') ? 'on' : 'off'}).`)

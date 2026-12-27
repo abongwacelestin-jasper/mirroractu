@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 
 import { config } from '../config'
-import { parseGNews, gnewsParams } from '../leads/gnews'
+import { parseGNews, gnewsError, gnewsParams } from '../leads/gnews'
 import { budgetLeft } from '../leads/usage'
 import { perRound } from '../leads/engine'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -20,8 +20,9 @@ import { fullTextDomainProblem, fullTextDomains } from './fulltext'
 import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './search'
 import { gnewsSearchQuery } from './engine'
 import { indexNowBody } from '../indexnow'
-import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
-import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf, bodyOf, fullTextAllowed } from './lists'
+import { DESK_IDLE_S, FIRST_RETRY_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, queryRefused, sameEvent } from './engine'
+import { GUARDED_DESKS, deskAccepts, deskVerdict, guardItems } from './guard'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, DESK_SEARCH, LIST_MAX, allLists, deskList, plainQuery, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf, bodyOf, fullTextAllowed } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -238,6 +239,213 @@ for (const d of ['climate', 'africa', 'travel', 'hotels', 'lifestyle', 'fashion'
   assert.equal(p.get('lang'), 'en')
   assert.equal(p.get('sortby'), 'publishedAt')
   assert.equal(p.get('in'), 'title', `${d}: titles only`)
+}
+
+// ---------- The living desks: their searches ----------
+// GNews's syntax (gnews.io/docs/query-syntax): capital AND, OR, NOT; a phrase in quotes; any word
+// with a character other than a letter or a digit must be quoted; every bracket closed; NOT before
+// each word or phrase to leave out; 200 characters at most.
+const LIVING = ['travel', 'hotels', 'lifestyle', 'fashion', 'beauty']
+assert.deepEqual(GUARDED_DESKS.slice().sort(), LIVING.slice().sort(), 'the guard covers the five living desks and nothing else')
+for (const d of LIVING) {
+  const query = DESK_SEARCH[d]
+  assert.ok(query.length <= 190, `${d}: ${query.length} characters; kept under 190 of GNews's 200`)
+  assert.equal(query, query.trim().replace(/\s+/g, ' '), `${d}: single spaces only`)
+  assert.equal((query.match(/"/g) ?? []).length % 2, 0, `${d}: every quote closed`)
+  // One bracketed group of subjects, then only NOT terms.
+  const shape = query.match(/^\((.+)\)((?: NOT (?:"[^"]+"|[A-Za-z0-9]+))+)$/)
+  assert.ok(shape, `${d}: (a OR b …) NOT x NOT y`)
+  assert.ok(!/[()]/.test(shape![1]), `${d}: one pair of brackets`)
+  const term = /^(?:"[A-Za-z0-9]+(?: [A-Za-z0-9]+)+"|[A-Za-z0-9]+)$/
+  const subjects = shape![1].split(' OR ')
+  assert.ok(subjects.length >= 8, `${d}: several subject words`)
+  for (const t of subjects) {
+    assert.ok(term.test(t), `${d}: "${t}" is a word of letters and digits, or a quoted phrase of them`)
+    assert.ok(!/^(AND|OR|NOT)$/i.test(t), `${d}: no stray operator`)
+  }
+  const nots = shape![2].trim().split(/ ?NOT /).filter(Boolean)
+  assert.ok(nots.length >= 4, `${d}: its false friends are named`)
+  for (const t of nots) assert.ok(term.test(t), `${d}: NOT "${t}"`)
+  assert.equal(new Set([...subjects, ...nots].map((t) => t.toLowerCase())).size, subjects.length + nots.length, `${d}: no word twice`)
+  // Without its NOT words (what is asked if GNews refuses the search): the subjects alone.
+  assert.equal(plainQuery(query), shape![1])
+  assert.equal(gnewsParams(deskList(d)!.request).get('q'), query)
+  // Every subject word of the search is a subject for the guard too, or the desk would refuse its own answers.
+  for (const t of subjects) assert.ok(deskAccepts(d, { title: `Report: ${t.replace(/"/g, '')} trends for 2027` }), `${d}: the guard knows "${t}"`)
+}
+// The words that brought the wrong stories in are gone as subjects.
+assert.ok(!/\brunway\b/i.test(DESK_SEARCH.fashion), 'fashion: no "runway" (planes veer off them)')
+assert.ok(!/(^|[( ])hotel( |$)/.test(DESK_SEARCH.hotels.replace(/"[^"]+"/g, '')), 'hotels: no bare "hotel" (the scene of a crime)')
+assert.ok(!/(^|[( ])(airport|cruise)( |$)/.test(DESK_SEARCH.travel.replace(/"[^"]+"/g, '')), 'travel: no bare "airport" or "cruise"')
+assert.equal(plainQuery(DESK_SEARCH.africa), null, 'a search without NOT words has no simpler form')
+assert.equal(plainQuery('(a OR "b c") NOT x NOT "y z"'), 'a OR "b c"')
+// Only a 400 about the request counts as a refused search: not the key, the quota or GNews being down.
+assert.ok(queryRefused(gnewsError(400, { errors: { q: 'Syntax error' } })))
+assert.ok(!queryRefused(gnewsError(400, { errors: ['You did not provide an API key.'] })))
+assert.ok(!queryRefused(gnewsError(403, { errors: ['You have reached your request limit for today'] })))
+assert.ok(!queryRefused(gnewsError(429, { errors: ['Too many requests'] })))
+assert.ok(!queryRefused(gnewsError(503, null)))
+assert.ok(!queryRefused(new Error('The operation was aborted due to timeout')))
+assert.ok(FIRST_RETRY_S < 600, 'a list with nothing yet is retried sooner than ten minutes')
+
+// ---------- The living desks: the relevance guard (guard.ts) ----------
+// Titles and descriptions as they were on the live desks on 27 December 2026, minutes after the desks went live.
+const refused: Record<string, [string, string?][]> = {
+  hotels: [
+    ['13-yr-old girl lured on pretext of lift, raped in Ludhiana hotel; 1 held, second on the run', 'The arrested accused has been identified as Honey Chauhan'],
+    ['Minor girl gangraped in Ludhiana hotel, one held', 'The police have arrested Honey Chauhan, while efforts are underway to trace'],
+    ['New York man found with 70 pounds of weed at Charlottesville hotel gets 21 months'],
+    ['Gavin Newsom’s Press Office Posts Weird AI Video of Him Replacing Trump in Home Alone 2 Hotel Cameo, Even Though He Signed Deepfake Crackdowns'],
+    ['Tourist found dead in luxury hotel room in Bali'],
+    ['Union calls strike a last resort as talks stall'],
+    ['Paris Hilton shares family Christmas photos'],
+    ['Fire at five-star hotel injures 12 guests'],
+    ['Students protest over hostel fees'],
+  ],
+  fashion: [
+    ['Pilot uninjured after plane veers off runway at east San Jose airport', 'The pilot, who was the sole occupant, was uninjured and able to self-extricate'],
+    ['Plane carrying 185 people in near miss with delivery van on runway', 'A delivery van came within 22.5 metres of a passenger plane'],
+    ['SJ: Propeller Plane Overshoots Runway On Landing At Reid-Hillview County Airport'],
+    ['George Kittle kicks off new ‘Harry Potter’ series with teammates in iconic fashion', '49ers star George Kittle partnered with HBO to treat teammates'],
+    ['City win the derby in dramatic fashion'],
+    ['Vinyl records are back in vogue'],
+    ['Kremlin rolls out the red carpet for visiting delegation'],
+    ['Gates shut for devotees, red carpet for VIPs at Tirumala, alleges YSRCP'],
+    ['Bills beat Broncos in dramatic fashion, close in on AFC\'s No.1 seed'],
+    ['Delta plane slides off the runway at Minnesota airport'],
+    ['New runway opens at Kigali airport'],
+    ['Model town planned for 20,000 residents'],
+  ],
+  beauty: [
+    ['Christmas Day tragedy as ‘human remains’ wash up at popular beauty spot', 'Inquiries are ongoing to establish the identity of the deceased'],
+    ['Tragedy as body found on shoreline at popular beauty spot', 'A police investigation is under way'],
+    ['Salah scores a beauty as Liverpool go top'],
+    ['The beauty of the Rwandan hills in the dry season'],
+    ['Miss Universe: the beauty queen who became a senator'],
+    ['Selectors question the make-up of the squad'],
+    ['Serum Institute to supply 10 million vaccine doses'],
+    ['Darlington shoplifter admits Boots and Perfume Shop thefts'],
+    ['Black beauty spotted in the wild'],
+  ],
+  travel: [
+    ['Beirut airport suspends flights amid Hezbollah blockade', 'Beirut airport suspends flights as Hezbollah supporters block roads'],
+    ['KCCI condoles death of 4 tourists in Highway mishap, 3 in Tulail avalanche'],
+    ['Brady Tkachuk scores for 500th NHL point, Panthers cruise past Lightning', 'Matthew Tkachuk has three assists for Florida'],
+    ['Houthi Cruise Missile Attack On Riyadh Kills Two Women, Injures 24'],
+    ['Indian family affected by Riyadh airport attack returns home after treatment'],
+    ['Pilot uninjured after plane veers off runway at east San Jose airport'],
+    ['Tom Cruise confirms a new Mission: Impossible'],
+    ['Visa shares rise after quarterly earnings beat'],
+    ['US tightens H-1B visa rules for tech workers'],
+    ['Arsenal travel to Anfield without their captain', 'The Premier League leaders are missing three players'],
+    ['Tourist bus crash on mountain road'],
+  ],
+  lifestyle: [
+    ['Police investigating after man found dead during a wellbeing check', 'Police in New London are investigating after a man was found dead'],
+    ['Dear Annie: Wife thinks bachelor parties are a recipe for disaster. Why am I denied this?'],
+    ['One-Day Flash Sale: Up to 25% Off Ivermectin and Other Wellness Products Our Readers Bought Most', '(Note: Thank you for supporting businesses like the one presenting a sponsored message below'],
+    ['Minister faces lifestyle audit over undeclared properties'],
+    ['Cooking gas prices rise again in Nairobi'],
+    ['Officers carry out wellness check, find two bodies'],
+    ['More Than 400 Wellness Brands Gather in Haikou, Tapping into Hainan FTP Opportunities', 'HAIKOU, China, Dec. 26, 2026 /PRNewswire/ -- A report from the Hainan International Media Center'],
+  ],
+}
+const accepted: Record<string, [string, string?][]> = {
+  hotels: [
+    ['Hotels check in a holiday surge as demand runs hot', 'Hotel chains across India are reporting strong leisure demand'],
+    ['Where to Stay in Phuket in 2027 for Your Family Holiday: Discover Phuket Marriott Resort & Spa, Merlin Beach'],
+    ['California Airbnb offers overnight stays with 13 golden retrievers near Joshua Tree'],
+    ['Maldives rolls back Christmas restrictions after US criticism: Tourism ministry says resorts can continue New Year festivities'],
+    ['NUSTAR Resort Cebu’s Sto. Niño Garden Offers a Moment of Reflection Amid Sinulog Festivities'],
+    ['Accor to open 30 properties across East Africa by 2028'],
+    ['New hotel opens on Lake Kivu with 120 rooms'],
+    ['Hotel group reports record occupancy for December'],
+    ['Review: a boutique hotel in Zanzibar’s Stone Town'],
+    ['Hospitality sector adds 4,000 jobs in Rwanda'],
+  ],
+  fashion: [
+    ['Best Boxing Day fashion deals in Canada 2026', 'Shop the best Boxing Day fashion deals in Canada, from Aritzia loungewear'],
+    ['Eastbourne menswear business attracts attention from famous faces'],
+    ['Estonian fashion designer collaborates with painter to make Venice Biennale collection'],
+    ['The silver dollar: why 50-plus influencers are fashion and beauty’s hottest ticket'],
+    ['Paris Fashion Week: five collections everyone is talking about'],
+    ['Dior names new creative director'],
+    ['Lagos designers bring Ankara to the Milan runway show'],
+    ['Met Gala 2027 theme announced'],
+    ['The best dressed stars on the red carpet at the Golden Globes'],
+    ['Margot Robbie’s stylist on a year of red carpet looks'],
+  ],
+  beauty: [
+    ['From Tinted Sunscreens To Peptide Lip Balms: Indie Beauty Trends That Defined 2026'],
+    ['Winter-proof your beauty routine', 'Dry skin solutions: Dermatologist shares expert tips on winter make up application'],
+    ['Best Boxing Day beauty deals worth adding to cart now', 'Shop the best Boxing Day beauty deals in Canada, from Dyson hair tools and CeraVe skincare'],
+    ['Jahn promises Indian beauty. Does its range reflect India?'],
+    ['Aaron Taylor-Johnson Spent Four Hours Putting on His \'Werwulf\' Makeup'],
+    ['L’Oréal buys a Kenyan haircare brand'],
+    ['The five fragrances perfumers wear themselves'],
+    ['Does SPF 100 sunscreen protect better? What dermatologists say'],
+    ['A beauty brand built on shea butter goes global'],
+  ],
+  travel: [
+    ['Thailand targets $108 billion tourism revenue in 2027', 'Thailand targets 2027 tourism revenue of 2.82 trillion baht'],
+    ['Tourists face steep surcharge in Italy amid crackdown on overtourism'],
+    ['How Much Southwest Airlines\' New 34-36-Inch Assigned Seats Cost On A Typical Flight'],
+    ['Snow disrupts Japan air travel, over 200 flights scrapped', 'Heavy snow in Japan forced airlines to cancel more than 200 flights'],
+    ['Post-Christmas travel rush underway as winter storms threaten flight delays'],
+    ['Keralam looks to give toddy a new lease of life through tourism'],
+    ['Rwanda and Ghana agree visa-free travel'],
+    ['RwandAir adds a new route to Paris; airline to fly three times a week'],
+    ['The 20 destinations to visit in 2027'],
+    ['New cruise ship to call at Mombasa from March'],
+  ],
+  lifestyle: [
+    ['9 Wellness Trends That Shaped India in 2026', 'From running and social sports to gut health and mental healthcare'],
+    ['3 recipes for your leftover Christmas ham'],
+    ['Nita Ambani’s parenting lesson: ‘Don’t fill your children’s days with packed schedules’'],
+    ['A Practical Overview of Survival Gardening for Beginners'],
+    ['Throwing A New Year\'s Eve Party? Batch Make These Cocktail Recipes To Ensure The Party Doesn\'t Stop'],
+    ['From sugar swaps to patient parenting: 13 wellness hacks that changed our lives in 2026'],
+    ['Interior design trends for 2027: warm woods and curved sofas'],
+    ['Why your wellbeing improves when you garden'],
+    ['A recipe for the perfect jollof rice'],
+  ],
+}
+for (const d of LIVING) {
+  for (const [title, description] of refused[d]) assert.ok(!deskAccepts(d, { title, description }), `${d} must refuse: ${title} (${JSON.stringify(deskVerdict(d, { title, description }))})`)
+  for (const [title, description] of accepted[d]) assert.ok(deskAccepts(d, { title, description }), `${d} must keep: ${title} (${JSON.stringify(deskVerdict(d, { title, description }))})`)
+}
+// The two headlines that led the Hotels and Fashion desks, and why each is refused.
+assert.deepEqual(deskVerdict('hotels', { title: refused.hotels[0][0] }), { ok: false, why: 'excluded', term: 'lured' })
+assert.deepEqual(deskVerdict('fashion', { title: refused.fashion[0][0] }), { ok: false, why: 'excluded', term: 'uninjured' })
+// Each alone is enough: the crime words, and (were they not there) the missing subject.
+assert.equal(deskVerdict('hotels', { title: 'Home Alone 2 Hotel Cameo' }).why, 'off-topic')
+assert.equal(deskVerdict('fashion', { title: 'New runway opens at Kigali airstrip' }).why, 'excluded')
+assert.equal(deskVerdict('fashion', { title: 'Runway resurfacing to close for a week' }).why, 'off-topic')
+// A distressing word in the outlet's description refuses it too; the subject must be in the title itself.
+assert.ok(!deskAccepts('hotels', { title: 'Resort closes its doors', description: 'Police said two guests were killed.' }))
+assert.ok(!deskAccepts('beauty', { title: 'What we learned this year', description: 'A look at skincare and beauty.' }))
+// Whole words only: grape, skills, Robbie, blazer, seaweed, deadline and terroir are not crimes.
+for (const title of ['Grape seed skincare: does it work?', 'Makeup skills every beginner needs', 'The blazer is back: beauty looks to match', 'Seaweed serums and the deadline for the new SPF rules'])
+  assert.ok(deskAccepts('beauty', { title }), `beauty must keep: ${title}`)
+// Other desks and the editions are not guarded.
+assert.deepEqual(deskVerdict('world', { title: 'Police arrest three after hotel shooting' }), { ok: true, why: 'unguarded' })
+assert.ok(deskAccepts(null, { title: 'Anything' }))
+assert.equal(guardItems('africa', [{ title: 'Police arrest three' }]).length, 1)
+assert.equal(guardItems('hotels', [{ title: refused.hotels[0][0] }, { title: accepted.hotels[0][0] }]).length, 1)
+
+// As served: a stored living-desk list passes the guard again, so a headline stored before the guard never shows.
+{
+  const stored = [
+    { title: refused.hotels[0][0], url: 'https://ht.example/ludhiana', source: { name: 'Hindustan Times', url: null }, description: refused.hotels[0][1] ?? null },
+    { title: accepted.hotels[0][0], url: 'https://et.example/hotels-surge', source: { name: 'Economic Times', url: null }, description: accepted.hotels[0][1] ?? null },
+  ] as any
+  const served = answer('desk:hotels', 'hotels', { items: stored, fetched_at: new Date(), age_s: 60 }, [], { limit: 10 })
+  assert.deepEqual(served.items.map((i) => i.title), [accepted.hotels[0][0]], 'the crime story stored for the Hotels desk is not served')
+  // A desk left with nothing answers like a desk with no headlines yet: no items, nothing broken.
+  const none = answer('desk:fashion', 'fashion', { items: [{ title: refused.fashion[0][0], url: 'https://mn.example/plane', source: { name: 'The Mercury News', url: null } }] as any, fetched_at: new Date(), age_s: 60 }, [], { limit: 10 })
+  assert.deepEqual(none.items, [])
+  // The same stored rows on an unguarded list are served as before.
+  assert.equal(answer('desk:world', 'world', { items: stored, fetched_at: new Date(), age_s: 60 }, [], { limit: 10 }).items.length, 2)
 }
 assert.equal(deskList('nowhere'), null)
 assert.equal(listKeyFor('rw', null), 'ed:RW')

@@ -24,6 +24,7 @@ import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CountUp } from '@/components/ui/CountUp'
 import { Container, Hl, MonoDate, Pill, TextLink } from '@/components/ui'
 import { EPL_TABLE, KEY_FIGURES, Tier, getCategory, getStory, isFresh, longDate, sectionPath, storiesIn, storyDate, storyPath, upcomingAgenda } from '@/data'
+import { isLivingDesk } from '@/data/desks'
 import { useHeadlines } from '@/live/headlines'
 import { DEMO } from '@/lib/demo'
 import { useFollowedSections } from '@/lib/store'
@@ -188,7 +189,15 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
 
       <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
         <div className="min-w-0 lg:col-span-8">
-          {!lead && !hasWeb && (
+          {/* A living desk is fed by other outlets' headlines, not by our editors: between two refreshes with
+              nothing fit to show it says so, and only once the answer is in (never while it loads). */}
+          {!lead && !hasWeb && isLivingDesk(id) && web && (
+            <div className="border-t-2 border-ink pt-4">
+              <h2 className="text-[24px]">The next {cat.name} headlines are on their way</h2>
+              <p className="mt-2 max-w-[52ch] text-[16px] text-muted">This desk gathers {cat.name.toLowerCase()} headlines from outlets around the web and refreshes through the day. The newest ones appear here as soon as they are in.</p>
+            </div>
+          )}
+          {!lead && !hasWeb && !isLivingDesk(id) && (
             <div className="border-t-2 border-ink pt-4">
               <h2 className="text-[24px]">No stories yet</h2>
               <p className="mt-2 max-w-[48ch] text-[16px] text-muted">Nothing has been published on the {cat.name} desk yet. Stories appear here as soon as editors publish them.</p>
