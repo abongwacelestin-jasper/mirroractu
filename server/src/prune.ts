@@ -6,11 +6,15 @@
  *                and the dashboard only ever shows the latest 200 entries.
  *   wire_items   kept 90 days, like readership events. Readers see the latest 40 (live.ts), trends
  *                count the last 24 hours and search looks back 14 days, so 90 days is ample.
+ *   corrections  a reader's request (their message and, if given, their address) is kept for a
+ *                year after staff handled it ("corrected" or "no change"), CORRECTIONS_RETENTION_DAYS.
+ *                One still open or being checked is never dropped, however old.
  *
  * Left alone on purpose: enquiries. They are advertiser leads that staff delete themselves from
  * the dashboard, and there is no agreed retention period to apply; deleting them on a timer
  * could lose a lead nobody has answered yet.
  */
+import { config } from './config'
 import { q } from './db'
 
 export const AUDIT_RETENTION_DAYS = 365
@@ -28,5 +32,6 @@ export async function pruneOld() {
   }
   const audit = await run('DELETE FROM audit_log WHERE at < now() - make_interval(days => $1)', AUDIT_RETENTION_DAYS)
   const wire = await run('DELETE FROM wire_items WHERE at < now() - make_interval(days => $1)', WIRE_RETENTION_DAYS)
-  return { auditLog: Number(audit), wireItems: Number(wire) }
+  const corrections = await run("DELETE FROM corrections WHERE status IN ('corrected', 'no_change') AND coalesce(handled_at, created_at) < now() - make_interval(days => $1)", config.correctionsRetentionDays)
+  return { auditLog: Number(audit), wireItems: Number(wire), corrections: Number(corrections) }
 }

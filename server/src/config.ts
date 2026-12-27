@@ -163,8 +163,9 @@
  *   PORT                  port to listen on                                   (4000)
  *   NODE_ENV              "production" turns on HTTPS-only cookies
  *   SESSION_DAYS          how long a sign-in lasts                            (7)
- *   LOGIN_MAX_FAILS       wrong passwords before an account locks             (5)
- *   LOGIN_LOCK_MINUTES    how long it stays locked                            (15)
+ *   LOGIN_MAX_FAILS       wrong passwords from one network before its sign-ins to that account
+ *                         pause; six times as many, from anywhere, pause the account          (5)
+ *   LOGIN_LOCK_MINUTES    how long the pause lasts                            (15)
  *   RATE_LIMIT_PER_MINUTE requests allowed per address per minute             (300)
  *   TRUST_PROXY           which connecting addresses may tell the API who the caller is with
  *                         X-Forwarded-For: comma separated ranges, or loopback / linklocal /
@@ -173,6 +174,7 @@
  *                         worked out; a caller anywhere else is taken at its own address.
  *                         "none" believes no header.       (loopback,linklocal,uniquelocal,100.64.0.0/10)
  *   EVENTS_RETENTION_DAYS how long readership events are kept                 (90)
+ *   CORRECTIONS_RETENTION_DAYS how long a correction request is kept once handled   (365)
  *   DEMO_CONTENT          "true" loads the sample edition into an empty database, outside production
  *                         only. Old name SEED_CONTENT still honoured.  (true; ignored in production)
  *   SEED_SAMPLE           with NODE_ENV=production, the only way to load the sample edition: "true"
@@ -374,6 +376,7 @@ export const config = {
     return v || 'loopback,linklocal,uniquelocal,100.64.0.0/10'
   })() as string | false,
   eventsRetentionDays: int('EVENTS_RETENTION_DAYS', 90),
+  correctionsRetentionDays: int('CORRECTIONS_RETENTION_DAYS', 365, 30),
   /**
    * Sample content. Outside production DEMO_CONTENT (old name SEED_CONTENT) decides, on by default.
    * In production DEMO_CONTENT and SEED_CONTENT are ignored: only an explicit SEED_SAMPLE=true loads

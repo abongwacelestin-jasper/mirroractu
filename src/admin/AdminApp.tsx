@@ -140,7 +140,8 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [menu, setMenu] = useState(false)
   const [rail, setRail] = useState(false)
 
-  const groups = NAV.filter((g) => !g.admin || user.role === 'admin')
+  // The subscriber list (readers' addresses) is for administrators: an editor is not offered the page.
+  const groups = NAV.filter((g) => !g.admin || user.role === 'admin').map((g) => (user.role === 'admin' ? g : { ...g, items: g.items.filter((i) => i.id !== 'subscribers') }))
   const all = groups.flatMap((g) => g.items)
   const current = all.find((t) => t.id === tab) ?? all[0]
   const openCorrections = corrections.filter((c) => c.status === 'open' || c.status === 'checking').length
