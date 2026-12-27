@@ -5,15 +5,22 @@
  * no part in it.
  *
  * With no provider it renders nothing at all. Nothing here is a sample: before a search there is
- * only the form; a search with no rooms says so; a failed one says so and offers to try again.
+ * only the form; a search with no rooms says so and offers nearby dates; a failed one says so and
+ * offers to try again.
+ *
+ * The results can be put in order (price, guests' rating, distance from the town centre when the
+ * provider gives positions) and narrowed (stars, free cancellation, breakfast): only by what the
+ * answer itself carries. A hotel opens in place (HotelDetail.tsx): its pictures, rooms and every
+ * rate; "back" returns to the results as they were.
  *
  * Booking is not done on this site. "Book" opens the provider's own hosted page for that hotel
  * and stay, where the price is confirmed and the payment is taken; the site never sees a card.
- * The search is kept in the address (?place=&in=&out=…), so it survives a reload and can be shared.
+ * The search is kept in the address (?place=&in=&out=…), and so is the hotel that is open
+ * (&hotel=&hk=), so both survive a reload and the browser's back button.
  */
-import React, { useEffect, useId, useMemo, useState } from 'react'
-import { ArrowUpRight, BedDouble, Check, ChevronDown, Search, Star } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ArrowRight, ArrowUpRight, BedDouble, Check, ChevronDown, Search } from 'lucide-react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { AdTag } from '@/components/ads/AdSlot'
 import { Container, buttonClass } from '@/components/ui'
@@ -21,27 +28,11 @@ import { COUNTRIES } from '@/data/geo'
 import { TOWNS, townById } from '@/data/towns'
 import { useEdition } from '@/lib/edition'
 import { townOfPlace, usePlace } from '@/lib/place'
-import { HotelRate, Stay, useHotelDetail, useHotelSearch, useHotelsStatus } from '@/live/hotels'
+import { HotelRate, Stay, useHotelSearch, useHotelsStatus } from '@/live/hotels'
 import { ago } from '@/live/webTrends'
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const plusDays = (day: string, n: number) => {
-  const d = new Date(`${day}T12:00:00`)
-  d.setDate(d.getDate() + n)
-  return iso(d)
-}
-const nightsBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000)
-const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
-const dayWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-function money(n: number, currency: string) {
-  try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n)
-  } catch {
-    return `${Math.round(n)} ${currency}`
-  }
-}
+import { HotelDetail } from './HotelDetail'
+import { Stars, dayWords, fromCentre, guestWords, hasBreakfast, isDay, iso, money, nightsBetween, plural, plusDays } from './parts'
 
 /** The towns the site lists, by country: the reader's own first. */
 function useDestinations(home: string) {
@@ -76,6 +67,8 @@ export function HotelSearch({ id = 'hotel-search' }: { id?: string }) {
   const [edition] = useEdition()
   const { place } = usePlace()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const location = useLocation()
   const uid = useId()
   const groups = useDestinations(place?.country ?? edition.code)
 
@@ -94,9 +87,30 @@ export function HotelSearch({ id = 'hotel-search' }: { id?: string }) {
     if (asked) setForm(asked)
   }, [asked])
 
-  const search = useHotelSearch(status ? asked : null)
-  const [sort, setSort] = useState<'price' | 'rating'>('price')
+  const [turn, setTurn] = useState(0)
+  const search = useHotelSearch(status ? asked : null, turn)
+  const [sort, setSort] = useState<Sort>('price')
+  const [filter, setFilter] = useState<Filter>({ stars: 0, free: false, breakfast: false })
   const [problem, setProblem] = useState<string | null>(null)
+  // The hotel that is open, when the address names one a search could have listed.
+  const openId = /^[A-Za-z0-9_-]{2,40}$/.test(params.get('hotel') ?? '') ? params.get('hotel')! : null
+  const openKey = /^[a-f0-9]{24}$/.test(params.get('hk') ?? '') ? params.get('hk')! : undefined
+  const results = useRef<HTMLDivElement>(null)
+  const cameFrom = useRef<string | null>(null)
+
+  // Back at the results: the card that was opened is where the page and the focus return to.
+  useEffect(() => {
+    if (openId) {
+      cameFrom.current = openId
+      return
+    }
+    const id = cameFrom.current
+    cameFrom.current = null
+    if (!id) return
+    const link = results.current?.querySelector<HTMLElement>(`[data-hotel="${CSS.escape(id)}"] [data-open]`)
+    link?.scrollIntoView({ block: 'center', behavior: 'auto' })
+    link?.focus({ preventScroll: true })
+  }, [openId])
 
   if (!status) return null
 
@@ -117,12 +131,65 @@ export function HotelSearch({ id = 'hotel-search' }: { id?: string }) {
     p.set('rooms', String(Math.min(form.rooms, form.adults)))
     if (form.children.length) p.set('kids', form.children.join(','))
     else p.delete('kids')
+    p.delete('hotel')
+    p.delete('hk')
+    setFilter({ stars: 0, free: false, breakfast: false })
+    setParams(p, { replace: true, preventScrollReset: true })
+  }
+  /** The same search on other dates: the stay moved by `days`, kept the same length. */
+  const shift = (days: number) => {
+    if (!asked) return
+    const p = new URLSearchParams(params)
+    p.set('in', plusDays(asked.checkin, days))
+    p.set('out', plusDays(asked.checkout, days))
     setParams(p, { replace: true, preventScrollReset: true })
   }
 
   const town = townById(asked?.place)
   const hotels = search.answer?.hotels ?? []
-  const sorted = sort === 'price' ? hotels : [...hotels].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.price - b.price)
+  const km = (h: HotelRate) => fromCentre(h.location, town)?.km ?? null
+  const shown = narrow(hotels, filter)
+  const sorted =
+    sort === 'rating' ? [...shown].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.price - b.price)
+    : sort === 'distance' ? [...shown].sort((a, b) => (km(a) ?? 1e9) - (km(b) ?? 1e9) || a.price - b.price)
+    : shown
+  const can = choices(hotels, town)
+
+  const open = (h: HotelRate) => {
+    const p = new URLSearchParams(params)
+    p.set('hotel', h.id)
+    if (h.detailKey) p.set('hk', h.detailKey)
+    navigate({ search: `?${p}` }, { preventScrollReset: true, state: { hotelFromResults: true } })
+  }
+  const close = () => {
+    // Opened from the results in this visit: the browser's own way back. Otherwise (a reload, a shared link) the hotel is taken out of the address.
+    if ((location.state as { hotelFromResults?: boolean } | null)?.hotelFromResults) return navigate(-1)
+    const p = new URLSearchParams(params)
+    p.delete('hotel')
+    p.delete('hk')
+    setParams(p, { replace: true, preventScrollReset: true })
+  }
+  const provider = status.credit?.name ?? 'the provider'
+
+  if (openId && asked)
+    return (
+      <section id={id} aria-label="Hotel" className="scroll-mt-32 border-b border-rule bg-paper">
+        <Container className="py-7 lg:py-9">
+          <HotelDetail
+            key={openId}
+            id={openId}
+            k={openKey}
+            stay={asked}
+            town={town}
+            listed={hotels.find((h) => h.id === openId) ?? null}
+            provider={provider}
+            booking={status.booking}
+            backLabel={hotels.length ? `Back to ${plural(hotels.length, 'hotel')} in ${town?.city ?? 'your search'}` : 'Back to the search'}
+            onBack={close}
+          />
+        </Container>
+      </section>
+    )
 
   return (
     <section id={id} aria-labelledby={`${uid}-title`} className="scroll-mt-32 border-b border-rule bg-paper">
@@ -183,44 +250,71 @@ export function HotelSearch({ id = 'hotel-search' }: { id?: string }) {
         </form>
 
         {/* Results: only once a search has been made. */}
-        <div aria-live="polite" aria-busy={search.status === 'searching'} className={asked ? 'mt-6' : ''}>
+        <div ref={results} aria-live="polite" aria-busy={search.status === 'searching'} className={asked ? 'mt-6' : ''}>
           {asked && search.status === 'searching' && (
             <>
-              <p className="text-[15px] text-muted">Asking for prices in {town?.city} for {dayWords(asked.checkin)} to {dayWords(asked.checkout)}.</p>
-              <div aria-hidden="true" className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {[0, 1, 2].map((i) => <div key={i} className={`shimmer h-[340px] rounded-[8px] ${i === 2 ? 'max-xl:hidden' : ''} ${i === 1 ? 'max-sm:hidden' : ''}`} />)}
-              </div>
+              <p className="text-[15px] text-muted">Asking {provider} for prices in {town?.city}, {dayWords(asked.checkin)} to {dayWords(asked.checkout)}.</p>
+              <ul aria-hidden="true" className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {[0, 1, 2].map((i) => <CardSkeleton key={i} className={`${i === 2 ? 'max-xl:hidden' : ''} ${i === 1 ? 'max-sm:hidden' : ''}`} />)}
+              </ul>
             </>
           )}
-          {asked && search.status === 'problem' && <p className="max-w-[60ch] border-l-2 border-signal pl-4 text-[15.5px] leading-[1.5]">{search.problem}</p>}
+          {asked && search.status === 'problem' && (
+            <State title="Prices could not be fetched" tone="signal" actions={<button type="button" onClick={() => setTurn(turn + 1)} className={buttonClass({ variant: 'ink', size: 'sm' })}>Try again</button>}>
+              {search.problem}
+            </State>
+          )}
           {asked && search.status === 'ready' && !hotels.length && (
-            <p className="max-w-[60ch] border-l-2 border-ink pl-4 text-[15.5px] leading-[1.5]">
-              No hotel in {town?.city} had rooms on offer for {dayWords(asked.checkin)} to {dayWords(asked.checkout)} with {status.credit?.name}. Try other dates, or a town nearby.
-            </p>
+            <State
+              title={`No rooms in ${town?.city} for these dates`}
+              actions={
+                <>
+                  {asked.checkin > plusDays(today, 0) && <button type="button" onClick={() => shift(-1)} className={buttonClass({ variant: 'line', size: 'sm', className: 'bg-white' })}>A day earlier</button>}
+                  <button type="button" onClick={() => shift(1)} className={buttonClass({ variant: 'line', size: 'sm', className: 'bg-white' })}>A day later</button>
+                  <button type="button" onClick={() => shift(7)} className={buttonClass({ variant: 'line', size: 'sm', className: 'bg-white' })}>A week later</button>
+                </>
+              }
+            >
+              {provider} has no hotel with rooms on offer in {town?.city} for {dayWords(asked.checkin)} to {dayWords(asked.checkout)}, {guestWords(asked)}. Other dates often do, and so may a town nearby.
+            </State>
           )}
           {asked && search.status === 'ready' && hotels.length > 0 && (
             <>
-              <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b-2 border-ink pb-2.5">
+              <div className="border-b-2 border-ink pb-3">
                 <p className="text-[15px]">
-                  <b className="text-[19px] font-bold tracking-[-0.02em]">{plural(hotels.length, 'hotel')} in {town?.city}</b>
-                  <span className="ml-2.5 text-muted">
-                    {dayWords(asked.checkin)} to {dayWords(asked.checkout)}, {plural(nightsBetween(asked.checkin, asked.checkout), 'night')}, {plural(asked.adults, 'adult')}{asked.children.length ? `, ${plural(asked.children.length, 'child', 'children')}` : ''}{asked.rooms > 1 ? `, ${asked.rooms} rooms` : ''}
-                  </span>
+                  <b className="text-[21px] font-bold tracking-[-0.02em]">{shown.length === hotels.length ? plural(hotels.length, 'hotel') : `${shown.length} of ${plural(hotels.length, 'hotel')}`} in {town?.city}</b>
+                  <span className="ml-2.5 text-muted">{dayWords(asked.checkin)} to {dayWords(asked.checkout)}, {plural(nightsBetween(asked.checkin, asked.checkout), 'night')}, {guestWords(asked)}</span>
                 </p>
-                <div role="group" aria-label="Order" className="flex items-center gap-1.5 text-[13.5px]">
-                  <span className="text-muted">Order</span>
-                  {(['price', 'rating'] as const).map((s) => (
-                    <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} className={buttonClass({ variant: 'line', size: 'sm', className: 'px-3 py-1 text-[13px]' })}>
-                      {s === 'price' ? 'Lowest price' : 'Guest rating'}
-                    </button>
-                  ))}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+                  {(can.stars.length > 0 || can.free || can.breakfast) && (
+                    <div role="group" aria-label="Show only" className="flex flex-wrap items-center gap-1.5 text-[13.5px]">
+                      <span className="mr-1 text-muted">Show only</span>
+                      {can.free && <Toggle on={filter.free} onClick={() => setFilter({ ...filter, free: !filter.free })}>Free cancellation</Toggle>}
+                      {can.breakfast && <Toggle on={filter.breakfast} onClick={() => setFilter({ ...filter, breakfast: !filter.breakfast })}>Breakfast included</Toggle>}
+                      {can.stars.map((n) => <Toggle key={n} on={filter.stars === n} onClick={() => setFilter({ ...filter, stars: filter.stars === n ? 0 : n })}>{n === 5 ? '5 stars' : `${n} stars and up`}</Toggle>)}
+                    </div>
+                  )}
+                  <div role="group" aria-label="Order" className="flex flex-wrap items-center gap-1.5 text-[13.5px]">
+                    <span className="mr-1 text-muted">Order</span>
+                    <Toggle on={sort === 'price'} onClick={() => setSort('price')}>Lowest price</Toggle>
+                    {can.rating && <Toggle on={sort === 'rating'} onClick={() => setSort('rating')}>Guest rating</Toggle>}
+                    {can.distance && <Toggle on={sort === 'distance'} onClick={() => setSort('distance')}>Nearest the centre</Toggle>}
+                  </div>
                 </div>
               </div>
-              <ul className="mt-5 grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {sorted.map((h) => <HotelCard key={h.id} hotel={h} stay={asked} booking={status.booking} provider={status.credit?.name ?? 'the provider'} />)}
-              </ul>
+              {sorted.length ? (
+                <ul className="mt-5 grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {sorted.map((h) => <HotelCard key={h.id} hotel={h} stay={asked} booking={status.booking} provider={provider} where={fromCentre(h.location, town)?.words ?? null} onOpen={() => open(h)} />)}
+                </ul>
+              ) : (
+                <div className="mt-5">
+                  <State title="None of them match all of that" actions={<button type="button" onClick={() => setFilter({ stars: 0, free: false, breakfast: false })} className={buttonClass({ variant: 'ink', size: 'sm' })}>{`Show all ${hotels.length}`}</button>}>
+                    The {plural(hotels.length, 'hotel')} found for these dates are still there; take a condition away to see them.
+                  </State>
+                </div>
+              )}
               <p className="mt-5 max-w-[80ch] text-[12.5px] leading-snug text-muted">
-                Prices are the lowest total {status.credit?.name} found for the whole stay, {search.answer?.fetchedAt ? `${ago(search.answer.fetchedAt)}` : 'just now'}, with the taxes it collects included; anything paid at the hotel is shown beside the price.
+                Prices are the lowest total {provider} found for the whole stay, {search.answer?.fetchedAt ? `${ago(search.answer.fetchedAt)}` : 'just now'}, with the taxes it collects included; anything paid at the hotel is shown beside the price.
                 They change often: the price and conditions on the booking page are the ones that count, and they can differ from what is shown here.
               </p>
             </>
@@ -228,6 +322,55 @@ export function HotelSearch({ id = 'hotel-search' }: { id?: string }) {
         </div>
       </Container>
     </section>
+  )
+}
+
+type Sort = 'price' | 'rating' | 'distance'
+type Filter = { stars: number; free: boolean; breakfast: boolean }
+
+/** The hotels that meet every condition chosen. */
+const narrow = (hotels: HotelRate[], f: Filter) => hotels.filter((h) => (!f.stars || (h.stars ?? 0) >= f.stars) && (!f.free || h.refundable === true) && (!f.breakfast || hasBreakfast(h.board)))
+
+/** Which orders and conditions this answer can honour: only those that would tell hotels apart. */
+function choices(hotels: HotelRate[], town: ReturnType<typeof townById>) {
+  const some = (test: (h: HotelRate) => boolean) => hotels.some(test) && !hotels.every(test)
+  return {
+    free: some((h) => h.refundable === true),
+    breakfast: some((h) => hasBreakfast(h.board)),
+    stars: [3, 4, 5].filter((n) => some((h) => (h.stars ?? 0) >= n)),
+    rating: hotels.filter((h) => h.rating != null).length > 1,
+    distance: hotels.filter((h) => fromCentre(h.location, town)).length > 1,
+  }
+}
+
+function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" aria-pressed={on} onClick={onClick} className={buttonClass({ variant: 'line', size: 'sm', className: 'bg-white px-3 py-1 text-[13px] aria-pressed:bg-ink' })}>{children}</button>
+}
+
+/** A search with nothing to list, or one that could not be made: what happened, and what to do next. */
+function State({ title, children, actions, tone = 'ink' }: { title: string; children: React.ReactNode; actions?: React.ReactNode; tone?: 'ink' | 'signal' }) {
+  return (
+    <div className={`rounded-[10px] border border-rule bg-white p-5 sm:p-6 ${tone === 'signal' ? 'border-l-[3px] border-l-signal' : 'border-l-[3px] border-l-ink'}`}>
+      <h3 className="text-[21px] font-bold tracking-[-0.02em]">{title}</h3>
+      <p className="mt-1.5 max-w-[62ch] text-[15.5px] leading-[1.5] text-muted">{children}</p>
+      {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  )
+}
+
+/** The shape of a result while prices are asked for. */
+function CardSkeleton({ className }: { className?: string }) {
+  return (
+    <li className={`overflow-hidden rounded-[8px] border border-rule bg-white ${className ?? ''}`}>
+      <div className="shimmer aspect-[3/2] bg-paper-2" />
+      <div className="p-4">
+        <div className="shimmer h-5 w-[70%] rounded-full bg-paper-2" />
+        <div className="shimmer mt-2.5 h-3.5 w-[50%] rounded-full bg-paper" />
+        <div className="shimmer mt-5 h-3.5 w-[60%] rounded-full bg-paper" />
+        <div className="shimmer mt-6 h-7 w-[40%] rounded-[6px] bg-paper-2" />
+        <div className="mt-4 flex gap-2"><div className="shimmer h-10 flex-1 rounded-full bg-paper-2" /><div className="shimmer h-10 flex-1 rounded-full bg-paper" /></div>
+      </div>
+    </li>
   )
 }
 
@@ -246,14 +389,12 @@ function Count({ id, label, value, min, max, onChange, className }: { id: string
   )
 }
 
-function HotelCard({ hotel: h, stay, booking, provider }: { hotel: HotelRate; stay: Stay; booking: boolean; provider: string }) {
-  const [open, setOpen] = useState(false)
+function HotelCard({ hotel: h, stay, booking, provider, where, onOpen }: { hotel: HotelRate; stay: Stay; booking: boolean; provider: string; where: string | null; onOpen: () => void }) {
   const [failed, setFailed] = useState(false)
   const nights = nightsBetween(stay.checkin, stay.checkout)
-  const until = h.freeUntil ? new Date(h.freeUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : null
-  const panel = useId()
+  const until = h.freeUntil ? new Date(h.freeUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : null
   return (
-    <li className="flex min-w-0 flex-col overflow-hidden rounded-[8px] border border-rule bg-white">
+    <li data-hotel={h.id} className="flex min-w-0 flex-col overflow-hidden rounded-[8px] border border-rule bg-white">
       <div className="relative aspect-[3/2] bg-paper-2">
         {h.photo && !failed ? (
           <img src={h.photo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
@@ -268,24 +409,20 @@ function HotelCard({ hotel: h, stay, booking, provider }: { hotel: HotelRate; st
         )}
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <h3 className="text-[19px] font-bold leading-[1.15] tracking-[-0.02em]">{h.name}</h3>
+        <h3 className="text-[19px] font-bold leading-[1.15] tracking-[-0.02em]" translate="no">{h.name}</h3>
         <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[13.5px] text-muted">
-          {h.stars != null && (
-            <span className="inline-flex items-center gap-0.5 text-ink" aria-label={`${h.stars}-star hotel`}>
-              {Array.from({ length: Math.round(h.stars) }, (_, i) => <Star key={i} aria-hidden="true" className="size-3.5 fill-current" />)}
-            </span>
-          )}
-          {h.address && <span className="min-w-0 truncate">{h.address}</span>}
+          {h.stars != null && <Stars n={h.stars} className="text-ink" />}
+          {(where || h.address) && <span className="min-w-0 truncate">{where ?? h.address}</span>}
         </p>
 
         <ul className="mt-3 space-y-1 text-[13.5px]">
-          {h.room && <li className="text-muted">{h.room}</li>}
+          {h.room && <li className="text-muted" translate="no">{h.room}</li>}
           {h.board && <li>{h.board}</li>}
           {h.refundable === true && <li className="flex items-center gap-1.5 font-semibold"><Check aria-hidden="true" className="size-4 text-signal-deep" strokeWidth={3} /> Free cancellation{until ? ` until ${until}` : ''}</li>}
           {h.refundable === false && <li className="text-muted">Non-refundable</li>}
         </ul>
 
-        <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+        <div className="mt-auto pt-4">
           <p className="min-w-0">
             <b className="block text-[26px] font-extrabold leading-none tracking-[-0.03em] tabular-nums" translate="no">{money(h.price, h.currency)}</b>
             <span className="mt-1 block text-[12.5px] text-muted">
@@ -296,44 +433,18 @@ function HotelCard({ hotel: h, stay, booking, provider }: { hotel: HotelRate; st
         </div>
 
         <div className="mt-3.5 flex flex-wrap gap-2">
+          {h.detailKey && (
+            <button type="button" data-open onClick={onOpen} data-track="hotel:open" aria-label={`${h.name}: rooms, pictures and every rate`} className={buttonClass({ variant: 'ink', size: 'sm', className: 'min-h-10 flex-1' })}>
+              Rooms and details <ArrowRight aria-hidden="true" className="size-4" />
+            </button>
+          )}
           {booking && h.bookUrl && (
-            <a href={h.bookUrl} target="_blank" rel="noopener noreferrer sponsored" data-track="hotel:book" className={buttonClass({ variant: 'ink', size: 'sm', className: 'min-h-10 flex-1' })}>
+            <a href={h.bookUrl} target="_blank" rel="noopener noreferrer sponsored" data-track="hotel:book" className={buttonClass({ variant: 'line', size: 'sm', className: 'min-h-10 flex-1' })}>
               Book at {provider} <ArrowUpRight aria-hidden="true" className="size-4" />
             </a>
           )}
-          {h.detailKey && (
-            <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((v) => !v)} className={buttonClass({ variant: 'line', size: 'sm', className: 'min-h-10 flex-1' })}>
-              {open ? 'Hide details' : 'Details'}
-            </button>
-          )}
         </div>
-        {open && <div id={panel}><Details id={h.id} k={h.detailKey} /></div>}
       </div>
     </li>
-  )
-}
-
-/** A hotel's own description, pictures and facilities, read when the reader asks for them. The provider's words, shown as plain text. */
-function Details({ id, k }: { id: string; k: string | undefined }) {
-  const hotel = useHotelDetail(id, k)
-  if (hotel === undefined) return <p role="status" className="mt-3.5 border-t border-rule pt-3 text-[13.5px] text-muted">Reading the hotel’s details.</p>
-  if (!hotel) return <p className="mt-3.5 border-t border-rule pt-3 text-[13.5px] text-muted">This hotel’s details could not be read just now.</p>
-  const times = [hotel.checkin && `Check-in from ${hotel.checkin}`, hotel.checkout && `check-out by ${hotel.checkout}`].filter(Boolean).join(', ')
-  return (
-    <div className="mt-3.5 border-t border-rule pt-3">
-      {hotel.images.length > 1 && (
-        <div className="no-scrollbar -mx-4 flex snap-x gap-1.5 overflow-x-auto px-4" tabIndex={0} role="group" aria-label={`Pictures of ${hotel.name}`}>
-          {hotel.images.slice(1).map((i) => <img key={i.url} src={i.url} alt={i.caption ?? ''} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-[92px] w-[138px] flex-none snap-start rounded-[4px] bg-paper-2 object-cover" />)}
-        </div>
-      )}
-      {hotel.description.slice(0, 3).map((p, i) => <p key={i} className="mt-2.5 text-[13.5px] leading-[1.5] text-muted">{p}</p>)}
-      {hotel.facilities.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-1.5">
-          {hotel.facilities.map((f) => <li key={f} className="rounded-full bg-paper px-2.5 py-0.5 text-[12.5px]">{f}</li>)}
-        </ul>
-      )}
-      {times && <p className="mt-2.5 text-[13px] text-muted">{times}.</p>}
-      <p className="mt-2.5 text-[11.5px] text-faint">Description and pictures from {hotel.credit.name}.</p>
-    </div>
   )
 }
