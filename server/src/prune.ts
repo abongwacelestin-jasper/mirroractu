@@ -20,6 +20,10 @@
  *   security_events  kept 30 days and cut back to a fixed number of rows; alerts and ended blocks
  *                kept 90 days (security/events.ts, pruneSecurity).
  *
+ *   video_channels  what YouTube said about a broadcaster (name, picture, videos) is erased when it
+ *                has not been refreshed for 30 days, as YouTube's terms require (video/engine.ts,
+ *                pruneVideo). While the Video desk runs, everything is refreshed every half hour.
+ *
  * Left alone on purpose: enquiries. They are advertiser leads that staff delete themselves from
  * the dashboard, and there is no agreed retention period to apply; deleting them on a timer
  * could lose a lead nobody has answered yet.
@@ -28,6 +32,7 @@ import { config } from './config'
 import { q } from './db'
 import { purgeUnlistedBodies } from './headlines/engine'
 import { pruneSecurity } from './security/events'
+import { pruneVideo } from './video/engine'
 
 export const AUDIT_RETENTION_DAYS = 365
 export const WIRE_RETENTION_DAYS = 90
@@ -50,5 +55,7 @@ export async function pruneOld() {
   const corrections = await run("DELETE FROM corrections WHERE status IN ('corrected', 'no_change') AND coalesce(handled_at, created_at) < now() - make_interval(days => $1)", config.correctionsRetentionDays)
   // Security events after 30 days, and never more than a fixed number of rows (security/events.ts).
   const security = await pruneSecurity()
-  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted, corrections: Number(corrections), ...security }
+  // YouTube API data not refreshed for 30 days (video/engine.ts).
+  const videoChannels = await pruneVideo()
+  return { videoChannels, auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted, corrections: Number(corrections), ...security }
 }

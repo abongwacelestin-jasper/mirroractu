@@ -23,6 +23,7 @@ export const LOCKS = {
   weather: 778303,
   flights: 778304,
   style: 778305,
+  video: 778306,
   housekeeping: 778400,
   polls: 778401,
   security: 778402,
