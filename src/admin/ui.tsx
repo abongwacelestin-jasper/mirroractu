@@ -3,6 +3,8 @@ import { AnimatePresence, m as motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 
+import { Running } from './charts'
+
 /** Building blocks for the dashboard, in the same visual language as the public site. */
 
 export const inputClass =
@@ -183,12 +185,12 @@ export function Sparkline({ values, label, className }: { values: number[]; labe
   )
 }
 
-/** A headline number with its label, a note and an optional trend line. Text stays in ink. */
+/** A headline number with its label, a note and an optional trend line. Text stays in ink. A number runs up to its value, and on from it when it changes. */
 export function Kpi({ label, value, note, trend, dark = false }: { label: string; value: number | string; note?: string; trend?: number[]; dark?: boolean }) {
   return (
     <div className={twMerge('min-w-0 p-4', dark ? 'bg-ink-2 text-white' : 'border-t-2 border-ink bg-white')}>
       <p className={twMerge('truncate text-[12.5px]', dark ? 'text-mirror' : 'text-muted')}>{label}</p>
-      <p className="mt-1 text-[34px] font-extrabold leading-none tracking-[-0.035em] tabular-nums sm:text-[38px]">{typeof value === 'number' ? value.toLocaleString('en-GB') : value}</p>
+      <p className="mt-1 text-[34px] font-extrabold leading-none tracking-[-0.035em] tabular-nums sm:text-[38px]">{typeof value === 'number' ? <Running value={value} format={(n) => Math.round(n).toLocaleString('en-GB')} /> : value}</p>
       {trend && trend.some((v) => v > 0) && <Sparkline values={trend} label={`${label}, last ${trend.length} days`} className={twMerge('mt-2', dark ? 'text-signal' : 'text-ink')} />}
       {note && <p className={twMerge('mt-1.5 truncate text-[12px]', dark ? 'text-mirror' : 'text-muted')}>{note}</p>}
     </div>
@@ -209,7 +211,7 @@ export function DayBars({ data, label }: { data: { day: string; value: number }[
       <div className="flex h-[190px] items-end gap-[3px] border-b border-ink/30 pt-6" role="img" aria-label={`${label}, last ${data.length} days. Peak ${peak.value} on ${short(peak.day)}.`}>
         {data.map((d) => (
           <div key={d.day} className="group relative flex h-full flex-1 items-end" tabIndex={0} aria-label={`${short(d.day)}: ${d.value}`}>
-            <div className="w-full rounded-t-[4px] bg-ink transition-colors duration-100 group-hover:bg-signal group-focus:bg-signal" style={{ height: `${Math.max(d.value ? 2 : 0, (d.value / max) * 100)}%` }} />
+            <div className="bar-up w-full rounded-t-[4px] bg-ink transition-colors duration-100 group-hover:bg-signal group-focus:bg-signal" style={{ height: `${Math.max(d.value ? 2 : 0, (d.value / max) * 100)}%` }} />
             {d === peak && d.value > 0 && <span className="pointer-events-none absolute inset-x-0 text-center text-[11.5px] font-semibold tabular-nums" style={{ bottom: `calc(${(d.value / max) * 100}% + 4px)` }}>{d.value}</span>}
             <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap bg-ink px-2 py-1 text-[12px] text-white group-hover:block group-focus:block">
               {short(d.day)}: <b className="tabular-nums">{d.value}</b>
@@ -245,7 +247,7 @@ export function RankBars({ rows, unit, empty = 'Nothing to show yet.', onPick }:
             <span className="min-w-0 truncate"><span className="mr-2 font-mono text-[11px] text-muted">{i + 1}</span>{r.label}</span>
             <span className="flex-none font-semibold tabular-nums">{r.value.toLocaleString('en-GB')}</span>
           </div>
-          <div className="mt-1 h-1.5 bg-paper-2"><div className="h-full rounded-r-[3px] bg-ink" style={{ width: `${(r.value / max) * 100}%` }} /></div>
+          <div className="mt-1 h-1.5 bg-paper-2"><div className="bar-in h-full rounded-r-[3px] bg-ink" style={{ width: `${(r.value / max) * 100}%` }} /></div>
         </li>
       ))}
     </ol>

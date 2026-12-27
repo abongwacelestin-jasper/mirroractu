@@ -229,6 +229,7 @@ export function useEngagement(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     // Ask for the visit first: if this page starts one, its "first page" facts are ready to send.
+    if (!allowed()) return
     visit()
     const first = firstOfVisit()
     track('page', { ...(first ?? {}), ...(firstPage ? { ref: arrivedFrom(), ...tagged() } : {}) })

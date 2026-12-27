@@ -332,6 +332,24 @@ body {
     animation-delay: var(--rise-delay, 0ms);
   }
 }
+/* Dashboard charts: a ranked bar grows from the left, a column from its baseline. Short, and
+   transform only. (src/admin/ui.tsx) */
+@keyframes ma-grow-y {
+  from { scale: 1 0; }
+  to { scale: 1 1; }
+}
+@utility bar-in {
+  @media (prefers-reduced-motion: no-preference) {
+    transform-origin: left;
+    animation: ma-draw 0.4s var(--ease-out-strong) both;
+  }
+}
+@utility bar-up {
+  @media (prefers-reduced-motion: no-preference) {
+    transform-origin: bottom;
+    animation: ma-grow-y 0.4s var(--ease-out-strong) both;
+  }
+}
 @utility draw-x {
   @media (prefers-reduced-motion: no-preference) {
     transform-origin: left;

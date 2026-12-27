@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Activity, BarChart3, Eye, EyeOff, ExternalLink, FileText, Globe2, Inbox, KeyRound, LogOut, Mail, LayoutList, Menu, MessageSquare, MoreHorizontal, Orbit, Route, Plus, Radio, ScrollText, Send, ShieldCheck, Users } from 'lucide-react'
+import { Activity, BarChart3, Eye, EyeOff, ExternalLink, FileText, Globe2, Inbox, KeyRound, LogOut, Mail, LayoutList, Menu, MessageSquare, MoreHorizontal, Orbit, Plus, Radio, ScrollText, Send, ShieldCheck, Users } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -20,9 +20,9 @@ import { Vote } from 'lucide-react' // Reader polls
 import { Star } from 'lucide-react' // Reader reviews
 
 // The Engagement page carries the map outlines, so it is loaded only when opened.
-const Visits = React.lazy(() => import('./visits').then((m) => ({ default: m.Visits })))
+// Analytics (it carries the charts, the map outlines, and the Visits and Explore screens).
+const Analytics = React.lazy(() => import('./analytics').then((m) => ({ default: m.Analytics })))
 const Universe = React.lazy(() => import('./universe').then((m) => ({ default: m.Universe })))
-const Engagement = React.lazy(() => import('./engagement').then((m) => ({ default: m.Engagement })))
 const Moderation = React.lazy(() => import('./moderation').then((m) => ({ default: m.Moderation })))
 // News leads (staff only), loaded when opened.
 const Leads = React.lazy(() => import('./leads').then((m) => ({ default: m.Leads })))
@@ -73,14 +73,14 @@ type NavItem = { id: TabId; label: string; Icon: typeof BarChart3 }
 /** News leads: placed in the Newsroom group, after Web trends (see NAV below). */
 const LEADS_ITEM: NavItem = { id: 'leads', label: 'Leads', Icon: Lightbulb }
 const NAV: { group: string; admin?: boolean; items: NavItem[] }[] = [
-  { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, LEADS_ITEM, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
+  { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Analytics', Icon: Activity }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, LEADS_ITEM, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
   { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'comments', label: 'Comments', Icon: MessageSquare }, { id: 'polls', label: 'Polls', Icon: Vote }, { id: 'reviews', label: 'Reviews', Icon: Star }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
   { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'security', label: 'Security', Icon: ShieldCheck }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
   { group: 'You', items: [{ id: 'account', label: 'Your account', Icon: KeyRound }] },
 ]
 const TITLES: Record<TabId, [string, string]> = {
   overview: ['Overview', 'How the edition is doing today'],
-  engagement: ['Engagement', 'Pages, clicks, searches and where readers are'],
+  engagement: ['Analytics', 'Visitors, sources, pages, what readers do, and whether they come back'],
   visits: ['Visits', 'One visit at a time: its route, device and time on each page'],
   universe: ['Live globe', 'Every request, from its country to the server, as it happens'],
   webtrends: ['Web trends', 'Outside sources, and the engine that fetches them'],
@@ -147,7 +147,8 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   // The subscriber list (readers' addresses) is for administrators: an editor is not offered the page.
   const groups = NAV.filter((g) => !g.admin || user.role === 'admin').map((g) => (user.role === 'admin' ? g : { ...g, items: g.items.filter((i) => i.id !== 'subscribers') }))
   const all = groups.flatMap((g) => g.items)
-  const current = all.find((t) => t.id === tab) ?? all[0]
+  // Visits is now a view of Analytics; its old address still opens it.
+  const current = all.find((t) => t.id === (tab === 'visits' ? 'engagement' : tab)) ?? all[0]
   const openCorrections = corrections.filter((c) => c.status === 'open' || c.status === 'checking').length
 
   const reload = useCallback(() => {
@@ -263,7 +264,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-2 flex size-10 flex-none items-center justify-center rounded-full hover:bg-ink/5 lg:hidden"><Menu className="size-[22px]" /></button>
               <span className="hidden size-8 flex-none items-center justify-center rounded-full bg-ink min-[380px]:flex lg:hidden"><Logo className="size-5" /></span>
               <div className="min-w-0 flex-1 leading-tight">
-                <h1 className="truncate text-[19px] font-extrabold tracking-[-0.03em] sm:text-[22px]">{title}</h1>
+                <h1 key={current.id} className="rise truncate text-[19px] font-extrabold tracking-[-0.03em] sm:text-[22px]">{title}</h1>
                 <p className="hidden truncate text-[12.5px] text-muted sm:block">{sub} · {EDITION_DATE}</p>
               </div>
               <span role="status" title={live === 'live' ? 'Connected: this dashboard updates by itself, as things happen' : live === 'connecting' ? 'Connecting to live updates' : 'Live updates are reconnecting. Figures refresh every few minutes meanwhile.'} className={twMerge('hidden flex-none items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-semibold sm:flex', live === 'live' ? 'border-[#1d5b2c]/30 bg-[#eef6ef] text-[#1d5b2c]' : 'border-ink/20 bg-white text-muted')}>
@@ -290,8 +291,9 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           <div className="lg:min-h-0 lg:flex-1 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[minmax(0,1fr)]">
             <main ref={mainRef} className="min-w-0 px-4 pb-28 pt-5 sm:px-6 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:px-8 lg:pb-12 lg:pt-7">
               {current.id === 'overview' && <Overview />}
-              {current.id === 'engagement' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Engagement /></React.Suspense>}
-              {current.id === 'visits' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Visits /></React.Suspense>}
+              {/* Each page fades in as it opens (opacity only; off for readers who ask for less motion). */}
+              <div key={current.id} className="page-in">
+              {current.id === 'engagement' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Analytics /></React.Suspense>}
               {current.id === 'universe' && <React.Suspense fallback={<div className="shimmer h-[520px] bg-paper-2" />}><Universe /></React.Suspense>}
               {current.id === 'webtrends' && <WebTrendsAdmin />}
               {current.id === 'stories' && <Stories />}
@@ -309,6 +311,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               {current.id === 'polls' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Polls /></React.Suspense>}
               {current.id === 'reviews' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Reviews /></React.Suspense>}
               {current.id === 'leads' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Leads /></React.Suspense>}
+              </div>
             </main>
 
             {/* The Now rail: a fixed column from 1280px */}

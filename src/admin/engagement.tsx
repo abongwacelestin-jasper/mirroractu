@@ -217,7 +217,8 @@ const AFRICAN = new Set(AFRICA_SHAPES.map((s) => s[0]))
 const NAMES = new Map([...WORLD_SHAPES, ...AFRICA_SHAPES].map((s) => [s[0], s[1]]))
 export const countryName = (code: string) => NAMES.get(code) ?? code
 
-function HeatMap({ rows, metric, onPick }: { rows: CountryRow[]; metric: 'requests' | 'readers'; onPick: (p: Pick) => void }) {
+/** `words` renames the three figures where the map shows something else (Analytics: visits, page views, visitors). */
+export function HeatMap({ rows, metric, onPick, words = ['requests', 'pages', 'readers'] }: { rows: CountryRow[]; metric: 'requests' | 'readers'; onPick: (p: Pick) => void; words?: [string, string, string] }) {
   const [view, setView] = useState<'africa' | 'world'>('africa')
   const [hover, setHover] = useState<{ code: string; x: number; y: number } | null>(null)
   const by = useMemo(() => new Map(rows.map((r) => [r.code, r])), [rows])
@@ -230,7 +231,7 @@ function HeatMap({ rows, metric, onPick }: { rows: CountryRow[]; metric: 'reques
   const edges = RAMP.map((_, i) => Math.max(1, Math.round(Math.expm1(((i + 1) * Math.log1p(max)) / RAMP.length))))
   const ranked = [...inView].sort((a, b) => b[metric] - a[metric]).slice(0, 10)
   const active = hover ? by.get(hover.code) : undefined
-  const unit = metric === 'requests' ? 'requests' : 'readers'
+  const unit = metric === 'requests' ? words[0] : words[2]
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 2xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -275,8 +276,8 @@ function HeatMap({ rows, metric, onPick }: { rows: CountryRow[]; metric: 'reques
               <b className="block text-[13.5px]">{countryName(hover.code)}</b>
               {active ? (
                 <>
-                  <span className="block tabular-nums">{fmt(active.requests)} requests ({Math.round((active.requests / Math.max(1, rows.reduce((n, r) => n + r.requests, 0))) * 100)}% of all)</span>
-                  <span className="block tabular-nums text-mirror-light">{fmt(active.pages)} pages · {fmt(active.readers)} readers</span>
+                  <span className="block tabular-nums">{fmt(active.requests)} {words[0]} ({Math.round((active.requests / Math.max(1, rows.reduce((n, r) => n + r.requests, 0))) * 100)}% of all)</span>
+                  <span className="block tabular-nums text-mirror-light">{fmt(active.pages)} {words[1]} · {fmt(active.readers)} {words[2]}</span>
                 </>
               ) : (
                 <span className="block text-mirror-light">Nothing measured here</span>
@@ -296,8 +297,8 @@ function HeatMap({ rows, metric, onPick }: { rows: CountryRow[]; metric: 'reques
             <thead>
               <tr className="border-b border-ink text-left text-[11.5px] uppercase tracking-[0.08em] text-muted">
                 <th className="py-1.5 font-medium">Country</th>
-                <th className="py-1.5 text-right font-medium">Requests</th>
-                <th className="py-1.5 text-right font-medium">Readers</th>
+                <th className="py-1.5 text-right font-medium capitalize">{words[0]}</th>
+                <th className="py-1.5 text-right font-medium capitalize">{words[2]}</th>
                 <th className="py-1.5 pl-3 text-right font-medium">Share</th>
               </tr>
             </thead>
