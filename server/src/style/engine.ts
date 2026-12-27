@@ -23,7 +23,7 @@ import { one, q } from '../db'
 import { LOCKS, tryLead } from '../leader'
 import { log } from '../log'
 import { MET_CREDIT, SHELVES, fetchObject, searchMet } from './met'
-import { type Candidate, OBF_CREDIT, WIKI_CREDIT, fetchCandidates, fetchTaxonomy, wikiSummary, wikiTitles } from './obf'
+import { type Candidate, OBF_CREDIT, WIKI_CREDIT, fetchCandidates, fetchTaxonomy, sameSubstance, wikiItems, wikiSummary } from './obf'
 import { style } from './settings'
 
 const TICK_MS = 60000
@@ -53,15 +53,19 @@ function sample<T>(list: T[], n: number): T[] {
 }
 
 /**
- * A new shelf for a desk: several of its searches, each from a random page of its results, and
- * from each the first two objects that are in the public domain with a picture.
+ * A new shelf for a desk: its searches in a random order, each from a random page of its results,
+ * and from each the first object that is in the public domain with a picture, so no two plates
+ * side by side are the same kind of thing.
  */
 async function drawArchive(desk: StyleDesk, previous: ArchiveItem[]): Promise<ArchiveItem[]> {
   const { departmentId, queries } = SHELVES[desk]
   const shown = new Set(previous.map((i) => i.id))
+  // The collection holds pairs and sets under separate numbers: one of each is enough.
+  const same = (i: ArchiveItem) => `${i.title}|${i.maker}|${i.date}`.toLowerCase()
+  const kinds = new Set<string>()
   const items: ArchiveItem[] = []
   let failures = 0
-  for (const query of sample(queries, 8)) {
+  for (const query of sample(queries, queries.length)) {
     if (items.length >= ARCHIVE_SIZE) break
     try {
       let found = await searchMet(query, departmentId, Math.floor(Math.random() * 120), 8, style.userAgent)
@@ -73,12 +77,13 @@ async function drawArchive(desk: StyleDesk, previous: ArchiveItem[]): Promise<Ar
       }
       let kept = 0
       for (const id of found.ids.slice(0, 6)) {
-        if (kept >= 2 || items.length >= ARCHIVE_SIZE) break
+        if (kept >= 1) break
         if (shown.has(id)) continue
         const item = await fetchObject(id, style.userAgent)
         await wait(MET_GAP_MS)
-        if (!item) continue
+        if (!item || kinds.has(same(item))) continue
         shown.add(id)
+        kinds.add(same(item))
         items.push(item)
         kept++
       }
@@ -92,12 +97,15 @@ async function drawArchive(desk: StyleDesk, previous: ArchiveItem[]): Promise<Ar
   return items
 }
 
-/** Which eight of the candidates today: the list is walked eight at a time, a step a day. Exported for the check. */
+/**
+ * Which eight of the candidates today. The 64 most-listed are taken in eight bands, from the most
+ * listed down, and today's set is one from each band: a step along each band a day, so a set has
+ * both the everyday and the less common, and none returns for eight days. Exported for the check.
+ */
 export function todaysCandidates(all: Candidate[], day: number, n = INGREDIENTS): Candidate[] {
-  const pool = all.slice(0, 96)
-  if (pool.length <= n) return pool
-  const start = (day * n) % pool.length
-  return Array.from({ length: n }, (_, i) => pool[(start + i) % pool.length])
+  const pool = all.slice(0, n * n)
+  if (pool.length < n * n) return pool.slice(0, n)
+  return Array.from({ length: n }, (_, band) => pool[band * n + ((day + band) % n)])
 }
 
 async function drawIngredients(): Promise<Ingredient[]> {
@@ -107,10 +115,12 @@ async function drawIngredients(): Promise<Ingredient[]> {
   await wait(OBF_GAP_MS)
   const taxonomy = await fetchTaxonomy(chosen.map((c) => c.id), style.userAgent)
   // Wikipedia is an extra: when it does not answer, the ingredient still has its own record.
-  const titles = await wikiTitles(chosen.map((c) => c.wikidata), style.userAgent).catch(() => ({}) as Record<string, string>)
+  const articles = await wikiItems(chosen.map((c) => c.wikidata), style.userAgent).catch(() => ({}) as Awaited<ReturnType<typeof wikiItems>>)
   const items: Ingredient[] = []
   for (const c of chosen) {
-    const title = titles[c.wikidata]
+    // Quoted only when it is checkably the same substance (obf.ts, sameSubstance).
+    const article = articles[c.wikidata]
+    const title = article && sameSubstance(taxonomy[c.id], c.inci, article) ? article.title : null
     const wiki = title ? await wikiSummary(title, style.userAgent).catch(() => null) : null
     if (title) await wait(WIKI_GAP_MS)
     const functions = taxonomy[c.id]?.functions ?? []

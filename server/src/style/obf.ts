@@ -55,7 +55,7 @@ async function ask(url: string, userAgent: string, timeoutMs = 15000): Promise<{
 export type Candidate = { id: string; inci: string; products: number; url: string; wikidata: string }
 
 /** Not substances a reader would look up, or groups rather than one ingredient. */
-const SKIP = /^en:(water|aqua|fragrance|parfum|allergenic-fragrances|colorants|silicones|minerals|e\d+[a-z]?)$/
+const SKIP = /^en:(water|aqua|fragrance|parfum|allergenic-fragrances|aroma|flavou?r|colorants|silicones|minerals|e\d+[a-z]?)$/
 
 /**
  * The most-listed ingredients → candidates: English entries Open Beauty Facts recognises, with a
@@ -86,33 +86,59 @@ export function parseFunctions(entry: any): string[] {
   return [...new Set(raw.split(',').map((f) => f.trim().replace(/^en:/, '').replace(/-/g, ' ')).filter((f) => /^[a-z][a-z ]{2,40}$/.test(f)))].slice(0, 6)
 }
 
-/** The taxonomy's entries for these ids: each one's functions and CAS number. */
-export async function fetchTaxonomy(ids: string[], userAgent: string): Promise<Record<string, { functions: string[]; cas: string | null }>> {
+export type TaxonomyEntry = { functions: string[]; cas: string | null; allCas: string[]; names: string[] }
+
+/** One taxonomy entry → its functions, CAS numbers and the names it goes by. Exported for the check. */
+export function parseTaxonomyEntry(e: any): TaxonomyEntry {
+  const allCas = [...new Set(String(e?.cas?.en ?? '').match(/\b\d{2,7}-\d{2}-\d\b/g) ?? [])]
+  const names = [e?.name?.en, ...(Array.isArray(e?.synonyms?.en) ? e.synonyms.en : []), e?.['inn-name']?.en, e?.inci_description?.en].map((n) => str(n, 120)).filter((n): n is string => !!n)
+  return { functions: parseFunctions(e), cas: allCas.length === 1 ? allCas[0] : null, allCas, names }
+}
+
+/** The taxonomy's entries for these ids. */
+export async function fetchTaxonomy(ids: string[], userAgent: string): Promise<Record<string, TaxonomyEntry>> {
   const { body } = await ask(`${SITE}/api/v2/taxonomy?tagtype=ingredients&tags=${ids.map(encodeURIComponent).join(',')}`, userAgent)
-  const out: Record<string, { functions: string[]; cas: string | null }> = {}
-  for (const id of ids) {
-    const e = body?.[id]
-    if (!e) continue
-    const cas = str(e?.cas?.en, 40)
-    out[id] = { functions: parseFunctions(e), cas: cas && /^\d{2,7}-\d{2}-\d$/.test(cas) ? cas : null }
+  const out: Record<string, TaxonomyEntry> = {}
+  for (const id of ids) if (body?.[id]) out[id] = parseTaxonomyEntry(body[id])
+  return out
+}
+
+export type WikiItem = { title: string; cas: string[] }
+
+/** Wikidata's answer → each item's English Wikipedia article and the CAS numbers Wikidata gives it. Exported for the check. */
+export function parseWikidata(body: any, items: string[]): Record<string, WikiItem> {
+  const out: Record<string, WikiItem> = {}
+  for (const id of items) {
+    const e = body?.entities?.[id]
+    const title = str(e?.sitelinks?.enwiki?.title, 200)
+    if (!title) continue
+    const cas = (Array.isArray(e?.claims?.P231) ? e.claims.P231 : []).map((c: any) => c?.mainsnak?.datavalue?.value).filter((v: unknown): v is string => typeof v === 'string')
+    out[id] = { title, cas }
   }
   return out
 }
 
-/** Wikidata items → their English Wikipedia article titles. */
-export async function wikiTitles(items: string[], userAgent: string): Promise<Record<string, string>> {
-  const res = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${items.join('|')}&props=sitelinks&sitefilter=enwiki&format=json`, {
+export async function wikiItems(items: string[], userAgent: string): Promise<Record<string, WikiItem>> {
+  const res = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${items.join('|')}&props=sitelinks|claims&sitefilter=enwiki&format=json`, {
     headers: { 'User-Agent': userAgent, Accept: 'application/json' },
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(15000),
   })
   if (!res.ok) throw new Error(`Wikidata answered ${res.status}`)
-  const body: any = await res.json()
-  const out: Record<string, string> = {}
-  for (const id of items) {
-    const title = str(body?.entities?.[id]?.sitelinks?.enwiki?.title, 200)
-    if (title) out[id] = title
-  }
-  return out
+  return parseWikidata(await res.json(), items)
+}
+
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * Whether Wikipedia's article is about the very substance on the label. Open Beauty Facts links
+ * each ingredient to a Wikidata item, and a few of those links point at a near relative (another
+ * isomer, a salt). So the article is quoted only when it can be checked: the two share a CAS
+ * registry number, or, where either side gives none, the article is titled with one of the
+ * ingredient's own names. Otherwise the ingredient is shown without it. Exported for the check.
+ */
+export function sameSubstance(entry: TaxonomyEntry | undefined, inci: string, wiki: WikiItem): boolean {
+  if (entry?.allCas.length && wiki.cas.length) return entry.allCas.some((c) => wiki.cas.includes(c))
+  return [inci, ...(entry?.names ?? [])].some((n) => plain(n) === plain(wiki.title))
 }
 
 /** Wikipedia's summary answer → what we show, or null. Exported for the check. */
@@ -186,7 +212,7 @@ export async function searchProducts(query: string, userAgent: string): Promise<
   const p = new URLSearchParams({ search_terms: query, search_simple: '1', action: 'process', json: '1', page_size: '12', fields: FIELDS })
   const { body } = await ask(`${SITE}/cgi/search.pl?${p}`, userAgent, 20000)
   if (!Array.isArray(body?.products)) throw new Error('not a search answer')
-  const products = withLabelFirst(body.products.map(parseProduct).filter((x: BeautyProduct | null): x is BeautyProduct => !!x)).slice(0, 6)
+  const products = withLabelFirst(body.products.map(parseProduct).filter((x: BeautyProduct | null): x is BeautyProduct => !!x)).slice(0, 5)
   return { total: Math.max(Number(body.count) || 0, products.length), products }
 }
 

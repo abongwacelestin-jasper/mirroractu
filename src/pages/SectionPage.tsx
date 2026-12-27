@@ -16,6 +16,7 @@ import { TrendingList, WebTrends } from '@/components/feed/WebTrends'
 import { PulseList } from '@/components/live/Pulse'
 import { DeskFeed } from '@/components/feed/Headlines'
 import { OursMark, StoryCard } from '@/components/story/StoryParts'
+import { StyleDesk } from '@/components/style/StyleDesk'
 import { TvTonight } from '@/components/tv/TvTonight'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CountUp } from '@/components/ui/CountUp'
@@ -118,6 +119,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         hero={id === 'sport' ? <SportHero top={hasWeb ? web!.items[0] : undefined} /> : undefined}
         strip={id === 'sport' ? <MatchStrip /> : undefined}
       />
+      {/* Lifestyle, Fashion, Beauty: the desk's open-data sections (nothing on other desks). */}
+      <StyleDesk desk={id} slot="top" />
       <Container>
 
       {deskFresh && figures.length > 0 && (
@@ -286,6 +289,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       </div>
       <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />
       </Container>
+      <StyleDesk desk={id} slot="foot" />
       {/* An empty desk also shows what is trending on the web for the reader's country (labelled, not our reporting). */}
       {!all.length && <WebTrends level={id === 'world' ? 'global' : id === 'africa' ? 'region' : 'country'} />}
     </>

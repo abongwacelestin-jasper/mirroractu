@@ -71,6 +71,8 @@ COPY src/lib/cite.ts /app/src/lib/cite.ts
 COPY src/live/timelineApi.ts /app/src/live/timelineApi.ts
 # The Flights page's API contract (types only).
 COPY src/live/flightsApi.ts /app/src/live/flightsApi.ts
+# The style desks' open-data sections: the API contract (types and the desk list; it imports nothing).
+COPY src/live/styleApi.ts /app/src/live/styleApi.ts
 # The hotel search's API contract (types only).
 COPY src/live/hotelsApi.ts /app/src/live/hotelsApi.ts
 # Reader reviews and ratings: the API contract (types only).

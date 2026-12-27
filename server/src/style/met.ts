@@ -43,6 +43,8 @@ export const SHELVES: Record<StyleDesk, { departmentId?: number; queries: string
 }
 
 const str = (v: unknown, max = 240) => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null)
+/** The museum's own placeholders say nothing: "[no medium available]", a maker given as "Unknown". */
+const said = (v: string | null) => (v && !/^\[.*\]$/.test(v) && !/^(unknown|unidentified|anonymous)( (artist|maker|designer))?$/i.test(v) ? v : null)
 
 /** One object record → what we show, or null when it is not in the public domain, has no picture, or says too little. */
 export function parseObject(o: any): ArchiveItem | null {
@@ -58,10 +60,10 @@ export function parseObject(o: any): ArchiveItem | null {
     id: o.objectID,
     title,
     kind: name && name.toLowerCase() !== title.toLowerCase() ? name : null,
-    maker: str(o.artistDisplayName, 160),
-    culture: str(o.culture, 120),
-    date: str(o.objectDate, 80),
-    medium: str(o.medium, 200),
+    maker: said(str(o.artistDisplayName, 160)),
+    culture: said(str(o.culture, 120)),
+    date: said(str(o.objectDate, 160)),
+    medium: said(str(o.medium, 200)),
     department: str(o.department, 80),
     creditLine: str(o.creditLine, 240),
     image,
