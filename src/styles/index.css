@@ -478,3 +478,33 @@ body {
     animation: ma-check 0.45s var(--ease-out-strong) 0.3s both;
   }
 }
+
+/* The masthead's desks: the count of new headlines beside a desk's name. It fades in with the page;
+   when headlines arrive while the reader is on the site it rises into place once and a line runs
+   under the name, then both are still. Reduced motion: the count simply appears. */
+@keyframes ma-desk-count {
+  from { opacity: 0; transform: translateY(4px) scale(0.5); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ma-desk-sweep {
+  0% { opacity: 1; transform: scaleX(0); }
+  62% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+@utility desk-count {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-fade 0.3s var(--ease-out-strong) backwards;
+  }
+}
+@utility desk-count-new {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-desk-count 0.36s var(--ease-out-strong) backwards;
+  }
+}
+@utility desk-sweep {
+  opacity: 0;
+  transform-origin: left;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ma-desk-sweep 0.45s var(--ease-out-strong) 0.06s both;
+  }
+}

@@ -17,6 +17,7 @@ import { CategoryId, getCategory, isFresh, newestFirst, sectionPath, STORIES, st
 import { getCountry } from '@/data/geo'
 import { ago } from '@/live/webTrends'
 import { useHeadlineDetails, useHeadlineItem, useVisibleHeadlines } from '@/live/headlines'
+import { noteHeadlineOpened } from '@/lib/useDeskNav'
 import { Comments } from '@/components/comments/Comments'
 import { MostDiscussed } from '@/components/comments/Discussions'
 import { CiteDialog, Coins } from '@/components/news/CiteDialog'
@@ -116,6 +117,12 @@ export function NewsPage() {
   const coverageAll = useVisibleHeadlines(data?.coverage ?? [])
   const relatedAll = useVisibleHeadlines(data?.related ?? [])
   const countryAll = useVisibleHeadlines(data?.country ?? [])
+
+  // The masthead's desks: this headline is no longer new on its desks, and they count as a little more used (kept in this browser only).
+  const openedId = data?.item.id
+  useEffect(() => {
+    if (data) noteHeadlineOpened(data.item.id, data.desks)
+  }, [openedId])
 
   // The outlet's article is the original: say so to search engines that run scripts, while this page is open.
   useEffect(() => {

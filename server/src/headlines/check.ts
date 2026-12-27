@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { checkDetails } from './check-details'
+import { checkDeskNav } from './check-desknav'
 import { fullTextDomainProblem, fullTextDomains } from './fulltext'
 import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './search'
 import { gnewsSearchQuery } from './engine'
@@ -574,4 +575,5 @@ assert.equal(gnewsSearchQuery([]), '')
 assert.ok(gnewsSearchQuery('a1 b2 c3 d4 e5 f6 g7 h8'.split(' ')).split(' AND ').length <= 6)
 
 const detailsChecked = await checkDetails()
-console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min; ${detailsChecked}).`)
+const deskNavChecked = checkDeskNav()
+console.log(`Headlines check passed (${items.length} of ${sample.articles.length} sample articles kept, ${lists.length} lists, idle ${idlePerDay} requests a day, a watched list every ${WANTED_S / 60} min; ${detailsChecked}; ${deskNavChecked}).`)

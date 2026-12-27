@@ -31,7 +31,8 @@ export type HeadlineList = {
   credit: { name: string; url: string }
   items: Headline[]
 }
-export type DeskTops = { configured: boolean; images: boolean; credit: { name: string; url: string }; desks: Record<string, { fetchedAt: string | null; stale: boolean; items: Headline[] }> }
+/** `recent`: the desk's ten newest headlines in brief, [id, publication time in seconds, outlet]; absent from an API that does not send it yet. */
+export type DeskTops = { configured: boolean; images: boolean; credit: { name: string; url: string }; desks: Record<string, { fetchedAt: string | null; stale: boolean; items: Headline[]; recent?: [string, number, string | null][] }> }
 export type HeadlineItemAnswer = {
   configured: boolean
   images: boolean
@@ -110,12 +111,16 @@ export function headlinesPath(country: string, desk?: string, limit = 10) {
 /** The address useHeadlineItem asks, or null for an id that cannot be one. */
 export const headlineItemPath = (id: string | undefined) => (id && /^[a-f0-9]{16}$/.test(id) ? `/headlines/item/${id}` : null)
 
-/** Load an API answer, again when the API says headlines changed (the 'headlines' nudge), and every 10 minutes. */
+/**
+ * Load an API answer, again when the API says headlines changed (the 'headlines' nudge), and every
+ * 10 minutes. A tab nobody is looking at asks nothing: it catches up when the reader comes back to it.
+ */
 function useLive<T>(path: string | null): T | null {
   const [data, setData] = useState<T | null>(path ? ((cache.get(path) as T) ?? null) : null)
   useEffect(() => {
     if (!apiOnline || !path) return
     let alive = true
+    let behind = false
     setData((cache.get(path) as T) ?? null)
     const load = () =>
       api<T>(path)
@@ -125,16 +130,40 @@ function useLive<T>(path: string | null): T | null {
           if (alive) setData(d)
         })
         .catch(() => {})
+    const refresh = () => {
+      if (document.hidden) behind = true
+      else load()
+    }
+    const back = () => {
+      if (document.hidden || !behind) return
+      behind = false
+      load()
+    }
     if (!justWarmed(path)) load()
-    const off = siteSocket.subscribe((m) => (m.t === 'headlines' || m.t === 'resync') && load())
-    const t = window.setInterval(load, 600000)
+    const off = siteSocket.subscribe((m) => (m.t === 'headlines' || m.t === 'resync') && refresh())
+    const t = window.setInterval(refresh, 600000)
+    document.addEventListener('visibilitychange', back)
     return () => {
       alive = false
       off()
       window.clearInterval(t)
+      document.removeEventListener('visibilitychange', back)
     }
   }, [path])
   return data
+}
+
+/**
+ * The ids of every headline a desk's own page has loaded in this visit (its list is asked for
+ * with `cat`), so the masthead can count them as seen when the reader has been on that desk.
+ */
+export function loadedDeskIds(desk: string): string[] {
+  const ids: string[] = []
+  for (const [path, answer] of cache) {
+    if (!path.startsWith('/headlines?') || new URLSearchParams(path.slice(11)).get('cat') !== desk) continue
+    for (const h of (answer as HeadlineList | null)?.items ?? []) ids.push(h.id)
+  }
+  return ids
 }
 
 /**

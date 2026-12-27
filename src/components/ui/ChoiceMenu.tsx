@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 
@@ -13,7 +14,7 @@ export type Choice = { value: string; label: string; /** e.g. a count, shown aft
  *   <ChoiceMenu className="sm:hidden" label="Show" value={tab} options={tabs} onChange={setTab} />
  *   <div className="hidden sm:flex">…buttons…</div>
  */
-export function ChoiceMenu({ label, value, options, onChange, className, tone = 'light' }: {
+export function ChoiceMenu({ label, value, options, onChange, className, tone = 'light', mark }: {
   /** What is being chosen, read by screen readers and shown small before the value. */
   label: string
   value: string
@@ -22,6 +23,8 @@ export function ChoiceMenu({ label, value, options, onChange, className, tone = 
   className?: string
   /** 'dark' on ink backgrounds. */
   tone?: 'light' | 'dark'
+  /** Something small after the label, e.g. a dot saying a choice has news. */
+  mark?: ReactNode
 }) {
   const current = options.find((o) => o.value === value) ?? options[0]
   const text = (o: Choice) => (o.note !== undefined && o.note !== '' ? `${o.label} (${o.note})` : o.label)
@@ -34,6 +37,7 @@ export function ChoiceMenu({ label, value, options, onChange, className, tone = 
       )}
     >
       <span className={twMerge('flex-none text-[13px] font-medium', tone === 'dark' ? 'text-mirror-light' : 'text-muted')}>{label}</span>
+      {mark}
       <span className="min-w-0 flex-1 truncate">{current ? text(current) : ''}</span>
       <ChevronDown aria-hidden="true" className={twMerge('size-4 flex-none', tone === 'dark' ? 'text-mirror-light' : 'text-muted')} />
       <select
