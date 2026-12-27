@@ -76,6 +76,11 @@ assert.equal(B.blockFor('198.51.100.250', now, blocks)?.id, 2)
 assert.equal(B.blockFor('203.0.113.7', now + 3600_001, blocks), null, 'a block ends on time by itself')
 assert.equal(B.blockFor('2001:db8:1:2::5', now, blocks), null, 'an expired block refuses nothing')
 assert.equal(B.blockFor('not an address', now, blocks), null)
+{
+  // One address's block has run out, its network's has not: the network's still holds.
+  const both = new Map<string, import('./blocks').Block>([['203.0.113.7', { id: 4, network: '203.0.113.7', scope: 'all', expires: now - 1 }], ['203.0.113.0/24', { id: 5, network: '203.0.113.0/24', scope: 'writes', expires: null }]])
+  assert.equal(B.blockFor('203.0.113.7', now, both)?.id, 5)
+}
 assert.equal(B.blockFor('203.0.113.7', now, new Map()), null)
 const writes = blocks.get('203.0.113.7')!
 const all = blocks.get('198.51.100.0/24')!
@@ -404,11 +409,14 @@ if (dbUrl) {
     assert.equal(paused, i === config.loginMaxFails ? 1 : 0, `after wrong password ${i}`)
   }
   assert.ok(await one('SELECT 1 FROM login_failures WHERE user_id = $1 AND origin = $2 AND locked_until > now()', [user.id, loginOrigin(guesser)]))
+  // A guess that follows at once, while sign-in is paused, is a wrong password but not a second pause.
+  assert.ok('error' in (await login(email, 'wrong-again', guesser)))
+  await S.staffRefused(from(guesser, 'RW'), email)
   await S.staffRefused(from(guesser, 'RW'), 'nobody@example.com')
   await S.staffRefused(from(guesser, 'RW'), { not: 'text' })
   await E.flushSecurityEvents()
   const s = (await Q.securityOverview()).staff
-  assert.deepEqual(s['24h'], { failed: config.loginMaxFails + 2, paused: 1, signedIn: 5, newDevice: 1, newCountry: 1, codeSent: 0, codeOk: 0, codeFailed: 0 })
+  assert.deepEqual(s['24h'], { failed: config.loginMaxFails + 3, paused: 1, signedIn: 5, newDevice: 1, newCountry: 1, codeSent: 0, codeOk: 0, codeFailed: 0 })
   assert.equal(s.networks[0].network, '203.0.113.0/24')
   assert.ok(s.recent.some((r: any) => r.action === 'login.new_country'))
   assert.ok(!(await q('SELECT network, route FROM security_events')).some((r) => JSON.stringify(r).includes(email)), 'no email is stored with the events')

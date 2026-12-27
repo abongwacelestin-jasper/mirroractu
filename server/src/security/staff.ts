@@ -29,20 +29,29 @@ import { networkOf } from './net'
 type From = { ip: string; country: string | null; route: string }
 const place = (f: From) => `${networkOf(f.ip) || 'unknown network'}${f.country ? `, ${f.country}` : ''}`
 
+/** Pauses already counted by this API instance: "<user>|<network or account>|<until>". */
+const counted = new Set<string>()
+
 export async function staffRefused(f: From, email: unknown) {
   recordSecurityEvent('staff.login.failed', f)
   try {
     if (typeof email !== 'string' || !email.trim() || email.length > 254) return
-    // A pause set within the last few seconds is the one this attempt caused.
-    const row = await one<{ name: string; account: boolean; network: boolean }>(
-      `SELECT u.name,
+    // A pause set within the last few seconds is the one this attempt (or one beside it) caused.
+    const row = await one<{ id: string; name: string; account: boolean; network: boolean; until: string | null }>(
+      `SELECT u.id, u.name,
               coalesce(u.locked_until > now() + make_interval(mins => $3) - interval '5 seconds', false) AS account,
-              coalesce(f.locked_until > now() + make_interval(mins => $3) - interval '5 seconds', false) AS network
+              coalesce(f.locked_until > now() + make_interval(mins => $3) - interval '5 seconds', false) AS network,
+              greatest(u.locked_until, f.locked_until)::text AS until
          FROM users u LEFT JOIN login_failures f ON f.user_id = u.id AND f.origin = $2
         WHERE u.email = $1`,
       [email.trim().toLowerCase(), loginOrigin(f.ip), config.loginLockMinutes]
     )
     if (!row || (!row.account && !row.network)) return
+    // Guesses arrive in quick succession: one pause is counted once, not once per guess that followed it.
+    const pause = `${row.id}|${row.account ? 'account' : loginOrigin(f.ip)}|${row.until}`
+    if (counted.has(pause)) return
+    if (counted.size >= 2000) counted.clear()
+    counted.add(pause)
     recordSecurityEvent('staff.login.locked', f)
     await raiseAlert({
       kind: 'staff.paused',

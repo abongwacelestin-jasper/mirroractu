@@ -29,6 +29,8 @@ const Leads = React.lazy(() => import('./leads').then((m) => ({ default: m.Leads
 // Reader polls for the For you timeline.
 const Polls = React.lazy(() => import('./polls').then((m) => ({ default: m.Polls })))
 // Readers' reviews and ratings of MirrorActu.
+// Security monitoring (administrators): what was refused, sign-ins, blocked networks, alerts
+const Security = React.lazy(() => import('./security').then((m) => ({ default: m.Security })))
 const Reviews = React.lazy(() => import('./reviews').then((m) => ({ default: m.Reviews })))
 import { Account, Audit, InboxView, Overview, Staff, Stories, Subscribers, Wire } from './views'
 import { Edition } from './edition'
@@ -66,13 +68,14 @@ type TabId = 'overview' | 'engagement' | 'visits' | 'universe' | 'webtrends' | '
   | 'leads'
   | 'polls'
   | 'reviews'
+  | 'security'
 type NavItem = { id: TabId; label: string; Icon: typeof BarChart3 }
 /** News leads: placed in the Newsroom group, after Web trends (see NAV below). */
 const LEADS_ITEM: NavItem = { id: 'leads', label: 'Leads', Icon: Lightbulb }
 const NAV: { group: string; admin?: boolean; items: NavItem[] }[] = [
   { group: 'Newsroom', items: [{ id: 'overview', label: 'Overview', Icon: BarChart3 }, { id: 'engagement', label: 'Engagement', Icon: Activity }, { id: 'visits', label: 'Visits', Icon: Route }, { id: 'universe', label: 'Live globe', Icon: Orbit }, { id: 'webtrends', label: 'Web trends', Icon: Globe2 }, LEADS_ITEM, { id: 'stories', label: 'Stories', Icon: FileText }, { id: 'edition', label: 'Edition', Icon: LayoutList }, { id: 'wire', label: 'Live wire', Icon: Radio }] },
   { group: 'Readers', items: [{ id: 'inbox', label: 'Inbox', Icon: Inbox }, { id: 'comments', label: 'Comments', Icon: MessageSquare }, { id: 'polls', label: 'Polls', Icon: Vote }, { id: 'reviews', label: 'Reviews', Icon: Star }, { id: 'subscribers', label: 'Subscribers', Icon: Mail }, { id: 'email', label: 'Email', Icon: Send }] },
-  { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
+  { group: 'Administration', admin: true, items: [{ id: 'staff', label: 'Staff', Icon: Users }, { id: 'security', label: 'Security', Icon: ShieldCheck }, { id: 'audit', label: 'Audit log', Icon: ScrollText }] },
   { group: 'You', items: [{ id: 'account', label: 'Your account', Icon: KeyRound }] },
 ]
 const TITLES: Record<TabId, [string, string]> = {
@@ -90,6 +93,7 @@ const TITLES: Record<TabId, [string, string]> = {
   email: ['Email', 'The morning email, and every email we send'],
   staff: ['Staff', 'Who can sign in, and as what'],
   audit: ['Audit log', 'Who changed what, and when'],
+  security: ['Security', 'What was refused, who signed in, and which networks are blocked'],
   account: ['Your account', 'Password and session'],
   // News leads
   polls: ['Polls', 'Questions for readers in the For you timeline'],
@@ -299,6 +303,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               {current.id === 'email' && <Email />}
               {current.id === 'staff' && <Staff />}
               {current.id === 'audit' && <Audit />}
+              {current.id === 'security' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Security /></React.Suspense>}
               {current.id === 'account' && <Account onSignOut={signOut} />}
               {/* News leads */}
               {current.id === 'polls' && <React.Suspense fallback={<div className="shimmer h-[420px] bg-paper-2" />}><Polls /></React.Suspense>}
@@ -333,7 +338,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
               )
             })}
             <li>
-              <button type="button" onClick={() => setMenu(true)} className={twMerge('flex size-full flex-col items-center justify-center gap-1 text-[11px] font-semibold', ['subscribers', 'staff', 'audit', 'account'].includes(current.id) ? 'text-white' : 'hover:text-white')}>
+              <button type="button" onClick={() => setMenu(true)} className={twMerge('flex size-full flex-col items-center justify-center gap-1 text-[11px] font-semibold', ['subscribers', 'staff', 'security', 'audit', 'account'].includes(current.id) ? 'text-white' : 'hover:text-white')}>
                 <MoreHorizontal className="size-[21px]" /> More
               </button>
             </li>

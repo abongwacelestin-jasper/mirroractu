@@ -36,8 +36,11 @@ export function blockFor(ip: string, now = Date.now(), blocks: Map<string, Block
   if (!blocks.size) return null
   const keys = blockKeys(ip)
   if (!keys) return null
-  const b = blocks.get(keys[0]) ?? blocks.get(keys[1])
-  return b && (b.expires === null || b.expires > now) ? b : null
+  for (const key of keys) {
+    const b = blocks.get(key)
+    if (b && (b.expires === null || b.expires > now)) return b
+  }
+  return null
 }
 
 /** Whether a request from a blocked network is refused. `readsThisMinute` counts this request. */
