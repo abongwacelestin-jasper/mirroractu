@@ -178,15 +178,17 @@ function Hero({ airport, board, unreachable, onChoose, children }: { airport: Ai
     <section aria-labelledby="flights-title" className="relative z-10 bg-ink text-white">
       <Container className={`relative grid items-center gap-x-8 gap-y-4 pb-6 pt-5 ${radar ? 'md:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="min-w-0">
-          {board && <p className="flex items-center gap-2.5 text-[13px] text-mirror-light">
-            <LiveDot live={!!board.fetchedAt && !board.stale} />
-            <span className="tabular-nums">
+          {/* This line and the sentence below keep their room while the board loads, so the airport
+              picker and the page under them do not jump down when it arrives. */}
+          <p className="flex min-h-[20px] items-center gap-2.5 text-[13px] text-mirror-light">
+            {board && <LiveDot live={!!board.fetchedAt && !board.stale} />}
+            {board && <span className="tabular-nums">
               {[!board.fetchedAt ? null : board.stale ? `Last updated ${ago(board.fetchedAt)}` : 'Live', clock && airport ? `${clock} in ${airport.city}` : null].filter(Boolean).join(', ')}
-            </span>
-          </p>}
+            </span>}
+          </p>
 
           {/* The airport's code beside its name: where you are, in one glance. */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className={`mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 ${airport ? '' : 'min-h-[101px] min-[480px]:min-h-[54px]'}`}>
             {airport && <p aria-hidden="true" className="rise select-none text-[56px] font-extrabold leading-[0.8] tracking-[-0.05em] text-white sm:text-[68px]" translate="no">
               {code(airport)}
             </p>}
@@ -198,14 +200,14 @@ function Hero({ airport, board, unreachable, onChoose, children }: { airport: Ai
             </div>
           </div>
 
-          {sentence && <p className="rise mt-3.5 max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light" style={{ '--rise-delay': '160ms' } as React.CSSProperties}>{sentence}</p>}
+          {sentence && <p className="rise mt-3.5 min-h-[4.05em] max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light sm:min-h-[2.7em]" style={{ '--rise-delay': '160ms' } as React.CSSProperties}>{sentence}</p>}
           {quiet && airport && <Quiet quiet={quiet} airport={airport} onChoose={onChoose} />}
           {unreachable && (
-            <p className="mt-3.5 max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light">
+            <p className="mt-3.5 min-h-[4.05em] max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light sm:min-h-[2.7em]">
               Live flight data cannot be reached at the moment. This page fills in by itself as soon as it can.
             </p>
           )}
-          {!board && !unreachable && <p className="mt-3.5 max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light">Reading the latest tracking data{airport ? ` for ${airport.city}` : ''}.</p>}
+          {!board && !unreachable && <p className="mt-3.5 min-h-[4.05em] max-w-[36em] font-serif text-[17px] font-light leading-[1.35] text-mirror-light sm:min-h-[2.7em]">Reading the latest tracking data{airport ? ` for ${airport.city}` : ''}.</p>}
           {children && <div className="mt-4">{children}</div>}
         </div>
 
