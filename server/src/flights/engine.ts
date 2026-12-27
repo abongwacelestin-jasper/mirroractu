@@ -45,7 +45,7 @@ import { LOCKS, tryLead as takeLead } from '../leader'
 import { log } from '../log'
 import { AIRPORTS, HOME, airlineFor, airportFor, editionsWithoutAirport, placeFor, publicAirport, type KnownAirport } from './airports'
 import { aggregateAirlines, aggregateRoutes, boxFor, deriveMovements, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds, type Movement } from './derive'
-import { CREDIT as ADSBLOL, adsblolReady, fetchNear } from './adsblol'
+import { CREDIT as ADSBLOL, POSITIONS_SHARE as STAND_IN_SHARE, adsblolReady, fetchNear } from './adsblol'
 import { OVERHEAD_KM } from './derive'
 import { timetableFor, timetableTick } from './timetable'
 import { Bucket, CREDIT, RateLimited, Refused, State, authenticated, fetchFlights, fetchStates, remaining } from './opensky'
@@ -73,10 +73,9 @@ const flightsBegin = (end: number) => (authenticated() ? end - FLIGHTS_WINDOW_S 
 /**
  * The stand-in for positions (adsblol.ts): asked only when OpenSky cannot be (it refused, timed
  * out, or its credits are used up). It may take this share of adsb.lol's daily budget; the rest is
- * kept for readers opening single flights. After OpenSky fails for a reason other than its credits,
- * it is left alone for OPENSKY_REST_S, so each tick does not wait on it again.
+ * kept for readers opening single flights (adsblol.ts counts both in the database). After OpenSky fails for a
+ * reason other than its credits, it is left alone for OPENSKY_REST_S, so each tick does not wait on it again.
  */
-const STAND_IN_SHARE = 0.6
 const OPENSKY_REST_S = 600
 
 const tryLead = () => takeLead(LOCKS.flights, 'Flights')
@@ -197,7 +196,7 @@ async function fetchPositions(a: KnownAirport, active: number): Promise<boolean>
   }
   if (!states) {
     // OpenSky could not be asked, or failed: the stand-in, when it has requests left for this.
-    if (!adsblolReady(STAND_IN_SHARE)) {
+    if (!(await adsblolReady('positions'))) {
       if (failure) await fail(a, failure, 'states')
       return false
     }
@@ -287,7 +286,7 @@ async function tick() {
   const touched = new Set<string>()
   for (const [i, row] of dueStates.entries()) {
     const a = airportFor(row.icao)
-    if (!a || !(affordable('states', a.icao, 1) || adsblolReady(STAND_IN_SHARE))) continue
+    if (!a || !(affordable('states', a.icao, 1) || (await adsblolReady('positions')))) continue
     if (i) await wait(1000)
     if (await fetchPositions(a, activeCount)) touched.add(a.icao)
   }

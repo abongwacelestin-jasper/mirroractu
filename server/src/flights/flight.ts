@@ -11,10 +11,12 @@
  *            flies, when the data named the other end; on how many days it was seen and around
  *            what time; and where it is now. "Now" comes from one request to adsb.lol
  *            (adsblol.ts), which follows a callsign wherever it is, otherwise from the positions
- *            already stored when the aircraft is near a listed airport. That request is kept a
- *            minute, made only for callsigns that look like an airline's or that we have seen, and
- *            stops when the day's budget is used. No tracker in view: `live` is null and the page
- *            says so.
+ *            already stored when the aircraft is near a listed airport. That request is made
+ *            only for a flight we already know (seen, on a timetable, or near an airport now),
+ *            is kept a minute, and stops when the readers' share of the day's allowance (40%,
+ *            counted in the database) is used. A callsign nobody has seen costs nothing and its
+ *            "nothing known" is remembered ten minutes. No tracker in view: `live` is null and
+ *            the page says so.
  *
  * A callsign is what the aircraft broadcasts. It usually carries the flight number on the ticket,
  * but not always (some airlines use other digits or letters on the radio), so the page calls it
@@ -234,9 +236,13 @@ export function routeOf(sightings: FlightSighting[]): FlightDetail['route'] {
 }
 
 /** Where the flight is now: one budgeted request to adsb.lol, else the positions already stored. */
-async function liveNow(callsign: string, known: boolean): Promise<FlightLive | null> {
-  // A callsign that looks like an airline's, or one we have seen: nothing else may spend a request.
-  if ((known || /^[A-Z]{3}\d/.test(callsign)) && adsblolReady()) {
+async function liveNow(callsign: string, seenBefore: boolean): Promise<FlightLive | null> {
+  const stored = (await inTheAir([like(callsign)])).sort((x, y) => (y.a.seenAt ?? '').localeCompare(x.a.seenAt ?? ''))[0]
+  const known = seenBefore || !!stored
+  // Only a flight we already know (seen leaving or arriving, on a timetable, or near an airport now)
+  // may spend a request, and only inside the readers' share of the day's allowance: a made-up
+  // callsign costs nothing.
+  if (known && (await adsblolReady('lookup'))) {
     try {
       const s = (await fetchCallsign(callsign)).sort((x, y) => y.lastContact - x.lastContact)[0]
       if (s && s.lat !== null && s.lon !== null)
@@ -249,7 +255,6 @@ async function liveNow(callsign: string, known: boolean): Promise<FlightLive | n
       log.warn(`Flights: adsb.lol could not be asked about ${callsign}: ${String(e?.message ?? e).slice(0, 160)}`)
     }
   }
-  const stored = (await inTheAir([like(callsign)])).sort((x, y) => (y.a.seenAt ?? '').localeCompare(x.a.seenAt ?? ''))[0]
   if (!stored) return null
   const a = stored.a
   return {
@@ -262,6 +267,20 @@ async function liveNow(callsign: string, known: boolean): Promise<FlightLive | n
 export async function flightDetail(raw: string): Promise<FlightDetail | null> {
   const asked = String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (!isCallsign(asked)) return null
+  // Nothing known a moment ago: still nothing, without looking again.
+  if ((nothing.get(asked) ?? 0) > Date.now()) return null
+  const found = await detailOf(asked)
+  if (!found) {
+    if (nothing.size > 5000) nothing.clear()
+    nothing.set(asked, Date.now() + NOTHING_MS)
+  }
+  return found
+}
+
+const NOTHING_MS = 10 * 60000
+const nothing = new Map<string, number>()
+
+function detailOf(asked: string): Promise<FlightDetail | null> {
   return cached('flights', `flight:${asked}`, 60, async () => {
     // On a timetable under that number or callsign: its rows, and the callsign it flies under.
     const scheduled = (await timetableRows()).rows.filter((r) => flightNumber(r.number) === asked || callsignOf(r) === asked).sort((a, b) => (a.scheduled ?? '').localeCompare(b.scheduled ?? '')).slice(0, 12)

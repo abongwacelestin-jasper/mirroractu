@@ -121,6 +121,8 @@
  *                         link there to book. Without it rates are shown with no booking link
  *   HOTELS_CURRENCY       currency for hotel prices, e.g. USD, EUR                        (USD)
  *   HOTELS_NATIONALITY    guest nationality sent with a search, ISO country code           (US)
+ *   HOTELS_DAILY_SEARCHES   most rate searches a day at the provider (counted in the database)  (400)
+ *   HOTELS_DAILY_DETAILS    most hotel-detail requests a day at the provider                    (600)
  *   LITEAPI_MARGIN        our commission, percent, sent with each search. Empty: the account's
  *                         own default (set in the Nuitée dashboard)
  *
@@ -337,6 +339,8 @@ export const config = {
     key: (env.LITEAPI_KEY ?? '').trim(),
     whitelabel: /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test((env.LITEAPI_WHITELABEL ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')) ? env.LITEAPI_WHITELABEL!.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase() : '',
     currency: /^[a-z]{3}$/i.test((env.HOTELS_CURRENCY ?? '').trim()) ? env.HOTELS_CURRENCY!.trim().toUpperCase() : 'USD',
+    dailySearches: int('HOTELS_DAILY_SEARCHES', 400),
+    dailyDetails: int('HOTELS_DAILY_DETAILS', 600),
     nationality: /^[a-z]{2}$/i.test((env.HOTELS_NATIONALITY ?? '').trim()) ? env.HOTELS_NATIONALITY!.trim().toUpperCase() : 'US',
     margin: (env.LITEAPI_MARGIN ?? '').trim() && Number.isFinite(Number(env.LITEAPI_MARGIN)) && Number(env.LITEAPI_MARGIN) >= 0 && Number(env.LITEAPI_MARGIN) <= 50 ? Number(env.LITEAPI_MARGIN) : null,
   },

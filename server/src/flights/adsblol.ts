@@ -15,6 +15,7 @@
  * as they are. Units are converted to the ones the rest of the code uses (metres, m/s).
  */
 import { config } from '../config'
+import { UpstreamError, fetchJson, spend, spentToday } from '../upstream'
 import type { State } from './opensky'
 
 export const CREDIT = { name: 'adsb.lol', url: 'https://www.adsb.lol' } as const
@@ -73,48 +74,45 @@ export function parseAircraft(body: unknown): Seen[] {
 
 export class Unavailable extends Error {}
 
-const spent: number[] = []
+/**
+ * The day's requests are counted in the database (leads_usage, as "adsblol:positions" and
+ * "adsblol:lookup"), so a restart does not start the count again. Positions (the engine) may use
+ * POSITIONS_SHARE of ADSBLOL_BUDGET; readers opening single flights the rest, and never more.
+ */
+export type Use = 'positions' | 'lookup'
+export const POSITIONS_SHARE = 0.6
+const share = (use: Use) => (use === 'positions' ? POSITIONS_SHARE : 1 - POSITIONS_SHARE)
 let pausedUntil = 0
 /** What adsb.lol last said is left today, and when it said so. */
 let left: { n: number; at: number } | null = null
 
-const usedToday = () => {
-  const since = Date.now() - 86400000
-  while (spent.length && spent[0] < since) spent.shift()
-  return spent.length
+const paused = () => !config.flights.adsblol || Date.now() < pausedUntil || (!!left && Date.now() - left.at < 3600000 && left.n < 5)
+
+/** Could we ask now, for this use? Reads the day's count; spends nothing. */
+export async function adsblolReady(use: Use) {
+  return !paused() && (await spentToday(`adsblol:${use}`)) < config.flights.adsblolBudget * share(use)
 }
 
-/** May we ask now? `share`: the part of the day's budget this use may take (the rest is kept for the other). */
-export function adsblolReady(share = 1) {
-  if (!config.flights.adsblol || Date.now() < pausedUntil) return false
-  if (left && Date.now() - left.at < 3600000 && left.n < 5) return false
-  return usedToday() < config.flights.adsblolBudget * share
-}
-
-async function get(path: string): Promise<unknown> {
-  spent.push(Date.now())
-  const res = await fetch(`${API}${path}`, {
-    headers: { 'User-Agent': UA, Accept: 'application/json', ...(config.flights.adsblolKey ? { 'x-api-key': config.flights.adsblolKey } : {}) },
-    signal: AbortSignal.timeout(15000),
-  })
-  const remaining = Number(res.headers.get('x-ratelimit-remaining'))
-  if (res.headers.has('x-ratelimit-remaining') && Number.isFinite(remaining)) left = { n: remaining, at: Date.now() }
-  if (res.status === 429) {
-    const after = Number(res.headers.get('retry-after'))
-    pausedUntil = Date.now() + (Number.isFinite(after) && after > 0 ? Math.min(after, 86400) : 3600) * 1000
-    throw new Unavailable('adsb.lol: the day\'s requests are used up')
+async function get(use: Use, path: string): Promise<unknown> {
+  if (paused() || !(await spend(`adsblol:${use}`, config.flights.adsblolBudget * share(use)))) throw new Unavailable('adsb.lol: the day\'s requests for this are used up')
+  try {
+    const res = await fetchJson(`${API}${path}`, { headers: { 'User-Agent': UA, Accept: 'application/json', ...(config.flights.adsblolKey ? { 'x-api-key': config.flights.adsblolKey } : {}) } }, { timeoutMs: 15000, maxBytes: 6 * 1024 * 1024, name: 'adsb.lol' })
+    const remaining = Number(res.headers.get('x-ratelimit-remaining'))
+    if (res.headers.has('x-ratelimit-remaining') && Number.isFinite(remaining)) left = { n: remaining, at: Date.now() }
+    return res.body
+  } catch (e) {
+    if (e instanceof UpstreamError && e.status === 429) pausedUntil = Date.now() + Math.min(e.retryAfterS ?? 3600, 86400) * 1000
+    throw new Unavailable(String((e as Error)?.message ?? e).slice(0, 200))
   }
-  if (!res.ok) throw new Unavailable(`adsb.lol ${path.split('/').slice(0, 3).join('/')} answered ${res.status}`)
-  return res.json()
 }
 
-/** Aircraft within `km` of a point. */
+/** Aircraft within `km` of a point (the engine's stand-in for OpenSky). */
 export async function fetchNear(at: { lat: number; lon: number }, km: number): Promise<Seen[]> {
   const nm = Math.min(250, Math.max(1, Math.round(km / 1.852)))
-  return parseAircraft(await get(`/v2/point/${at.lat.toFixed(4)}/${at.lon.toFixed(4)}/${nm}`))
+  return parseAircraft(await get('positions', `/v2/point/${at.lat.toFixed(4)}/${at.lon.toFixed(4)}/${nm}`))
 }
 
-/** The aircraft flying under a callsign now (usually one; none when it is not being picked up). */
+/** The aircraft flying under a callsign now (usually one; none when it is not being picked up). A reader's lookup. */
 export async function fetchCallsign(callsign: string): Promise<Seen[]> {
-  return parseAircraft(await get(`/v2/callsign/${encodeURIComponent(callsign)}`))
+  return parseAircraft(await get('lookup', `/v2/callsign/${encodeURIComponent(callsign)}`))
 }

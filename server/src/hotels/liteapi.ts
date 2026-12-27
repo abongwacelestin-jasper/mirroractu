@@ -23,7 +23,9 @@
  *   - Hotel content must not be harvested: a hotel's details are fetched only when a reader opens
  *     it, and kept a day.
  *   - Searches are free within a ratio of searches to bookings (5,000 to 1), so readers cannot
- *     make the site search without limit: SEARCHES_A_MINUTE across everyone.
+ *     make the site search without limit (routes.ts): only places the site lists can be searched,
+ *     at most HOTELS_DAILY_SEARCHES a day counted in the database, a few a minute, and the same
+ *     question is asked once however many readers ask it.
  *
  * Booking is not done here. Each result links to the provider's hosted booking pages (their
  * "whitelabel", at the address in LITEAPI_WHITELABEL: <name>.nuitee.link or the owner's own
@@ -36,6 +38,7 @@
  */
 import type { HotelDetail, HotelRate } from '../../../src/live/hotelsApi'
 import { config } from '../config'
+import { UpstreamError, fetchJson } from '../upstream'
 
 export const CREDIT = { name: 'Nuitée', url: 'https://nuitee.com' } as const
 
@@ -196,15 +199,14 @@ export class ProviderError extends Error {
   }
 }
 
-async function call(path: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { 'X-API-Key': config.hotels.key, Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
-    signal: AbortSignal.timeout(timeoutMs),
-  })
-  if (res.status === 204) return null
-  if (!res.ok) throw new ProviderError(`LiteAPI ${path.split('?')[0]} answered ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`, res.status)
-  return res.json()
+/** One request, with the key in a header: never following a redirect, reading at most a few megabytes (upstream.ts). */
+async function call(path: string, init: { method?: string; body?: string }, timeoutMs: number): Promise<unknown> {
+  try {
+    const res = await fetchJson(`${API}${path}`, { ...init, headers: { 'X-API-Key': config.hotels.key, Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}) } }, { timeoutMs, maxBytes: 8 * 1024 * 1024, name: 'LiteAPI' })
+    return res.body
+  } catch (e) {
+    throw new ProviderError(`${path.split('?')[0]}: ${String((e as Error)?.message ?? e).slice(0, 200)}`, e instanceof UpstreamError ? e.status : 0)
+  }
 }
 
 export async function fetchRates(stay: Stay): Promise<HotelRate[]> {

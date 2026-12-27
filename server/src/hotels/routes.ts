@@ -2,21 +2,37 @@
  * Hotel search over HTTP (contract: src/live/hotelsApi.ts; the provider: liteapi.ts).
  *
  *   GET /api/v1/hotels/status          { configured, booking, currency, credit }
- *   GET /api/v1/hotels/search?city=&country=&checkin=&checkout=&adults=&rooms=&children=8,6
- *   GET /api/v1/hotels/hotel/:id       one hotel's details, when a reader opens it
+ *   GET /api/v1/hotels/search?place=rw-kigali&checkin=&checkout=&adults=&rooms=&children=8,6
+ *   GET /api/v1/hotels/hotel/:id?k=    one hotel's details, when a reader opens it
  *
- * Off without LITEAPI_KEY: status says so and the site shows no hotel search. A search is kept
- * five minutes (rates are meant to be live); a hotel's details a day. Readers together can cause
- * at most SEARCHES_A_MINUTE searches at the provider; past that the answer says to try again
- * shortly, and nothing is invented in the meantime.
+ * Off without LITEAPI_KEY: status says so and the site shows no hotel search.
+ *
+ * Every search costs the site a request at the provider, so what a reader can cause is bounded:
+ *   - only the towns the site lists can be searched (src/data/towns.ts), by their id: no free
+ *     text reaches the provider, and "Kigali" and "kigali" are one question;
+ *   - the same question is asked once: answers are kept five minutes (rates are meant to be
+ *     live), "nothing there" and failures included, and readers asking at the same moment share
+ *     one request;
+ *   - at most HOTELS_DAILY_SEARCHES searches and HOTELS_DAILY_DETAILS detail requests a day, counted
+ *     in the database (leads_usage), so a restart does not start the count again; and at most
+ *     SEARCHES_A_MINUTE in any minute;
+ *   - a hotel's details open only with the key its search result carried (a signature made with
+ *     the provider key, good for two days), so an id nobody was shown costs nothing; details are
+ *     kept a day, a "no such hotel" too, a failure ten minutes;
+ *   - each address may search ten times in ten minutes.
+ * Past any of these the answer says to try again later, and nothing is invented in the meantime.
  */
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
-import type { HotelDetail, HotelSearchAnswer, HotelsStatus } from '../../../src/live/hotelsApi'
+import { townById } from '../../../src/data/towns'
+import type { HotelDetail, HotelRate, HotelSearchAnswer, HotelsStatus } from '../../../src/live/hotelsApi'
 import { cached } from '../cache'
 import { config } from '../config'
 import { log } from '../log'
+import { spend } from '../upstream'
 import { CREDIT, ProviderError, Stay, fetchHotel, fetchRates } from './liteapi'
 
 export const hotelsOn = () => !!config.hotels.key
@@ -26,8 +42,7 @@ const MAX_AHEAD_DAYS = 365
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const ask = z.object({
-  city: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u),
-  country: z.string().trim().regex(/^[A-Za-z]{2}$/),
+  place: z.string().trim().regex(/^[a-z]{2}-[a-z0-9-]{1,60}$/),
   checkin: day,
   checkout: day,
   adults: z.coerce.number().int().min(1).max(8).default(2),
@@ -38,10 +53,12 @@ const ask = z.object({
 const utc = (d: string) => Date.parse(`${d}T00:00:00Z`)
 
 /** A reader's question as a stay, or the reason it cannot be one. Pure (see check.ts). */
-export function stayOf(input: unknown, now = Date.now()): { stay: Stay; nights: number } | { problem: string } {
+export function stayOf(input: unknown, now = Date.now()): { stay: Stay; place: string; nights: number } | { problem: string } {
   const p = ask.safeParse(input ?? {})
   if (!p.success) return { problem: 'Choose a destination, your dates and how many guests.' }
-  const { city, checkin, checkout, adults, rooms } = p.data
+  const town = townById(p.data.place)
+  if (!town) return { problem: 'Choose a destination from the list.' }
+  const { checkin, checkout, adults, rooms } = p.data
   const [a, b] = [utc(checkin), utc(checkout)]
   if (Number.isNaN(a) || Number.isNaN(b) || new Date(a).toISOString().slice(0, 10) !== checkin || new Date(b).toISOString().slice(0, 10) !== checkout) return { problem: 'One of those dates does not exist.' }
   const nights = Math.round((b - a) / 86400000)
@@ -50,13 +67,28 @@ export function stayOf(input: unknown, now = Date.now()): { stay: Stay; nights: 
   if (nights < 1) return { problem: 'Check-out must be after check-in.' }
   if (nights > MAX_NIGHTS) return { problem: `Stays of up to ${MAX_NIGHTS} nights can be searched.` }
   if (a > now + MAX_AHEAD_DAYS * 86400000) return { problem: 'Hotels can be searched up to a year ahead.' }
-  const children = (p.data.children || '').split(',').filter(Boolean).map(Number)
+  // Sorted, so the same family in another order is the same question.
+  const children = (p.data.children || '').split(',').filter(Boolean).map(Number).sort((x, y) => x - y)
   if (children.some((age) => age > 17)) return { problem: 'Children are guests of 17 or under.' }
-  return { stay: { city: city.replace(/\s+/g, ' '), country: p.data.country.toUpperCase(), checkin, checkout, adults, children, rooms: Math.min(rooms, adults) }, nights }
+  return { stay: { city: town.city, country: town.country, checkin, checkout, adults, children, rooms: Math.min(rooms, adults) }, place: town.id, nights }
 }
 
+/* ---------- A hotel's details open only for hotels a search returned ---------- */
+
+const dayNumber = (now = Date.now()) => Math.floor(now / 86400000)
+const sign = (id: string, on: number, secret = config.hotels.key) => createHmac('sha256', `hotel-details:${secret}`).update(`${id}:${on}`).digest('hex').slice(0, 24)
+/** The key a search result carries for one hotel. Pure, given the secret (see check.ts). */
+export const detailKey = (id: string, now = Date.now(), secret?: string) => sign(id, dayNumber(now), secret)
+/** Is this the key a search gave for this hotel, today or yesterday? */
+export function detailKeyOk(id: string, key: string, now = Date.now(), secret?: string) {
+  if (!/^[a-f0-9]{24}$/.test(key)) return false
+  return [0, 1].some((back) => timingSafeEqual(Buffer.from(sign(id, dayNumber(now) - back, secret)), Buffer.from(key)))
+}
+
+/* ---------- Asking the provider, within limits ---------- */
+
 const recent: number[] = []
-function mayAsk() {
+function minuteHasRoom() {
   const since = Date.now() - 60000
   while (recent.length && recent[0] < since) recent.shift()
   if (recent.length >= SEARCHES_A_MINUTE) return false
@@ -64,47 +96,81 @@ function mayAsk() {
   return true
 }
 
-class Busy extends Error {}
+type Found = { hotels: HotelRate[]; fetchedAt: string | null; problem?: 'busy' | 'failed' }
+const searching = new Map<string, Promise<Found>>()
+
+async function search(stay: Stay): Promise<Found> {
+  const key = `search:${JSON.stringify(stay)}:${config.hotels.currency}`
+  // One request for one question, whoever asks and however many at once; the answer, good or bad, is kept.
+  const running = searching.get(key)
+  if (running) return running
+  const job = cached<Found>('hotels', key, 300, async () => {
+    if (!minuteHasRoom() || !(await spend('liteapi:rates', config.hotels.dailySearches))) return { hotels: [], fetchedAt: null, problem: 'busy' }
+    try {
+      return { hotels: await fetchRates(stay), fetchedAt: new Date().toISOString() }
+    } catch (e: any) {
+      log.warn(`Hotels: search for ${stay.city}, ${stay.country} failed: ${String(e?.message ?? e).slice(0, 240)}`)
+      // The provider's own "nothing matches that place" is an answer, not a failure.
+      if (e instanceof ProviderError && e.status === 400) return { hotels: [], fetchedAt: new Date().toISOString() }
+      return { hotels: [], fetchedAt: null, problem: 'failed' }
+    }
+  }).finally(() => searching.delete(key))
+  searching.set(key, job)
+  return job
+}
+
+type Details = { hotel: HotelDetail | null }
+const failedUntil = new Map<string, number>()
 
 export async function hotelsRoutes(app: FastifyInstance) {
+  if (hotelsOn() && config.production && /^sand/i.test(config.hotels.key)) log.warn('Hotels: LITEAPI_KEY is a sandbox key (sand_…) on the live site. Its rates are test data: readers must not be shown them. Set a production key (prod_…).')
+  if (hotelsOn() && !config.hotels.whitelabel) log.warn('Hotels: LITEAPI_WHITELABEL is not set, so hotel results carry no booking link.')
+
   app.get('/hotels/status', async (_req, reply) => {
     reply.header('Cache-Control', 'public, max-age=300')
     return { configured: hotelsOn(), booking: hotelsOn() && !!config.hotels.whitelabel, currency: config.hotels.currency, credit: hotelsOn() ? { ...CREDIT } : null } satisfies HotelsStatus
   })
 
-  app.get('/hotels/search', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req, reply): Promise<HotelSearchAnswer> => {
+  app.get('/hotels/search', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply): Promise<HotelSearchAnswer> => {
     const none = { configured: hotelsOn(), query: null, hotels: [], fetchedAt: null, credit: hotelsOn() ? { ...CREDIT } : null }
     if (!hotelsOn()) return none
     const read = stayOf(req.query)
     if ('problem' in read) return reply.code(400).send({ ...none, problem: read.problem })
-    const { stay, nights } = read
-    const query = { ...stay, nights }
-    try {
-      const found = await cached('hotels', `search:${JSON.stringify(stay)}:${config.hotels.currency}`, 300, async () => {
-        if (!mayAsk()) throw new Busy()
-        return { hotels: await fetchRates(stay), fetchedAt: new Date().toISOString() }
-      })
-      reply.header('Cache-Control', 'public, max-age=120')
-      return { configured: true, query, hotels: found.hotels, fetchedAt: found.fetchedAt, credit: { ...CREDIT } }
-    } catch (e: any) {
-      if (!(e instanceof Busy)) log.warn(`Hotels: search for ${stay.city}, ${stay.country} failed: ${String(e?.message ?? e).slice(0, 240)}`)
-      // The provider's own "nothing matches that place" is an answer, not a failure.
-      if (e instanceof ProviderError && e.status === 400) return { configured: true, query, hotels: [], fetchedAt: new Date().toISOString(), credit: { ...CREDIT } }
-      return reply.code(503).send({ ...none, query, problem: e instanceof Busy ? 'Many people are searching at the moment. Try again in a minute.' : 'Hotel prices could not be fetched just now. Try again in a moment.' })
-    }
+    const { stay, nights, place } = read
+    const query = { place, ...stay, nights }
+    const found = await search(stay)
+    if (found.problem) return reply.code(503).send({ ...none, query, problem: found.problem === 'busy' ? 'Many people are searching at the moment. Try again in a few minutes.' : 'Hotel prices could not be fetched just now. Try again in a few minutes.' })
+    reply.header('Cache-Control', 'public, max-age=120')
+    return { configured: true, query, hotels: found.hotels.map((h) => ({ ...h, detailKey: detailKey(h.id) })), fetchedAt: found.fetchedAt, credit: { ...CREDIT } }
   })
 
-  app.get('/hotels/hotel/:id', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (req, reply) => {
+  app.get('/hotels/hotel/:id', { config: { rateLimit: { max: 40, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const id = String((req.params as { id?: unknown })?.id ?? '')
-    if (!hotelsOn() || !/^[A-Za-z0-9_-]{2,40}$/.test(id)) return reply.code(404).send({ error: 'Not found.' })
+    const key = String((req.query as { k?: unknown })?.k ?? '')
+    // Only a hotel a search returned (its result carried this key): any other id costs nothing.
+    if (!hotelsOn() || !/^[A-Za-z0-9_-]{2,40}$/.test(id) || !detailKeyOk(id, key)) return reply.code(404).send({ error: 'Not found.' })
+    // A failure is remembered ten minutes (here, not in the shared cache), then it may be asked again.
+    if ((failedUntil.get(id) ?? 0) > Date.now()) return reply.code(503).send({ error: 'This hotel’s details could not be fetched just now.' })
+    let found: Details
     try {
-      const hotel = await cached<HotelDetail | null>('hotels', `hotel:${id}`, 86400, () => fetchHotel(id))
-      if (!hotel) return reply.code(404).send({ error: 'Not found.' })
-      reply.header('Cache-Control', 'public, max-age=3600')
-      return hotel
+      // What the provider said is kept a day, "no such hotel" included. A failure throws, so it is not kept.
+      found = await cached<Details>('hotels', `hotel:${id}`, 86400, async () => {
+        if (!(await spend('liteapi:hotel', config.hotels.dailyDetails))) throw new Error('the day\'s detail requests are used up')
+        try {
+          return { hotel: await fetchHotel(id) }
+        } catch (e) {
+          if (e instanceof ProviderError && (e.status === 404 || e.status === 400)) return { hotel: null }
+          throw e
+        }
+      })
     } catch (e: any) {
       log.warn(`Hotels: details for ${id} failed: ${String(e?.message ?? e).slice(0, 240)}`)
+      if (failedUntil.size > 2000) failedUntil.clear()
+      failedUntil.set(id, Date.now() + 600000)
       return reply.code(503).send({ error: 'This hotel’s details could not be fetched just now.' })
     }
+    if (!found.hotel) return reply.code(404).send({ error: 'Not found.' })
+    reply.header('Cache-Control', 'private, max-age=3600')
+    return found.hotel
   })
 }

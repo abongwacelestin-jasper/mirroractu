@@ -41,14 +41,15 @@ export async function flightsRoutes(app: FastifyInstance) {
     return answer
   })
 
-  app.get('/flights/search', async (req, reply) => {
+  app.get('/flights/search', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const query = (req.query ?? {}) as Record<string, unknown>
     const from = /^[A-Za-z]{4}$/.test(String(query.from ?? '')) ? String(query.from).toUpperCase() : null
     reply.header('Cache-Control', 'public, max-age=30')
     return searchFlights(String(query.q ?? '').slice(0, 40), from)
   })
 
-  app.get('/flights/flight/:callsign', async (req, reply) => {
+  // A flight's view may cost one request to an open tracker (flight.ts): few per address, and only for flights we know.
+  app.get('/flights/flight/:callsign', { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const callsign = String((req.params as { callsign?: unknown })?.callsign ?? '').toUpperCase()
     const flight = /^[A-Z0-9]{2,8}$/.test(callsign) ? await flightDetail(callsign) : null
     if (!flight) return reply.code(404).send({ error: 'Nothing is known about that flight.' })

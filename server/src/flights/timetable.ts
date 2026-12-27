@@ -42,6 +42,7 @@ import { cached } from '../cache'
 import { config } from '../config'
 import { q } from '../db'
 import { log } from '../log'
+import { UpstreamError, fetchJson, spend, spentToday } from '../upstream'
 import { AIRPORTS, HOME, airportFor, type KnownAirport } from './airports'
 import { paceSeconds } from './derive'
 
@@ -138,14 +139,17 @@ export const aerodatabox: TimetableProvider = {
   async board(airport) {
     const p = new URLSearchParams({ offsetMinutes: '-120', durationMinutes: '720', direction: 'Both', withLeg: 'true', withCancelled: 'true', withCodeshared: 'true', withCargo: 'false', withPrivate: 'false', withLocation: 'false' })
     const host = rapid() ? 'https://aerodatabox.p.rapidapi.com' : 'https://api.aerodatabox.com'
-    const res = await fetch(`${host}/flights/airports/icao/${airport.icao}?${p}`, {
-      headers: { Accept: 'application/json', ...(rapid() ? { 'X-RapidAPI-Key': config.flights.aerodataboxRapidKey, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } : { 'X-Api-Key': config.flights.aerodataboxKey }) },
-      signal: AbortSignal.timeout(20000),
-    })
-    // No flights in the window: an empty timetable, not an error.
-    if (res.status === 204) return { departures: [], arrivals: [] }
-    if (!res.ok) throw new TimetableError(`AeroDataBox answered ${res.status} for ${airport.icao}: ${(await res.text().catch(() => '')).slice(0, 160)}`, res.status)
-    return mapAeroDataBox(await res.json())
+    try {
+      const res = await fetchJson(
+        `${host}/flights/airports/icao/${airport.icao}?${p}`,
+        { headers: { Accept: 'application/json', ...(rapid() ? { 'X-RapidAPI-Key': config.flights.aerodataboxRapidKey, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } : { 'X-Api-Key': config.flights.aerodataboxKey }) } },
+        { timeoutMs: 20000, maxBytes: 8 * 1024 * 1024, name: 'AeroDataBox' }
+      )
+      // No flights in the window (204): an empty timetable, not an error.
+      return res.body === null ? { departures: [], arrivals: [] } : mapAeroDataBox(res.body)
+    } catch (e) {
+      throw new TimetableError(`${airport.icao}: ${String((e as Error)?.message ?? e).slice(0, 200)}`, e instanceof UpstreamError ? e.status : 0)
+    }
   },
 }
 
@@ -159,19 +163,19 @@ const OTHERS_SHARE = 0.7
 const STALE_MS = 45 * 60000
 /** Older than this, a stored timetable is no longer today's: not shown. */
 const KEEP_MS = 6 * 3600000
-const spent: { at: number; units: number; home: boolean }[] = []
 let pausedUntil = 0
 
-function spentToday(homeOnly?: boolean) {
-  const since = Date.now() - 86400000
-  while (spent.length && spent[0].at < since) spent.shift()
-  return spent.filter((s) => homeOnly === undefined || s.home === homeOnly).reduce((n, s) => n + s.units, 0)
-}
-
-function affordable(p: TimetableProvider, icao: string) {
+/**
+ * The day's units are counted in the database (leads_usage, as "<provider>:home" for Kigali and
+ * "<provider>:others"), so a restart or a new deploy does not start the count again and run the
+ * plan into paid overage. Spends the units when they fit: false means do not ask.
+ */
+async function pay(p: TimetableProvider, icao: string): Promise<boolean> {
   if (Date.now() < pausedUntil) return false
-  if (spentToday() + p.cost > p.budget()) return false
-  return icao === HOME || spentToday(false) + p.cost <= p.budget() * OTHERS_SHARE
+  const [home, others] = await Promise.all([spentToday(`${p.id}:home`), spentToday(`${p.id}:others`)])
+  if (home + others + p.cost > p.budget()) return false
+  if (icao !== HOME && others + p.cost > p.budget() * OTHERS_SHARE) return false
+  return spend(`${p.id}:${icao === HOME ? 'home' : 'others'}`, p.budget(), p.cost)
 }
 
 /**
@@ -185,8 +189,7 @@ export async function timetableTick(active: string[]): Promise<string | null> {
   for (const icao of active) await q('INSERT INTO flight_timetables (icao, provider) VALUES ($1, $2) ON CONFLICT (icao) DO NOTHING', [icao, p.id])
   const due = await q<{ icao: string }>(`SELECT icao FROM flight_timetables WHERE icao = ANY($1::text[]) AND next_at <= now() ORDER BY (icao = $2) DESC, next_at LIMIT 1`, [active, HOME])
   const a = airportFor(due[0]?.icao)
-  if (!a || !affordable(p, a.icao)) return null
-  spent.push({ at: Date.now(), units: p.cost, home: a.icao === HOME })
+  if (!a || !(await pay(p, a.icao))) return null
   try {
     const board = await p.board(a)
     const next = paceSeconds(active.length, p.budget() * (a.icao === HOME ? 1 : OTHERS_SHARE), p.cost, 1, config.flights.aerodataboxTtlMin * 60)

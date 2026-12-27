@@ -16,3 +16,7 @@ CREATE TABLE IF NOT EXISTS flight_timetables (
   fails int NOT NULL DEFAULT 0,
   last_error text
 );
+
+-- Finding flights by what a reader typed: the callsign in upper case, by prefix and exactly.
+CREATE INDEX IF NOT EXISTS flight_movements_callsign_upper ON flight_movements (upper(callsign) text_pattern_ops) WHERE callsign <> '';
+CREATE INDEX IF NOT EXISTS flight_movements_callsign_exact ON flight_movements (upper(btrim(callsign)), at DESC) WHERE callsign <> '';

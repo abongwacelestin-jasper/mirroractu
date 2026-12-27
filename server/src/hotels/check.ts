@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 
 import { bookingUrl, mapHotel, mapRates, occupancies, type Stay } from './liteapi'
-import { stayOf } from './routes'
+import { detailKey, detailKeyOk, stayOf } from './routes'
 
 const stay: Stay = { city: 'Kigali', country: 'RW', checkin: '2027-01-26', checkout: '2027-01-28', adults: 2, children: [], rooms: 1 }
 
@@ -88,22 +88,32 @@ assert.equal(mapHotel(null), null)
 /* ---------- What a reader may ask ---------- */
 
 const now = Date.parse('2026-12-27T10:00:00Z')
-const good = stayOf({ city: ' Dar es  Salaam ', country: 'tz', checkin: '2027-01-26', checkout: '2027-01-28', adults: '3', rooms: '2', children: '8,6' }, now)
+const good = stayOf({ place: 'tz-dar-es-salaam', checkin: '2027-01-26', checkout: '2027-01-28', adults: '3', rooms: '2', children: '8,6' }, now)
 assert.ok('stay' in good)
-assert.deepEqual(good.stay, { city: 'Dar es Salaam', country: 'TZ', checkin: '2027-01-26', checkout: '2027-01-28', adults: 3, children: [8, 6], rooms: 2 })
+assert.deepEqual(good.stay, { city: 'Dar es Salaam', country: 'TZ', checkin: '2027-01-26', checkout: '2027-01-28', adults: 3, children: [6, 8], rooms: 2 }, 'the town the site lists, by its id; children in order, so the same family is the same question')
 assert.equal(good.nights, 2)
-const bad = (over: Record<string, string>) => 'problem' in stayOf({ city: 'Kigali', country: 'RW', checkin: '2027-01-26', checkout: '2027-01-28', ...over }, now)
+assert.equal(good.place, 'tz-dar-es-salaam')
+const bad = (over: Record<string, string>) => 'problem' in stayOf({ place: 'rw-kigali', checkin: '2027-01-26', checkout: '2027-01-28', ...over }, now)
 assert.ok(!bad({}))
 assert.ok(bad({ checkin: '2026-12-01' }), 'in the past')
 assert.ok(bad({ checkout: '2027-01-26' }), 'no nights')
 assert.ok(bad({ checkout: '2027-03-26' }), 'too long')
 assert.ok(bad({ checkin: '2028-06-01', checkout: '2028-06-02' }), 'too far ahead')
 assert.ok(bad({ checkin: '2027-02-30', checkout: '2027-03-02' }), 'not a date')
-assert.ok(bad({ city: 'Kigali<script>' }))
-assert.ok(bad({ country: 'RWA' }))
+assert.ok(bad({ place: 'Kigali' }) && bad({ place: 'rw-kigalii' }) && bad({ place: 'xx-nowhere' }), 'only towns the site lists: no free text reaches the provider')
 assert.ok(bad({ children: '18' }))
 assert.ok(bad({ adults: '9' }))
-assert.ok(!bad({ city: "N'Djamena" }) && !bad({ city: 'Yaoundé' }) && !bad({ city: 'Saint-Louis' }))
-assert.equal((stayOf({ city: 'Kigali', country: 'RW', checkin: '2027-01-26', checkout: '2027-01-28', adults: '1', rooms: '3' }, now) as { stay: Stay }).stay.rooms, 1, 'never more rooms than adults')
+assert.equal((stayOf({ place: 'rw-kigali', checkin: '2027-01-26', checkout: '2027-01-28', adults: '1', rooms: '3' }, now) as { stay: Stay }).stay.rooms, 1, 'never more rooms than adults')
+
+/* ---------- A hotel's details open only for hotels a search returned ---------- */
+
+const k = detailKey('lp1897', now, 'secret')
+assert.match(k, /^[a-f0-9]{24}$/)
+assert.ok(detailKeyOk('lp1897', k, now, 'secret'))
+assert.ok(detailKeyOk('lp1897', k, now + 20 * 3600000, 'secret'), 'still good the next day')
+assert.ok(!detailKeyOk('lp1897', k, now + 3 * 86400000, 'secret'), 'not for ever')
+assert.ok(!detailKeyOk('lp1898', k, now, 'secret'), 'not for another hotel')
+assert.ok(!detailKeyOk('lp1897', k, now, 'other-secret'))
+assert.ok(!detailKeyOk('lp1897', '', now, 'secret') && !detailKeyOk('lp1897', 'zz', now, 'secret'))
 
 console.log('Hotels check passed.')

@@ -8,9 +8,11 @@
  * answer is { configured: false } and the site shows no hotel search at all.
  *
  *   GET /api/v1/hotels/status                       is there a provider, can a reader book, in what currency
- *   GET /api/v1/hotels/search?city=Kigali&country=RW&checkin=2027-01-26&checkout=2027-01-28&adults=2&rooms=1&children=8,6
- *                                                   hotels with a price for those dates
- *   GET /api/v1/hotels/hotel/:id                    one hotel's description, pictures and facilities
+ *   GET /api/v1/hotels/search?place=rw-kigali&checkin=2027-01-26&checkout=2027-01-28&adults=2&rooms=1&children=8,6
+ *                                                   hotels with a price for those dates. `place` is one of
+ *                                                   the towns the site lists (src/data/towns.ts)
+ *   GET /api/v1/hotels/hotel/:id?k=…                one hotel's description, pictures and facilities (`k`: the
+ *                                                   key its search result carried)
  */
 export type HotelsCredit = { name: string; url: string }
 
@@ -48,12 +50,14 @@ export type HotelRate = {
   freeUntil: string | null
   /** The provider's hosted booking page for this hotel and these dates; null when none is set up */
   bookUrl: string | null
+  /** Opens this hotel's details (GET /hotels/hotel/:id?k=): only hotels a search returned can be opened */
+  detailKey?: string
 }
 
 export type HotelSearchAnswer = {
   configured: boolean
   /** What was searched, as understood */
-  query: { city: string; country: string; checkin: string; checkout: string; nights: number; adults: number; children: number[]; rooms: number } | null
+  query: { place: string; city: string; country: string; checkin: string; checkout: string; nights: number; adults: number; children: number[]; rooms: number } | null
   hotels: HotelRate[]
   fetchedAt: string | null
   credit: HotelsCredit | null
