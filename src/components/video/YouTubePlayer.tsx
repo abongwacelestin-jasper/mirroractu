@@ -1,0 +1,179 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, Play } from 'lucide-react'
+import { twMerge } from 'tailwind-merge'
+
+import { useSiteActions } from '@/lib/actions'
+import { useConsent } from '@/lib/consent'
+import { pause as pauseListening } from '@/live/listen'
+import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem } from '@/live/video'
+import { clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
+
+/**
+ * YouTube's own embedded player, loaded only when the reader asks for it.
+ *
+ * Until then this is a picture and a play button: nothing of YouTube's player is on the page. On
+ * play, a reader who has allowed "Video by YouTube" (Cookie settings) gets the player at once; one
+ * who has not is asked here, in the player's own space, with a link to watch on YouTube instead.
+ * The player comes from youtube-nocookie.com (YouTube's privacy-enhanced mode), in an iframe of
+ * its own, never nested, and exactly as YouTube serves it: its controls, branding and adverts are
+ * untouched, and once it is playing nothing of ours is drawn over it. It is never smaller than
+ * 200 by 200 pixels (YouTube's minimum), and it starts only from the reader's own press.
+ *
+ * This is not the site's own VideoPlayer (components/media): no pre-roll of ours ever runs here.
+ * Starting a video pauses the listening player; the listening player starting puts the video away.
+ */
+export function YouTubePlayer({ video, channel, wanted = false, className }: {
+  video: VideoItem
+  /** The broadcaster's name, for the play button's label. */
+  channel: string
+  /** The reader has just pressed play on this very video somewhere else on the page. */
+  wanted?: boolean
+  className?: string
+}) {
+  const { allows, grant } = useConsent()
+  const { openCookieSettings } = useSiteActions()
+  const allowed = allows('video')
+  const [mode, setMode] = useState<'poster' | 'ask' | 'playing'>(() => (wanted ? (allowed ? 'playing' : 'ask') : 'poster'))
+  const [noPicture, setNoPicture] = useState(false)
+  const ask = useRef<HTMLDivElement>(null)
+
+  // An id is put into the player's address only if it is exactly a video id.
+  const src = embedUrl(video.id, { autoplay: true })
+  const onYouTube = watchUrl(video.id)
+
+  // Playing: quiet the listening player, and say so for anything else that makes sound.
+  useEffect(() => {
+    if (mode !== 'playing') return
+    pauseListening()
+    window.dispatchEvent(new Event(VIDEO_STARTED))
+    const away = () => setMode('poster')
+    window.addEventListener(LISTEN_STARTED, away)
+    return () => window.removeEventListener(LISTEN_STARTED, away)
+  }, [mode])
+  // Permission withdrawn while a video is up: the player goes.
+  useEffect(() => {
+    if (!allowed) setMode((m) => (m === 'playing' ? 'poster' : m))
+  }, [allowed])
+  // The question takes the keyboard when it appears, so a screen reader hears it.
+  useEffect(() => {
+    if (mode === 'ask') ask.current?.focus()
+  }, [mode])
+
+  if (!isVideoId(video.id) || !src || !onYouTube) return null
+  const what = `${video.title}, from ${channel}`
+
+  return (
+    <div className={twMerge('relative aspect-video min-h-[200px] w-full min-w-[200px] overflow-hidden bg-black', mode === 'ask' && 'aspect-auto sm:aspect-video', className)}>
+      {mode === 'playing' ? (
+        <iframe
+          key={video.id}
+          src={src}
+          title={`YouTube video player: ${what}`}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
+          allowFullScreen
+          // YouTube asks embedders to say where the player is shown: our address, nothing more.
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="absolute inset-0 size-full border-0"
+        />
+      ) : mode === 'ask' ? (
+        <div
+          ref={ask}
+          tabIndex={-1}
+          role="group"
+          aria-label="Allow YouTube to play this video?"
+          className="flex size-full min-h-[240px] flex-col justify-center gap-3 bg-ink-2 px-5 py-6 text-white outline-none sm:absolute sm:inset-0 sm:min-h-0 sm:gap-4 sm:px-9"
+        >
+          <p className="text-[19px] font-bold leading-tight tracking-[-0.02em] sm:text-[24px]">This video plays from YouTube</p>
+          <p className="max-w-[56ch] text-[13.5px] leading-snug text-mirror-light sm:text-[15px]">
+            Playing it loads YouTube’s player on this page. YouTube, a Google service, then receives your IP address and what you watch, may store cookies, and may show its own adverts. Nothing is loaded from YouTube’s player until you agree.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+            <button
+              type="button"
+              data-track="video:allow"
+              onClick={() => {
+                grant('video')
+                setMode('playing')
+              }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-signal px-5 text-[15px] font-semibold text-ink transition-colors duration-150 hover:bg-signal-hover"
+            >
+              <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" /> Allow YouTube and play
+            </button>
+            <a
+              href={onYouTube}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-track="video:youtube"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-mirror/50 px-5 text-[15px] font-semibold text-white transition-colors duration-150 hover:border-white"
+            >
+              Watch on YouTube <ArrowUpRight size={16} strokeWidth={2.2} aria-hidden="true" /><span className="sr-only"> (opens YouTube)</span>
+            </a>
+            <button type="button" onClick={() => setMode('poster')} className="min-h-11 px-2 text-[14px] font-semibold text-mirror-light underline decoration-mirror/50 underline-offset-4 hover:text-white">
+              Not now
+            </button>
+          </div>
+          <p className="text-[12.5px] text-mirror">
+            Your choice is remembered and can be changed in{' '}
+            <button type="button" onClick={openCookieSettings} className="font-semibold text-mirror-light underline decoration-mirror/50 underline-offset-[3px] hover:text-white">Cookie settings</button>.
+          </p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-track="video:play"
+          onClick={() => setMode(allowed ? 'playing' : 'ask')}
+          aria-label={`Play video: ${what}${video.live ? ', live now' : ''}. Plays from YouTube.`}
+          className="group absolute inset-0 block size-full cursor-pointer text-left"
+        >
+          {noPicture ? (
+            <span aria-hidden="true" className="plate-dark absolute inset-0" />
+          ) : (
+            <img
+              src={video.poster}
+              alt=""
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setNoPicture(true)}
+              className="absolute inset-0 size-full object-cover transition-transform duration-700 ease-[var(--ease-out-strong)] motion-safe:group-hover:scale-[1.015]"
+            />
+          )}
+          <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/5 to-ink/25" />
+          <span aria-hidden="true" className="absolute left-1/2 top-1/2 flex size-[68px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-signal text-ink shadow-[0_14px_40px_-10px_rgba(0,0,0,.7)] transition-transform duration-200 ease-out group-hover:scale-105 group-focus-visible:scale-105 motion-reduce:transition-none sm:size-[84px]">
+            <Play className="ml-1 size-7 sm:size-9" fill="currentColor" strokeWidth={0} />
+          </span>
+          {video.live ? (
+            <LiveBadge className="absolute left-3 top-3 sm:left-4 sm:top-4" />
+          ) : (
+            video.durationS !== null && <span aria-hidden="true" className="absolute bottom-3 right-3 rounded-[3px] bg-ink/85 px-1.5 py-0.5 text-[12.5px] font-semibold tabular-nums text-white sm:bottom-4 sm:right-4">{clock(video.durationS)}</span>
+          )}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** "Live": on air when YouTube was last asked, a few minutes ago at most. The dot is still for reduced motion. */
+export function LiveBadge({ className }: { className?: string }) {
+  return (
+    <span className={twMerge('inline-flex items-center gap-1.5 rounded-[3px] bg-signal px-1.5 py-0.5 text-[11.5px] font-bold uppercase tracking-[0.04em] text-ink', className)}>
+      <span aria-hidden="true" className="relative inline-flex size-1.5">
+        <span className="absolute inset-0 rounded-full bg-ink opacity-50 motion-safe:animate-ping" />
+        <span className="relative size-1.5 rounded-full bg-ink" />
+      </span>
+      Live
+    </span>
+  )
+}
+
+/**
+ * YouTube's icon, as YouTube publishes it (colours and shape unchanged), for the line that says
+ * where the videos come from. Never smaller than 12px tall, per YouTube's branding guidelines.
+ */
+export function YouTubeIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 28.57 20" role="img" aria-label="YouTube" className={twMerge('h-4 w-auto flex-none', className)}>
+      <path fill="#FF0000" d="M27.9727 3.12324C27.6435 1.89323 26.6768 0.926623 25.4468 0.597366C23.2197 2.24288e-07 14.285 0 14.285 0C14.285 0 5.35042 2.24288e-07 3.12323 0.597366C1.89323 0.926623 0.926623 1.89323 0.597366 3.12324C2.24288e-07 5.35042 0 10 0 10C0 10 2.24288e-07 14.6496 0.597366 16.8768C0.926623 18.1068 1.89323 19.0734 3.12323 19.4026C5.35042 20 14.285 20 14.285 20C14.285 20 23.2197 20 25.4468 19.4026C26.6768 19.0734 27.6435 18.1068 27.9727 16.8768C28.5701 14.6496 28.5701 10 28.5701 10C28.5701 10 28.5677 5.35042 27.9727 3.12324Z" />
+      <path fill="#FFFFFF" d="M11.4253 14.2854L18.8477 10.0004L11.4253 5.71533V14.2854Z" />
+    </svg>
+  )
+}

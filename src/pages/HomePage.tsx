@@ -32,6 +32,8 @@ import { EDITION_DATE, STORIES, frontPage, isFresh, longDate, newestStory, story
 import { useHeadlines } from '@/live/headlines'
 import { ago } from '@/live/webTrends'
 import { ReviewStrip } from '@/components/reviews/ReviewStrip'
+import { WatchStrip } from '@/components/video/WatchStrip'
+import { useVideoReady } from '@/live/video'
 
 /** How many of the edition's headlines lead the front page when our own stories are old. */
 const STAGE_HEADLINES = 7
@@ -44,6 +46,8 @@ function Front() {
   // The lead and the stories beside it: the editor's choice (Edition, in the dashboard), otherwise the newest.
   const { lead, rail } = frontPage()
   const hasQuotes = useMarkets().length > 0
+  // The Watch strip is on the page only while the API has videos for this edition.
+  const hasVideo = useVideoReady()
   const [country] = useEdition()
   const { openEdition } = useSiteActions()
   const totals = STORIES.reduce((t, s) => ({ ok: t.ok + s.ok.length, open: t.open + s.un.length }), { ok: 0, open: 0 })
@@ -214,6 +218,9 @@ function Front() {
 
       {/* Every desk: the desks listed on the left, the chosen desk's feed of cards on the right. */}
       <Late id="desks"><EveryDesk /></Late>
+
+      {/* Watch: the newest videos from the edition's broadcasters, linking to the Video desk. Not there without videos. */}
+      {hasVideo && <Late id="watch"><WatchStrip /></Late>}
 
       {/* The open poll, answered in place. */}
       <Late id="question"><TodaysQuestion /></Late>

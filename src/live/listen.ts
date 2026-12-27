@@ -228,6 +228,8 @@ function say(index: number) {
     set({ status: 'paused' })
   }
   speaking = u
+  // Starting to speak puts a playing video away (src/components/video/YouTubePlayer.tsx): one thing at a time.
+  if (state.status !== 'playing') window.dispatchEvent(new Event('ma:listen-started'))
   set({ status: 'playing', index })
   synth().speak(u)
 }

@@ -8,7 +8,8 @@
  *   /api/v1 read calls  network first, saved copy if offline          (the last edition stays readable)
  *
  * Never saved: the staff dashboard and sign-in, anything that changes data, the live wire
- * stream, and anything from Google's advertising or translation services. Nor any API answer
+ * stream, anything from Google's advertising or translation services, and anything from YouTube
+ * (its player, its pictures, and the Video desk's lists of its videos). Nor any API answer
  * the server marks `private` or `no-store` (anything about one reader), nor what was searched for.
  * The page empties the saved API answers when a reader signs out (src/lib/reader.ts).
  *
@@ -98,7 +99,8 @@ self.addEventListener('fetch', (event) => {
     // Nor are answers that are personal (an email link's token, where the reader is) or internal.
     // Reader accounts too: who is signed in, their own comments and their data stay off the device.
     // Nor a reader's own review or vote, their town, or anything searched for (the words are in the address).
-    if (/\/(admin|auth|account|subscription|geo|place|seo|hooks)\b/.test(url.pathname) || /\/(comments\/mine|reviews\/mine|reaction|search)$/.test(url.pathname) || url.pathname.endsWith('/wire/stream')) return
+    // Nor the Video desk's lists: YouTube's data is shown fresh or not at all, and a video cannot play offline anyway.
+    if (/\/(admin|auth|account|subscription|geo|place|seo|hooks|video)\b/.test(url.pathname) || /\/(comments\/mine|reviews\/mine|reaction|search)$/.test(url.pathname) || url.pathname.endsWith('/wire/stream')) return
     event.respondWith(networkFirst(request, DATA))
     return
   }

@@ -52,6 +52,9 @@ import { hotelsRoutes } from './hotels/routes'
 // The Lifestyle, Fashion and Beauty desks' open-data sections (server/src/style)
 import { styleRoutes } from './style/routes'
 import { startStyle } from './style/engine'
+// The Video desk: broadcasters' latest uploads on YouTube, off without YOUTUBE_API_KEY (server/src/video)
+import { videoRoutes } from './video/routes'
+import { startVideo } from './video/engine'
 // News leads for editors
 import { leadsRoutes } from './leads/routes'
 import { startLeads } from './leads/engine'
@@ -241,6 +244,8 @@ await app.register(async (api) => {
   await api.register(hotelsRoutes)
   // Style desks: /style/archive, /style/ingredients, /style/products (contract: src/live/styleApi.ts)
   await api.register(styleRoutes)
+  // Video desk: /video, /video/status (contract: src/live/videoApi.ts)
+  await api.register(videoRoutes)
   // News leads for editors (server/src/leads): staff only, behind the admin gateway.
   await api.register(leadsRoutes)
   // Headlines from around the web (server/src/headlines): GET /headlines, and its status for staff.
@@ -276,6 +281,7 @@ await startWeather()
 await startTv()
 await startFlights()
 await startStyle()
+await startVideo()
 // News leads (server/src/leads)
 await startLeads()
 // Headlines from around the web (server/src/headlines)

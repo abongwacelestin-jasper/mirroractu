@@ -16,6 +16,7 @@ import { MEDIA_LIST } from '../../src/data/media.generated'
 import { ADVERTISERS, OFFER_CATEGORIES } from '../../src/data/offers'
 import { MIN_FOR_STRUCTURED_DATA, type ReviewSummary, summary as reviewSummary } from './reviews/service'
 import { LIVING_DESKS } from '../../src/data/desks'
+import { videoListed } from './video/engine'
 import { DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
 import { cached } from './cache'
 import { config } from './config'
@@ -308,6 +309,9 @@ async function describe(raw: string): Promise<Page> {
     return { ...base, seo, crumbs: [['Home', '/'], ['Search', '/search']], jsonld: [], content: { h1: seo.title, lead: seo.description, links: [['Sections', sectionLinks]] } }
   }
 
+  /* The Video desk exists only while it has videos to show (server/src/video). */
+  if (first === 'video' && !(await videoListed())) return notFound()
+
   /* Fixed pages */
   const fixed = STATIC_PAGES[`/${first}`]
   if (fixed && !second) {
@@ -478,6 +482,8 @@ export const sitemap = () =>
       (await q<{ key: string; at: Date }>("SELECT key, fetched_at AS at FROM headline_lists WHERE fetched_at IS NOT NULL AND jsonb_array_length(items) > 0").catch(() => [])).map((r) => [r.key, new Date(r.at).toISOString()])
     )
     const later = (...d: (string | undefined)[]) => d.filter((x): x is string => !!x).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+    // The Video desk is listed only while it has videos to show.
+    const hasVideo = await videoListed()
     const anyList = later(...fetched.values())
     const newestStory = rows[0] ? published(rows[0]) : undefined
     const newest = later(newestStory, fetched.get('ed:INT') ?? anyList)
@@ -491,7 +497,7 @@ export const sitemap = () =>
         const own = rows.find((r) => (r.data.cats ?? []).includes(c.id))
         return url(`/${c.id}`, later(own ? published(own) : undefined, fetched.get(`desk:${c.id}`)))
       }),
-      ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search' && (config.offersEnabled || p !== '/offers')).map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
+      ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search' && (config.offersEnabled || p !== '/offers') && (hasVideo || p !== '/video')).map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
       // Advertiser offers only when they are switched on (OFFERS_ENABLED).
       ...(config.offersEnabled ? OFFER_CATEGORIES.map((c) => url(`/offers/${c.id}`)) : []),
       ...(config.offersEnabled ? ADVERTISERS.flatMap((a) => a.offers.map((o) => url(`/offers/${a.category}/${o.id}`, undefined, o.image))) : []),

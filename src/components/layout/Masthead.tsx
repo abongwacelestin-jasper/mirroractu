@@ -9,6 +9,7 @@ import { Match, hasScore, inPlay, useSport } from '@/live/sport'
 import { MatchState } from '@/components/sport/live'
 import { apiOnline } from '@/lib/api'
 import { ago } from '@/live/webTrends'
+import { useVideoReady } from '@/live/video'
 import { OtherMark } from '@/components/feed/Headlines'
 import { OursMark } from '@/components/story/StoryParts'
 import { useSiteActions } from '@/lib/actions'
@@ -38,6 +39,9 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
   const activeSection = storyMatch ? resolveStory(storyMatch[1]).story?.cats[0] : pathname.slice(1)
 
   const onDesk = CATEGORIES.some((c) => c.id === activeSection)
+  // The Video desk is listed only while the API has videos for this edition (src/live/video.ts).
+  const hasVideo = useVideoReady()
+  const onVideo = hasVideo && pathname === '/video'
 
   useEffect(() => setMenu(null), [pathname])
 
@@ -69,11 +73,13 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
       for (const li of ul.querySelectorAll<HTMLElement>('[data-nav]')) if (li.offsetWidth) widths.current[li.dataset.nav!] = li.offsetWidth
       const w = CATEGORIES.map((c) => widths.current[c.id] ?? 80)
       const room = wrap.clientWidth
-      if (w.reduce((a, b) => a + b, 0) <= room) return setShown(CATEGORIES.length)
+      // With a Video desk to list, "More" is always there to hold it, so its room is always kept.
+      if (!hasVideo && w.reduce((a, b) => a + b, 0) <= room) return setShown(CATEGORIES.length)
       let used = MORE_W
       let n = 0
       while (n < w.length && used + w[n] <= room) used += w[n++]
       setShown(Math.max(1, n))
+      // (When every desk fits beside it, "More" holds the Video desk alone.)
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -92,7 +98,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
       mo.disconnect()
       query.removeEventListener('change', onQuery)
     }
-  }, [])
+  }, [hasVideo])
 
   // Hover intent. Opening waits a moment so a pointer passing over the row does not flash panels;
   // once a panel is open, moving along the row switches desks quickly. Leaving closes after a
@@ -173,9 +179,9 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             <ChoiceMenu
               tone="dark"
               label="Desks"
-              value={onDesk ? (activeSection as string) : ''}
-              options={[...(onDesk ? [] : [{ value: '', label: 'Choose a desk' }]), ...CATEGORIES.map((c) => ({ value: c.id as string, label: c.name }))]}
-              onChange={(id) => id && navigate(sectionPath(id as CategoryId))}
+              value={onVideo ? VIDEO : onDesk ? (activeSection as string) : ''}
+              options={[...(onDesk || onVideo ? [] : [{ value: '', label: 'Choose a desk' }]), ...CATEGORIES.map((c) => ({ value: c.id as string, label: c.name })), ...(hasVideo ? [{ value: VIDEO, label: 'Video' }] : [])]}
+              onChange={(id) => id && navigate(id === VIDEO ? '/video' : sectionPath(id as CategoryId))}
               className="h-10 rounded-none border-x-0 border-b-0 border-white/10 bg-transparent px-0 text-[14.5px] focus-within:ring-inset md:hidden"
             />
             <ul ref={navRef} className="no-scrollbar hidden min-w-0 overflow-x-auto px-[15px] md:flex lg:h-full lg:flex-none lg:overflow-visible lg:px-0">
@@ -197,7 +203,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
                 </li>
               ))}
             </ul>
-            {shown < CATEGORIES.length && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} />}
+            {(shown < CATEGORIES.length || hasVideo) && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} video={hasVideo} onOpen={() => hover(null)} />}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)}>
@@ -231,6 +237,9 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
   )
 }
 
+/** The Video desk's value in the phone menu of desks (it is not one of CATEGORIES). */
+const VIDEO = 'video'
+
 /** Room kept for the "More" button when some desks do not fit. */
 const MORE_W = 84
 
@@ -244,7 +253,7 @@ const agoShort = (iso: string) => {
 }
 
 /** The desks that did not fit in the row, in a small menu. Lit when the page is one of them. */
-function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string; onOpen: () => void }) {
+function MoreDesks({ ids, active, video = false, onOpen }: { ids: CategoryId[]; active?: string; /** The Video desk has videos to show: listed last. */ video?: boolean; onOpen: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
@@ -260,7 +269,8 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
       document.removeEventListener('keydown', esc)
     }
   }, [open])
-  const lit = !!active && ids.includes(active as CategoryId)
+  const onVideo = video && pathname === '/video'
+  const lit = onVideo || (!!active && ids.includes(active as CategoryId))
   const still = useReducedMotion()
   // How recent each hidden desk's newest headline is, so the list reads as live rather than a bare index.
   const tops = useDeskTops()
@@ -277,7 +287,7 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
           lit || open ? 'text-white after:scale-x-100' : 'after:scale-x-0'
         )}
       >
-        {lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}
+        {onVideo ? 'Video' : lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}
         <svg viewBox="0 0 12 12" className={twMerge('size-3 transition-transform duration-150', open && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
       </button>
       <AnimatePresence>
@@ -306,6 +316,18 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
                 </li>
               )
             })}
+            {/* Not a desk of ours: broadcasters' videos, played from YouTube. Only while there are some. */}
+            {video && (
+              <li className={ids.length ? 'mt-1.5 border-t border-rule-dark pt-1.5' : ''}>
+                <NavLink to="/video" aria-current={onVideo ? 'page' : undefined} className={twMerge('group block px-4 py-2.5 text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', onVideo && 'text-white')}>
+                  <span className="flex items-center gap-2 text-[14.5px] font-medium">
+                    Video
+                    {onVideo && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
+                  </span>
+                  <span className="mt-0.5 line-clamp-1 text-[12.5px] text-mirror transition-colors duration-150 group-hover:text-mirror-light">The latest from news broadcasters, on YouTube</span>
+                </NavLink>
+              </li>
+            )}
           </motion.ul>
         )}
       </AnimatePresence>
