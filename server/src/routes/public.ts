@@ -49,13 +49,36 @@ export function closeWireStreams() {
   openWireStreams.clear()
 }
 
+/**
+ * Readers arriving with no country (the site then guesses from the device's time zone, and the
+ * dashboard's Analytics has no countries): say why in the log, at most every six hours. The site's
+ * web server tells the API whether the request came through Cloudflare and whether Cloudflare
+ * named a country (deploy/nginx.site.conf.template, X-MA-Geo-Trace: two digits, nothing else).
+ */
+let noCountrySaid = 0
+function explainNoCountry(trace: unknown) {
+  const m = /^cf=([01]),cc=([01])$/.exec(String(trace ?? ''))
+  // Through Cloudflare with a header that names no country (XX, or T1 for Tor): one reader Cloudflare could not place, nothing to fix.
+  if (!m || (m[1] === '1' && m[2] === '1') || Date.now() - noCountrySaid < 6 * 3600000) return
+  noCountrySaid = Date.now()
+  const why =
+    m[1] === '1' && m[2] === '0'
+      ? 'requests come through Cloudflare but carry no CF-IPCountry header: turn on "IP Geolocation" for the domain in Cloudflare (Network settings)'
+      : m[1] === '0' && m[2] === '1'
+        ? "a CF-IPCountry header arrives, but not from an address on Cloudflare's list, so it is not believed: the address the host's edge reports (X-Real-IP) is not Cloudflare's. Check the list in deploy/nginx.site.conf.template against https://www.cloudflare.com/ips, and what the host puts in X-Real-IP"
+        : 'requests do not come through Cloudflare, and nothing else in front of the site names a country'
+  console.warn(`Geo: a reader's country is unknown: ${why}.`)
+}
+
 export async function publicRoutes(app: FastifyInstance) {
   app.get('/health', async () => ({ ok: true, at: new Date().toISOString() }))
 
   /** Where the reader is, when a proxy or CDN in front of the site says so. Null otherwise. */
   app.get('/geo', async (req, reply) => {
     reply.header('Cache-Control', 'private, max-age=300')
-    return { country: countryFromHeaders(req.headers) }
+    const country = countryFromHeaders(req.headers)
+    if (!country) explainNoCountry(req.headers['x-ma-geo-trace'])
+    return { country }
   })
 
   /**

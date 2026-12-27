@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 
 import { AIRLINES, AIRPORTS, HOME, PLACES, airlineFor, airportByIata, airportFor, editionsWithoutAirport, placeFor, publicAirport } from './airports'
-import { aggregateAirlines, aggregateRoutes, boxArea, boxFor, deriveMovements, distanceKm, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds } from './derive'
+import { aggregateAirlines, aggregateRoutes, boxArea, boxFor, deriveMovements, distanceKm, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds, standInPace, STAND_IN_HOME_S, STAND_IN_HOME_EMPTY_S } from './derive'
 import { parseAircraft } from './adsblol'
 import { mapTravelpayouts } from './fares'
 import { AIRLINE_IATA, isCallsign, middleTime, planSearch, routeOf, timetableMatches, usualOf } from './flight'
@@ -128,6 +128,27 @@ assert.deepEqual(routes[0].airlines, ['Kenya Airways', 'RwandAir'])
 assert.equal(paceSeconds(1, 380, 1, 1, 240), 240, 'Kigali alone: the minimum')
 assert.equal(paceSeconds(5, 380, 1, 1, 240), Math.ceil((5 * 86400) / 380))
 assert.equal(paceSeconds(1, 360, 30, 2, 3 * 3600), 4 * 3600, 'anonymous flights for Kigali: every 4 hours')
+
+// The stand-in's few hundred requests a day go where readers are (270 for positions without a key).
+assert.equal(standInPace({ home: true, empty: false, others: 0, left: 270, secondsLeft: 86400 }), STAND_IN_HOME_S, 'Kigali on the stand-in: every 20 minutes')
+assert.equal(standInPace({ home: true, empty: true, others: 3, left: 5, secondsLeft: 600 }), STAND_IN_HOME_EMPTY_S, 'Kigali unheard: once an hour, whatever else is open')
+assert.ok(24 * 3600 / STAND_IN_HOME_S <= 270 * 0.3, 'Kigali never takes more than three tenths of the stand-in positions budget')
+assert.equal(standInPace({ home: false, empty: false, others: 1, left: 270, secondsLeft: 86400 }), Math.ceil(86400 / (270 - 72)), 'one open board all day: about every 7 minutes')
+assert.equal(standInPace({ home: false, empty: false, others: 1, left: 200, secondsLeft: 3600 }), 240, 'plenty left late in the day: the minimum, every 4 minutes')
+assert.equal(standInPace({ home: false, empty: false, others: 6, left: 20, secondsLeft: 43200 }), 1800, 'little left: an open board is still refreshed every 30 minutes, until the budget itself says stop')
+assert.equal(standInPace({ home: false, empty: false, others: 0, left: 0, secondsLeft: 10 }), 1800, 'nothing left: no division by zero')
+{
+  // A whole day with three boards open throughout never plans more than the budget.
+  let left = 270, t = 0, used = 0
+  const next = [0, 0, 0]
+  let home = 0
+  while (t < 86400 && left > 0) {
+    if (t >= home) { left--; used++; home = t + STAND_IN_HOME_S }
+    for (let i = 0; i < 3 && left > 0; i++) if (t >= next[i]) { left--; used++; next[i] = t + standInPace({ home: false, empty: false, others: 3, left, secondsLeft: 86400 - t }) }
+    t += 15
+  }
+  assert.ok(t >= 86400 - 1800, `three open boards and Kigali last the day on the stand-in (ran out at ${Math.round(t / 3600)} h, ${used} used)`)
+}
 
 /* ---------- Fares ---------- */
 

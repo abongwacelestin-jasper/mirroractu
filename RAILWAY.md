@@ -358,6 +358,10 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `RATE_LIMIT_PER_MINUTE` | No | `300` | Requests per address per minute |
 | `EVENTS_RETENTION_DAYS` | No | `90` | How long readership events are kept |
 | `ANALYTICS_TOTALS_DAYS` | No | `800` | How long the daily analytics totals (counts only, made from the events) are kept |
+| `CORRECTIONS_RETENTION_DAYS` | No | `365` | How long a correction request is kept once staff have handled it (30 at least) |
+| `STRICT_CONFIG` | No | `false` | `true` makes the API refuse to start on a placeholder or weak secret (`ANALYTICS_SALT`, `ADMIN_GATEWAY_KEY`, a default database password, an `http://` origin) instead of logging `SECURITY WARNING` |
+| `STYLE_PRODUCT_PER_MINUTE` | No | `6` | Most product pages read from Open Beauty Facts a minute, by one API instance |
+| `STYLE_DAILY_LOOKUPS` | No | `1500` | Most product look-ups and product reads a day, counted in the database |
 | `DEMO_CONTENT` | No | `false` in production | `true` loads the sample stories into an empty database. Never on the live site. (`SEED_CONTENT` is the old name and still works.) |
 | `OFFERS_ENABLED` | No | `false` in production | `true` accepts advertiser enquiries and lists `/offers` in the sitemap. Only with real advertisers |
 | `LOG_LEVEL` | No | `info` | `fatal`, `error`, `warn`, `info`, `debug` |

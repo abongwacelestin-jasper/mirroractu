@@ -52,6 +52,8 @@ export const DISTRESS = words(
     // Accidents.
     'crash(?:es|ed)?|collisions?|collided|veers? off|veered off|overshoots?|overshot|near miss|emergency landing|derail\\w*|capsiz\\w*|explosions?|exploded|blazes?|arson',
     'injur\\w*|uninjured|wounded|victims?|casualt\\w*|traged(?:y|ies)|tragic|horrific|gruesome',
+    // Fires. Not the bare word (a "fire sale", a look that is "on fire").
+    '(?:goes|go|went|going) up in flames|engulfed in flames|caught fire|catch(?:es)? fire|fire (?:breaks|broke) out|(?:tunnel|hotel|resort|house|bus|car|factory|forest|bush|wild) ?fires?|wildfires?|jump(?:s|ed)? to safety',
     // War and political violence.
     'war crimes?|air ?strikes?|missiles?|shelling|militants?|terror\\w*|bombings?|bombed|bombers?|car bomb|bomb (?:threat|blast|attack|scare)|hostages?|massacres?|genocide|hezbollah|houthis?|hamas|attack(?:s|ed|ers?)?|assault\\w*',
   ].join('|')
@@ -109,6 +111,10 @@ export const DESK_GUARDS: Record<string, Guard> = {
     // A beauty spot is a place, a beauty of a goal is a goal, the make-up of a squad is its members.
     friends: everyWord(
       "beauty spots?|beauty of|what a beauty|(?:a|absolute|real) beauty(?=[^\\p{L}\\p{N} ]|$| (?:from|against|past|as)(?![\\p{L}\\p{N}]))|(?:natural|scenic|outstanding|raw) beauty|sleeping beauty|beauty and the beast|black beauty|american beauty|beauty sleep|beauty (?:queens?|pageants?|contests?)|make-?up (?:game|games|date|dates|class|classes|exam|exams|of)|serum institute|fragrance (?:of|that)"
+    ),
+    // Make-up as a film's craft (an actor's hours in the chair, prosthetics, a monster's face) is a screen story, not beauty.
+    exclude: words(
+      "prosthetics?|special effects|sfx|make-?up (?:process|chair|trailer|department|effects|test|tests)|(?:hours?|minutes) (?:in|of|putting on|applying|getting into|to apply|to put on) (?:(?:his|her|their|the|a|an|that|this|full|heavy) )?(?:\\S+ ){0,3}make-?up|(?:monster|creature|zombie|vampire|werewolf|clown|alien|villain|character|stage|movie|film|horror|halloween|oscar-winning|old-age) make-?up"
     ),
   },
 }

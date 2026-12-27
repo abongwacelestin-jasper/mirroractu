@@ -57,6 +57,10 @@ map "$ma_via_cf|$http_cf_ipcountry" $country_cf {
   default "";
 }
 map $country_cf $country_cf_ok          { default $country_cf; "XX" ""; "T1" ""; }
+# For the API's own log, so a missing country can be explained (server/src/routes/public.ts, /geo):
+# did this request come through Cloudflare, and did Cloudflare name a country. Two digits, nothing
+# about the reader.
+map $http_cf_ipcountry $ma_cc_sent      { default 1; "" 0; }
 map "$country_cf_ok" $ma_country {
   default "";
   "~^(?<cc>[A-Za-z]{2})" $cc;
@@ -95,7 +99,9 @@ map $uri $ma_cache_control {
   default                  "";
   /index.html              "no-store";
   # The service worker and manifest must always be the latest, or installs would never update.
-  /sw.js                   "no-cache";
+  # "no-store" as well: Cloudflare treats a .js file as cacheable and replaced a bare "no-cache"
+  # with its own browser cache time (the live site answered "max-age=14400" for this file).
+  /sw.js                   "no-cache, no-store, must-revalidate";
   /manifest.webmanifest    "no-cache";
   /offline.html            "no-cache";
   # File names contain a content hash, so they can be cached for a year.
@@ -240,6 +246,7 @@ server {
     proxy_set_header X-Country-Code "";
     proxy_set_header X-Vercel-IP-Country "";
     proxy_set_header CF-Connecting-IP "";
+    proxy_set_header X-MA-Geo-Trace "cf=$ma_via_cf,cc=$ma_cc_sent";
     # Real-time connections (WebSockets) ask to be upgraded; everything else is unchanged.
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;

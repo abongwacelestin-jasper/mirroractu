@@ -42,7 +42,9 @@ import { fetchGNews } from '../leads/gnews'
 import { accountUsedToday, budgetLeft, countUsage, usageToday } from '../leads/usage'
 import { blockedTerms } from '../webtrends/engine'
 import { GUARDED_DESKS, deskAccepts, guardItems } from './guard'
-import { AFRICAN_EDITIONS, BODY_MAX, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, ListDef, allLists, byNewest, cleanItems, deskList, editionList, fullTextAllowed, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, plainQuery, publicItem, toItems } from './lists'
+import { AFRICAN_EDITIONS, BODY_MAX, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, LIST_MAX, ListDef, allLists, byNewest, capEvents, cleanItems, sameEvent, deskList, editionList, fullTextAllowed, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, plainQuery, publicItem, toItems } from './lists'
+
+export { sameEvent }
 
 export const CALLER = 'gnews:headlines'
 const TICK_MS = 5000
@@ -64,8 +66,13 @@ export const fullTextSources = () => config.headlines.fullText
 const parseOptions = () => ({ descriptionMax: DESCRIPTION_READ, image: true, content: fullTextSources().length ? BODY_MAX : CONTENT_READ })
 /** Older than this, a list is not shown at all. */
 export const KEEP_S = 36 * HOUR
-/** Older than this, a list is shown marked as stale. */
-export const STALE_S = 3 * HOUR
+/**
+ * Older than this, a list is shown marked as stale: later than the slowest schedule's own turn
+ * (IDLE_S plus its jitter), so "stale" means a fetch is overdue, not that nobody had asked. At
+ * three hours, every edition nobody had opened lately was called stale for the last hour of each
+ * turn, on the very request that brings its refresh forward.
+ */
+export const STALE_S = 5 * HOUR
 let lastRequest = 0
 
 export const headlinesOn = () => config.headlines.on && !!config.leads.gnews.apiKey
@@ -402,7 +409,8 @@ export function answer(key: string | null, name: string | null, row: ListRow | n
     images,
     credit: CREDIT,
     // A living desk's list passes the guard again as it is served (guard.ts): whatever is stored, a refused headline never shows.
-    items: fresh ? cleanItems(guardItems(key ? listDesk(key) : null, fresh.items ?? []), blocked, opts.limit ?? 10).map((i) => publicItem(i, images, key ? listCountry(key) : null)) : [],
+    // And no more than two headlines about one event (lists.ts, capEvents), before the list is cut to its length.
+    items: fresh ? cleanItems(capEvents(cleanItems(guardItems(key ? listDesk(key) : null, fresh.items ?? []), blocked, LIST_MAX * 2)), blocked, opts.limit ?? 10).map((i) => publicItem(i, images, key ? listCountry(key) : null)) : [],
   }
 }
 
@@ -423,7 +431,7 @@ export function merge(key: string, name: string, rows: ListRow[], blocked: strin
     stale: !!newest && newest.age_s > STALE_S,
     images,
     credit: CREDIT,
-    items: cleanItems(all, blocked, opts.limit ?? ANSWER_MAX),
+    items: cleanItems(capEvents(cleanItems(all, blocked, all.length)), blocked, opts.limit ?? ANSWER_MAX),
   }
 }
 
@@ -507,18 +515,6 @@ export async function findItem(id: string): Promise<(HeadlineItem & { lists: str
     (await one<ItemRow>(`SELECT id, url, title, NULL AS description, NULL AS image, source_name, source_url, published_at, lang, country, '{}'::text[] AS lists, created_at AS first_seen, created_at AS last_seen, true AS archived FROM headline_threads WHERE id = $1`, [id]))
   if (!r || !cleanItems([{ title: r.title, url: r.url, source: { name: r.source_name, url: r.source_url } }], await blockedTerms()).length) return null
   return { ...rowItem(r, imagesOn()), excerpt: r.excerpt ?? null, body: r.body && fullTextAllowed(r.url, fullTextSources()) ? r.body : null, lists: r.lists ?? [], firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(), ...((r as ItemRow & { archived?: boolean }).archived ? { archived: true } : {}) }
-}
-
-const STOP = new Set('the a an and or of to in on for at by with from as is are was were be been has have had it its this that after over into about says said new more than not but will would could can may up out off who what how why when where vs de la le les des du et en un une el los las y al da di il'.split(' '))
-const keyWords = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((w) => w.length > 2 && !STOP.has(w)))
-
-/** Two headlines about the same event: at least three telling words shared, and a third of them overall. Exported for the check. */
-export function sameEvent(a: string, b: string) {
-  const x = keyWords(a)
-  const y = keyWords(b)
-  let shared = 0
-  for (const w of x) if (y.has(w)) shared++
-  return shared >= 3 && shared / Math.min(x.size, y.size) >= 0.4
 }
 
 export type ItemAnswer = {

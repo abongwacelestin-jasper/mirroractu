@@ -212,20 +212,25 @@ export const DESK_CATEGORY: Record<string, GNewsCategory> = { world: 'world', bu
 /** African editions whose own press is mainly in French: their country search is in French. */
 export const FRENCH_PRESS = new Set(['BI', 'CD', 'SN', 'CI', 'CM', 'MA'])
 
+/** Editions outside Africa whose own press is in English: their top headlines are asked for in English. */
+export const ENGLISH_PRESS = new Set(['US', 'GB', 'AU', 'NZ'])
+
 /** One edition's list. INT is the international edition. */
 export function editionList(code: string, max = 25): ListDef | null {
   const c = code.toUpperCase()
   if (c === 'INT') return { key: 'ed:INT', name: 'Worldwide', request: { endpoint: 'top-headlines', category: 'general', lang: 'en', max } }
   const country = COUNTRIES.find((x) => x.code === c && x.code !== 'INT')
   if (!country) return null
-  // Outside Africa no `lang`: headlines in the country's own languages, so a German edition reads German headlines.
+  // Outside Africa no `lang` as a rule: headlines in the country's own languages, so a German edition reads German headlines.
   // African editions: news that names the country. GNews's African country feeds carry whatever
   // their outlets publish (a Phys.org graphene story under Uganda), and they also fill the Africa desk.
   // Elsewhere: GNews's top headlines for the country, category "general" by default.
   const african = country.region === 'Africa'
   // A search with no language brings Italian, Spanish and other coverage of the country from abroad:
   // English, or French where the country's own press is mainly French.
-  const request = gnewsCountryRequest(c, country.name, { max, search: african, lang: african ? (FRENCH_PRESS.has(c) ? 'fr' : 'en') : undefined })
+  // And where the country's press is in English, its top headlines in English: GNews files Spanish-language
+  // outlets writing about Cuba and Venezuela under the United States, and they filled a quarter of that edition.
+  const request = gnewsCountryRequest(c, country.name, { max, search: african, lang: african ? (FRENCH_PRESS.has(c) ? 'fr' : 'en') : ENGLISH_PRESS.has(c) ? 'en' : undefined })
   return request ? { key: `ed:${c}`, name: country.name, request } : null
 }
 
@@ -309,16 +314,71 @@ export function nearSame(a: string, b: string) {
   return shared / (x.size + y.size - shared) >= 0.75
 }
 
+/**
+ * A title whose beginning is missing. The news index sometimes cuts a title at its first hyphen
+ * and sends only what follows: "Kenya declared Ebola-free after 42 days" arrives as "free after
+ * 42 days with no new infections", "Kansas couple bought a five-bedroom house…" as "bedroom house
+ * in Illinois…", "Lee Young-hee Surpasses…" as "hee Surpasses…". What is left is not a headline,
+ * and the missing words cannot be put back reliably, so it is not shown. The sign: the first word
+ * is written all in lower-case letters. A word with a capital or a digit inside it is a name that
+ * is written that way (iPhone, eBay, mRNA, macOS, x86), and scripts without capitals never match.
+ */
+export function cutTitle(title: string): boolean {
+  const first = title.trim().split(/\s+/)[0] ?? ''
+  return /^\p{Ll}[\p{Ll}'’-]*[,:;.!?]?$/u.test(first) && /^[a-zà-öø-ÿœ]/.test(first)
+}
+
+/**
+ * At most `max` headlines about the same event (sameEvent), the first ones met: one cricket match
+ * or one government's U-turn reported by a dozen outlets must not be most of a list. The others
+ * are still found on each headline's own page ("the same event elsewhere").
+ */
+export function capEvents<T extends { title: string }>(items: T[], max = EVENT_MAX): T[] {
+  const out: T[] = []
+  // Each event met so far: every title about it (kept or not, so a later one is recognised through any of them) and how many were kept.
+  const events: { titles: string[]; kept: number }[] = []
+  for (const i of items) {
+    const event = events.find((e) => e.titles.some((t) => sameEvent(t, i.title, true)))
+    if (!event) events.push({ titles: [i.title], kept: 1 })
+    else {
+      event.titles.push(i.title)
+      if (event.kept >= max) continue
+      event.kept++
+    }
+    out.push(i)
+  }
+  return out
+}
+export const EVENT_MAX = 2
+
+const STOP = new Set('the a an and or of to in on for at by with from as is are was were be been has have had it its this that after over into about says said new more than not but will would could can may up out off who what how why when where vs de la le les des du et en un une el los las y al da di il au aux dans par pour sur est qui que avec son ses leur plus pas après apres entre contre sous chez'.split(' '))
+const keyWords = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((w) => w.length > 2 && !STOP.has(w)))
+
+/**
+ * Two headlines about the same event: at least three telling words shared, and two fifths of the
+ * shorter one's. `strict` (for leaving headlines out of a list, capEvents): four shared words, or
+ * three that are three fifths of the shorter title, since in an edition's list every title shares
+ * the country's name already ("Côte d'Ivoire: …" is two of the three).
+ */
+export function sameEvent(a: string, b: string, strict = false) {
+  const x = keyWords(a)
+  const y = keyWords(b)
+  let shared = 0
+  for (const w of x) if (y.has(w)) shared++
+  const part = shared / Math.min(x.size, y.size)
+  return strict ? (shared >= 4 && part >= 0.4) || (shared >= 3 && part >= 0.6) : shared >= 3 && part >= 0.4
+}
+
 const blockedBy = (i: Pick<HeadlineItem, 'title' | 'url' | 'source'>, blocked: string[]) => {
   const t = i.title.toLowerCase()
-  return NOT_AN_ARTICLE.test(i.title.trim()) || ALWAYS_BLOCKED.test(i.title) || ALWAYS_BLOCKED.test(i.url) || GAMBLING.test(`${i.title} ${i.url} ${i.source.name ?? ''} ${i.source.url ?? ''}`) || blocked.some((b) => t.includes(b))
+  return NOT_AN_ARTICLE.test(i.title.trim()) || cutTitle(i.title) || ALWAYS_BLOCKED.test(i.title) || ALWAYS_BLOCKED.test(i.url) || GAMBLING.test(`${i.title} ${i.url} ${i.source.name ?? ''} ${i.source.url ?? ''}`) || blocked.some((b) => t.includes(b))
 }
 
 /**
  * Page titles that are not headlines: a bot check, an error or a consent wall that a news index
  * read instead of the article (e.g. "Checking your browser" from a site behind a challenge page).
  */
-export const NOT_AN_ARTICLE = /^(checking your browser|captcha|one moment,? please|just a moment|attention required|access denied|are you a robot|verify(ing)? (you are|that you are) (a )?human|security check|please wait|one more step|403 forbidden|404 not found|page not found|error \d{3}|forbidden|not found|before you continue)[\s.!…]*([|·:–—-].{0,60})?$/i
+export const NOT_AN_ARTICLE = /^(checking your browser|captcha|one moment,? please|just a moment|attention required|access denied|are you a robot|verify(ing)? (you are|that you are) (a )?human|verifying (your )?(device|browser|connection)|security check|please wait|one more step|403 forbidden|404 not found|page not found|error \d{3}|forbidden|not found|before you continue)[\s.!…]*([|·:–—-].{0,60})?$/i
 
 /** Filter, de-duplicate and cut a list. Run on every answer, and again when a list is served (the editors' words may have changed). */
 export function cleanItems<T extends Pick<HeadlineItem, 'title' | 'url' | 'source'>>(items: T[], blocked: string[], max = LIST_MAX): T[] {

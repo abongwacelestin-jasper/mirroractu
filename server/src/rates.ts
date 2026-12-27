@@ -1,7 +1,9 @@
 /**
  * Exchange rates against the US dollar, for showing prices in a reader's own currency.
  * Fetched from RATES_URL (open.er-api.com by default: free, no key, updated daily), kept for
- * twelve hours in the cache, and replaced by the built-in table if the source cannot be reached.
+ * three hours in the cache (eight requests a day; at twelve hours a table fetched just before the
+ * source's daily update was shown until it was a day and a half old), and replaced by the built-in
+ * table if the source cannot be reached.
  * Nothing about any reader is sent: it is one plain request from the server.
  */
 import { cached } from './cache'
@@ -16,7 +18,7 @@ let failedAt = 0
 export async function rates(): Promise<Rates> {
   if (config.ratesUrl === 'off' || Date.now() - failedAt < 10 * 60000) return builtIn()
   try {
-    return await cached('rates', 'usd', 12 * 3600, async () => {
+    return await cached('rates', 'usd', 3 * 3600, async () => {
       const res = await fetch(config.ratesUrl, { signal: AbortSignal.timeout(8000) })
       const data: any = await res.json()
       if (!res.ok || typeof data?.rates !== 'object') throw new Error(`rates source answered ${res.status}`)

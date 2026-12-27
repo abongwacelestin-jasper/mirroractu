@@ -93,6 +93,26 @@ export async function adsblolReady(use: Use) {
   return !paused() && (await spentToday(`adsblol:${use}`)) < config.flights.adsblolBudget * share(use)
 }
 
+/** How many requests this use may still make today (never below zero). Reads the day's count; spends nothing. */
+export async function adsblolLeft(use: Use) {
+  return Math.max(0, Math.floor(config.flights.adsblolBudget * share(use)) - (await spentToday(`adsblol:${use}`)))
+}
+
+/** For the staff's view (engine.ts, flightsStatus): no key, no address, only counts and times. */
+export async function adsblolStatus() {
+  return {
+    on: config.flights.adsblol,
+    key: !!config.flights.adsblolKey,
+    budget: config.flights.adsblolBudget,
+    positions: { share: Math.floor(config.flights.adsblolBudget * share('positions')), usedToday: await spentToday('adsblol:positions') },
+    lookups: { share: Math.floor(config.flights.adsblolBudget * share('lookup')), usedToday: await spentToday('adsblol:lookup') },
+    pausedUntil: Date.now() < pausedUntil ? new Date(pausedUntil).toISOString() : null,
+    saysLeft: left ? { requests: left.n, at: new Date(left.at).toISOString() } : null,
+    lastError: lastError ? { message: lastError.message, at: new Date(lastError.at).toISOString() } : null,
+  }
+}
+let lastError: { message: string; at: number } | null = null
+
 async function get(use: Use, path: string): Promise<unknown> {
   if (paused() || !(await spend(`adsblol:${use}`, config.flights.adsblolBudget * share(use)))) throw new Unavailable('adsb.lol: the day\'s requests for this are used up')
   try {
@@ -102,7 +122,8 @@ async function get(use: Use, path: string): Promise<unknown> {
     return res.body
   } catch (e) {
     if (e instanceof UpstreamError && e.status === 429) pausedUntil = Date.now() + Math.min(e.retryAfterS ?? 3600, 86400) * 1000
-    throw new Unavailable(String((e as Error)?.message ?? e).slice(0, 200))
+    lastError = { message: String((e as Error)?.message ?? e).slice(0, 200), at: Date.now() }
+    throw new Unavailable(lastError.message)
   }
 }
 

@@ -23,7 +23,7 @@ import { gnewsSearchQuery } from './engine'
 import { indexNowBody } from '../indexnow'
 import { DESK_IDLE_S, FIRST_RETRY_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, queryRefused, sameEvent } from './engine'
 import { GUARDED_DESKS, deskAccepts, deskVerdict, guardItems } from './guard'
-import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, DESK_SEARCH, LIST_MAX, allLists, deskList, plainQuery, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf, bodyOf, fullTextAllowed } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, DESK_SEARCH, LIST_MAX, allLists, deskList, plainQuery, editionList, NOT_AN_ARTICLE, capEvents, cutTitle, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf, bodyOf, fullTextAllowed } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -180,6 +180,27 @@ assert.ok(!JSON.stringify(publicItem(stored, true)).includes('SECRET'), 'content
 // Bot checks and error pages read instead of an article are not headlines.
 for (const t of ['Checking your browser', 'Captcha', 'One moment, please...', 'Just a moment...', 'Access Denied', 'Attention Required! | Cloudflare', '404 Not Found']) assert.ok(NOT_AN_ARTICLE.test(t), t)
 for (const t of ['Arsenal check on Saka before Wolves trip', 'Kenya denies access to protesters', 'Just a moment of silence: Kigali remembers', 'Access denied to opposition candidate, party says']) assert.ok(!NOT_AN_ARTICLE.test(t), t)
+assert.ok(NOT_AN_ARTICLE.test('Verifying Device'), 'a bot wall read as a headline (seen on the live United Kingdom edition)')
+
+// Titles the news index cut at their first hyphen (all seen on the live site, 27 December 2026) are not shown.
+for (const t of ['free after 42 days with no new infections', 'bedroom house in Illinois in 2021 and listed it on Airbnb a year later', 'hee Surpasses 50 Billion Won Sales With Gold Bar Welfare', 'style pesto avocado toast recipe for a flavourful party starter', "rae's Wife Kim Song Responds to Malicious Comments", 'wicket win over Proteas, becomes 1st woman to score 1,000 T20 runs'])
+  assert.ok(cutTitle(t), `cut title: ${t}`)
+for (const t of ['iPhone 18 Pro colours leak', 'eBay to cut 800 jobs', 'mRNA vaccine trial begins in Kigali', 'macOS 27 arrives', 'x86 chips face new rival', 'Kenya declared Ebola-free after 42 days', '« Je reste » : le président répond', '‘My baby cries day and night’: mothers go hungry', '37g protein paneer tikka', 'アラブニュース', 'de Kock hits century as Proteas win'].slice(0, 10)) assert.ok(!cutTitle(t), `whole title: ${t}`)
+assert.equal(cleanItems([{ title: 'free after 42 days with no new infections', url: 'https://a.example/1', source: { name: 'A', url: null } }, { title: 'Kenya declared Ebola-free after 42 days', url: 'https://a.example/2', source: { name: 'A', url: null } }], []).length, 1, 'a cut title is left out of a list')
+
+// One event does not fill a list: two headlines about it, the first ones met; the rest are left out.
+{
+  const maldives = ['Maldives confirms Christmas and New Year celebrations at tourist resorts', 'Maldives rolls back Christmas restrictions after US criticism: Tourism ministry says resorts can continue New Year festivities', 'Maldives allows resort Christmas and New Year celebrations', 'Maldives says Christmas celebrations can continue at resorts', 'Maldives Government Backtracks on Christmas Ban, Confirms Resort Festivities to Proceed as Usual']
+  const others = ['Penang hotel on list of world\'s best new luxury hotels', 'Hotels check in a holiday surge as demand runs hot', 'Beijing Luxury Hotels and Restaurants Worth Booking in 2027']
+  const kept = capEvents([...maldives, ...others].map((title) => ({ title }))).map((i) => i.title)
+  assert.deepEqual(kept.filter((t) => t.includes('Maldives')).slice(0, 2), maldives.slice(0, 2), 'the first two headlines about the Maldives decision stay')
+  assert.ok(!kept.includes(maldives[2]) && !kept.includes(maldives[3]), 'the third and fourth, recognised as the same event, are left out')
+  assert.deepEqual(kept.filter((t) => !t.includes('Maldives')), others, 'different stories all stay')
+  // An edition's titles all name the country: that alone does not make two stories one event.
+  const ci = ['Côte d’Ivoire: les activités du PDCI-RDA provisoirement suspendues par la justice', "Côte d'Ivoire: le travail des enfants persiste dans le cacao", 'Côte d’Ivoire : la CAN 2027 se prépare à Abidjan']
+  assert.equal(capEvents(ci.map((title) => ({ title }))).length, 3)
+  assert.ok(sameEvent('Kenya central bank cuts main lending rate to 9 percent', 'Central Bank of Kenya cuts lending rate to 9%', true))
+}
 assert.equal(cleanItems([{ title: 'Checking your browser', url: 'https://a.example/x', source: { name: 'A', url: null } }, { title: 'A real headline about Kigali', url: 'https://b.example/y', source: { name: 'B', url: null } }], []).length, 1)
 // Outlet icons and logos sent as the picture are dropped; real photos are kept.
 for (const u of ['https://s.yimg.com/cv/apiv2/default/icons/favicon_y24_48x48.svg', 'https://x.example/favicon.ico', 'https://x.example/img/site-logo.png', 'https://x.example/default-image.jpg']) assert.ok(isIconImage(u), u)
@@ -202,13 +223,16 @@ assert.ok(items.every((i) => /^https?:\/\//.test(i.url)))
 assert.equal(items[0].publishedAt, '2026-12-10T07:30:00.000Z')
 assert.ok(nearSame('Floods close the main road', 'Floods close the main road!'))
 assert.ok(!nearSame('Floods close the main road', 'Elections set for March'))
-const many = parseGNews({ articles: Array.from({ length: 30 }, (_, i) => art(`m${i}`, `${['Harbour', 'Senate', 'Copper', 'Vaccine', 'Drought', 'Striker'][i % 6]} story ${i} ${'abcdefghijklmnopqrstuvwxyzABCD'[i]}${i * 7} unrelated ${String.fromCharCode(65 + i)}${i}x`, `https://m.example/${i}`)) })
+const many = parseGNews({ articles: Array.from({ length: 30 }, (_, i) => art(`m${i}`, `${['Harbour', 'Senate', 'Copper', 'Vaccine', 'Drought', 'Striker'][i % 6]} story ${i} ${'abcdefghijklmnopqrstuvwxyzABCD'[i]}${i * 7} unrelated ${String.fromCharCode(65 + i)}${i}x item${i}q topic${i}z`, `https://m.example/${i}`)) })
 assert.equal(toItems(many.articles, []).length, LIST_MAX)
 assert.equal(LIST_MAX, 25, 'a whole Essential answer is kept: more headlines for the same requests')
 
 /* ---------- Lists ---------- */
 
 const rw = editionList('RW')!
+// English-language editions outside Africa ask for their top headlines in English (the live United States edition was a quarter Spanish); others in their own languages.
+for (const c of ['US', 'GB', 'AU', 'NZ']) assert.equal((editionList(c)!.request as { lang?: string }).lang, 'en', c)
+for (const c of ['FR', 'DE', 'BR', 'JP']) assert.equal((editionList(c)!.request as { lang?: string }).lang, undefined, c)
 assert.equal(rw.key, 'ed:RW')
 assert.equal(rw.request.endpoint, 'search', 'GNews has no Rwanda headlines: search by name')
 assert.equal(gnewsParams(rw.request).get('q'), '"Rwanda"')
@@ -318,6 +342,11 @@ const refused: Record<string, [string, string?][]> = {
     ['Model town planned for 20,000 residents'],
   ],
   beauty: [
+    // Make-up as a film's craft led the live Beauty desk (27 December 2026): screen stories, not beauty.
+    ['Aaron Taylor-Johnson Spent Four Hours Putting on His \'Werwulf\' Makeup'],
+    ['\'Harry Potter\' Voldemort Hand Actor Teases Makeup Process'],
+    ['How the prosthetics team built the creature for the new Frankenstein', 'The make-up department on six months of work'],
+    ['The Oscar-winning makeup artist behind the monster makeup of the year'],
     ['Christmas Day tragedy as ‘human remains’ wash up at popular beauty spot', 'Inquiries are ongoing to establish the identity of the deceased'],
     ['Tragedy as body found on shoreline at popular beauty spot', 'A police investigation is under way'],
     ['Salah scores a beauty as Liverpool go top'],
@@ -329,6 +358,7 @@ const refused: Record<string, [string, string?][]> = {
     ['Black beauty spotted in the wild'],
   ],
   travel: [
+    ['Mandi tunnel fire: Moving Fortuner goes up in flames, 4 UP tourists jump to safety'],
     ['Beirut airport suspends flights amid Hezbollah blockade', 'Beirut airport suspends flights as Hezbollah supporters block roads'],
     ['KCCI condoles death of 4 tourists in Highway mishap, 3 in Tulail avalanche'],
     ['Brady Tkachuk scores for 500th NHL point, Panthers cruise past Lightning', 'Matthew Tkachuk has three assists for Florida'],
@@ -381,7 +411,6 @@ const accepted: Record<string, [string, string?][]> = {
     ['Winter-proof your beauty routine', 'Dry skin solutions: Dermatologist shares expert tips on winter make up application'],
     ['Best Boxing Day beauty deals worth adding to cart now', 'Shop the best Boxing Day beauty deals in Canada, from Dyson hair tools and CeraVe skincare'],
     ['Jahn promises Indian beauty. Does its range reflect India?'],
-    ['Aaron Taylor-Johnson Spent Four Hours Putting on His \'Werwulf\' Makeup'],
     ['L’Oréal buys a Kenyan haircare brand'],
     ['The five fragrances perfumers wear themselves'],
     ['Does SPF 100 sunscreen protect better? What dermatologists say'],
