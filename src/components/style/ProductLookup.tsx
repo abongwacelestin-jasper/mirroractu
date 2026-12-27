@@ -1,15 +1,21 @@
 import React, { useRef, useState } from 'react'
-import { ArrowUpRight, Search } from 'lucide-react'
+import { ArrowRight, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
-import { Container, buttonClass } from '@/components/ui'
+import { longDay, useHashArrival } from '@/components/style/parts'
+import { Container, Hl, buttonClass } from '@/components/ui'
 import { lookUpProduct, useIngredients } from '@/live/style'
 import type { BeautyProduct, ProductLookup as Lookup } from '@/live/styleApi'
+import { productPath } from '@/live/styleApi'
 
 /*
- * Check a label: look a product up in Open Beauty Facts by name or barcode and read its
- * ingredient list in the order the label prints it. Every record is the volunteers' own, shown
- * with a link to its page there; nothing is added, rated or judged by us.
+ * Check a label: look a product up in Open Beauty Facts by name or barcode. Each answer leads to
+ * the product's own page here (src/pages/StylePages.tsx): its label in the order the pack prints
+ * it, each ingredient the site holds a record of linked to it, and the rest of its record. Every
+ * record is the volunteers' own, with the way to its page there; nothing is added, rated or
+ * judged by us. The last look-up is kept for the visit, so coming back from a product finds the
+ * answers still there.
  *
  * The question is sent only when the reader presses the button (the source allows few searches a
  * minute, and the API keeps a budget). With the sections switched off, or the API unreachable,
@@ -22,15 +28,20 @@ type State =
   | { phase: 'done'; answer: Lookup }
   | { phase: 'busy' | 'error'; query: string }
 
-const FIRST = 12
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+/** The last look-up of this visit: a reader who opens a product and comes back finds the answers where they were. */
+let last: { text: string; state: State } | null = null
 
 export function ProductLookup({ className }: { className?: string }) {
   // The ingredients shelf says whether the sections are on at all.
   const { on } = useIngredients()
-  const [text, setText] = useState('')
-  const [state, setState] = useState<State>({ phase: 'idle' })
+  const [text, setText] = useState(last?.text ?? '')
+  const [state, set] = useState<State>(last?.state ?? { phase: 'idle' })
   const latest = useRef(0)
+  const setState = (next: State) => {
+    last = next.phase === 'done' ? { text: next.answer.query, state: next } : null
+    set(next)
+  }
+  useHashArrival('check-a-label', on)
 
   if (!on) return null
   const query = text.trim()
@@ -47,14 +58,14 @@ export function ProductLookup({ className }: { className?: string }) {
   }
 
   return (
-    <section aria-labelledby="check-a-label" className={twMerge('border-t border-rule bg-white py-9 lg:py-12', className)}>
+    <section aria-labelledby="check-a-label" className={twMerge('scroll-mt-28 border-t border-rule bg-white py-9 lg:py-12', className)}>
       <Container>
         <div className="grid gap-7 lg:grid-cols-12 lg:gap-x-10">
           <div className="min-w-0 lg:sticky lg:top-28 lg:col-span-4 lg:self-start">
             <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />
             <h2 id="check-a-label" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Check a label</h2>
             <p className="mt-1.5 max-w-[46ch] text-[14.5px] text-muted">
-              Look a product up by its name or the number under its barcode, and read what is in it, in the order the label lists it.
+              Look a product up by its name or the number under its barcode, and read what is in it, in the order the label lists it, with what each ingredient is there to do.
             </p>
             <form onSubmit={ask} role="search" aria-label="Look up a cosmetic product" className="mt-5">
               <label htmlFor="label-query" className="block text-[12.5px] font-semibold text-ink">Product name or barcode</label>
@@ -88,7 +99,8 @@ export function ProductLookup({ className }: { className?: string }) {
           </div>
 
           <div aria-live="polite" className="min-w-0 lg:col-span-8 lg:border-l lg:border-rule lg:pl-10">
-            {state.phase === 'asking' && <p className="text-[15.5px] text-muted">{`Asking Open Beauty Facts about “${state.query}”…`}</p>}
+            {state.phase === 'idle' && <Idle />}
+            {state.phase === 'asking' && <Asking query={state.query} />}
             {state.phase === 'busy' && <Notice title="One moment">Open Beauty Facts takes only a few questions a minute from us, and this minute’s are used. Press “Look it up” again shortly.</Notice>}
             {state.phase === 'error' && <Notice title="No answer just now">{`Open Beauty Facts did not answer for “${state.query}”. Try again in a moment.`}</Notice>}
             {state.phase === 'done' && <Answer answer={state.answer} />}
@@ -108,6 +120,41 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   )
 }
 
+/** Before a look-up: what an answer will be, in words. Nothing is shown that is not a real record. */
+function Idle() {
+  return (
+    <dl className="grid gap-x-8 gap-y-5 text-[14.5px] sm:grid-cols-3">
+      {[
+        ['The label, in order', 'Every ingredient as the pack lists it: the most first.'],
+        ['What each is there for', 'Ingredients we hold a record of show their function, and open on their own page.'],
+        ['The record itself', 'Size, marks on the pack, where it was found on sale and when the record was last edited.'],
+      ].map(([t, d]) => (
+        <div key={t} className="border-t-2 border-ink pt-3">
+          <dt className="text-[16.5px] font-bold tracking-[-0.015em]">{t}</dt>
+          <dd className="mt-1 text-muted">{d}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Asking({ query }: { query: string }) {
+  return (
+    <div>
+      <p className="text-[15.5px] text-muted">{`Asking Open Beauty Facts about “${query}”.`}</p>
+      <div aria-hidden="true" className="mt-4">
+        {[72, 58, 66].map((w) => (
+          <div key={w} className="border-b border-rule py-4">
+            <div className="shimmer h-3 w-24 rounded-full bg-paper-2" />
+            <div style={{ width: `${w}%` }} className="shimmer mt-2.5 h-5 rounded-full bg-paper-2" />
+            <div className="shimmer mt-2.5 h-3 w-[86%] rounded-full bg-paper" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Answer({ answer }: { answer: Lookup }) {
   if (!answer.products.length)
     return (
@@ -118,60 +165,44 @@ function Answer({ answer }: { answer: Lookup }) {
   const more = answer.total - answer.products.length
   return (
     <>
-      <p className="mb-1 text-[13.5px] text-muted">
-        {answer.total === 1 ? 'One product' : `${answer.total.toLocaleString('en-GB')} products`}{` under “${answer.query}”`}
+      <p className="border-b-2 border-ink pb-2.5 text-[13.5px] text-muted">
+        <b className="mr-1.5 text-[17px] font-bold tracking-[-0.015em] text-ink">{answer.total === 1 ? 'One product' : `${answer.total.toLocaleString('en-GB')} products`}</b>
+        {`under “${answer.query}”`}
         {more > 0 ? `; the first ${answer.products.length}, those with a typed-in label first.` : '.'}
       </p>
       <ul>
-        {answer.products.map((p, i) => <li key={p.code} className="border-b border-rule py-5 last:border-b-0"><Product p={p} open={i === 0} /></li>)}
+        {answer.products.map((p) => <li key={p.code} className="border-b border-rule"><Product p={p} /></li>)}
       </ul>
     </>
   )
 }
 
-/** The first product shows the start of its list; the others open when asked, so a page of answers stays short. */
-function Product({ p, open }: { p: BeautyProduct; open: boolean }) {
-  const [all, setAll] = useState(false)
-  const list = all ? p.ingredients : open ? p.ingredients.slice(0, FIRST) : []
-  const rest = p.ingredients.length - list.length
+/** One answer: the product, the start of its label, and the way to its page. */
+function Product({ p }: { p: BeautyProduct }) {
   // "Nivea" is not said twice when the name already starts with it.
-  const brand = p.brand && !p.brand.split(',').some((b) => b.trim() && p.name.toLowerCase().startsWith(b.trim().toLowerCase())) ? p.brand : null
+  const brand = p.brand && !p.brand.split(',').some((b) => b.trim() && p.name.toLowerCase().startsWith(b.trim().toLowerCase())) ? p.brand.split(',')[0].trim() : null
+  const n = p.ingredients.length
   return (
-    <article>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1">
-        <h3 className="min-w-0 text-[20px] leading-[1.2] tracking-[-0.015em]" translate="no">
-          {brand && <span className="font-normal text-muted">{brand} </span>}
-          {p.name}
-          {p.quantity && <span className="ml-2 whitespace-nowrap text-[14px] font-normal text-muted">{p.quantity}</span>}
-        </h3>
-        <a href={p.url} target="_blank" rel="noopener noreferrer" data-track="label:open" className="inline-flex flex-none items-center gap-1 text-[13.5px] font-semibold underline decoration-signal decoration-2 underline-offset-[4px] hover:decoration-current">
-          Its page <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />
-        </a>
-      </div>
-      {p.ingredients.length > 0 ? (
-        <>
-          <p className="mt-2.5 text-[12.5px] font-semibold text-ink">{`${p.ingredients.length} ingredients, in the label’s order`}</p>
-          {list.length > 0 && <ol className="mt-1.5 flex flex-wrap gap-x-1.5 gap-y-1.5" translate="no">
-            {list.map((name, i) => (
-              <li key={i} className="inline-flex max-w-full items-baseline gap-1.5 rounded-full border border-rule px-2.5 py-[3px] text-[13.5px] leading-[1.35]">
-                <span aria-hidden="true" className="text-[11px] tabular-nums text-muted">{i + 1}</span>
-                <span className="min-w-0 break-words">{name}</span>
-              </li>
-            ))}
-          </ol>}
-          {(rest > 0 || all) && (
-            <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={twMerge('text-[13.5px] font-semibold underline decoration-signal decoration-2 underline-offset-[4px] hover:decoration-current', list.length ? 'mt-2.5' : 'mt-1.5')}>
-              {all ? 'Show fewer' : list.length ? `Show the other ${rest}` : 'Show the list'}
-            </button>
-          )}
-        </>
-      ) : (
-        <p className="mt-2 max-w-[56ch] text-[14.5px] text-muted">Nobody has typed this product’s ingredient list in yet. Its page at Open Beauty Facts says how to add it.</p>
-      )}
-      <p className="mt-2.5 text-[12.5px] text-muted">
-        Barcode <span className="tabular-nums" translate="no">{p.code}</span>
-        {p.updatedAt && <>{' · record last edited '}<time dateTime={p.updatedAt}>{day(p.updatedAt)}</time></>}
-      </p>
-    </article>
+    <Link to={productPath(p.code)} data-track="label:product" className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-4">
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-baseline gap-x-2.5 text-[13px] text-muted" translate="no">
+          {brand && <span className="font-semibold text-signal-deep">{brand}</span>}
+          {p.quantity && <span className="tabular-nums">{p.quantity}</span>}
+        </span>
+        <span className="mt-0.5 block text-[20px] font-bold leading-[1.2] tracking-[-0.02em]" translate="no"><Hl>{p.name}</Hl></span>
+        {n > 0 ? (
+          <span className="mt-1.5 block text-[14px] leading-[1.45] text-muted">
+            <b className="font-semibold text-ink">{`${n} ${n === 1 ? 'ingredient' : 'ingredients'}`}</b>
+            <span translate="no">{`: ${p.ingredients.slice(0, 4).join(', ')}${n > 4 ? '…' : ''}`}</span>
+          </span>
+        ) : (
+          <span className="mt-1.5 block text-[14px] text-muted">Its ingredient list has not been typed in yet.</span>
+        )}
+        {p.updatedAt && <span className="mt-1 block text-[12.5px] text-faint">Record last edited <time dateTime={p.updatedAt}>{longDay(p.updatedAt)}</time></span>}
+      </span>
+      <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full border border-rule-strong transition-colors duration-150 group-hover:border-ink group-hover:bg-ink group-hover:text-white">
+        <ArrowRight size={17} strokeWidth={2.2} />
+      </span>
+    </Link>
   )
 }

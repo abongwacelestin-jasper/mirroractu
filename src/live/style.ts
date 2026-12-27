@@ -10,9 +10,9 @@
  * There is no sample: with the API unreachable, the engine off or a shelf empty, the state is
  * 'off' and the section leaves itself out.
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
-import type { ArchiveShelf, IngredientShelf, ProductLookup, StyleDesk } from './styleApi'
+import type { ArchiveObjectAnswer, ArchiveShelf, IngredientAnswer, IngredientIndex, IngredientShelf, ProductAnswer, ProductLookup, StyleDesk } from './styleApi'
 import { api, apiOnline } from '@/lib/api'
 
 /**
@@ -81,3 +81,51 @@ export async function lookUpProduct(query: string): Promise<ProductLookup | { st
     return { status: e?.status === 429 ? 'busy' : 'error' }
   }
 }
+
+/** Every ingredient held, to search and to browse by function. Fewer than twelve is not a catalogue. */
+export const useIngredientIndex = (on = true) => useShelf<IngredientIndex>(on ? '/style/ingredients/all' : null, 12)
+
+/**
+ * One record with a page of its own (an ingredient, a product, a museum object).
+ * loading; ready; missing: the source or the site holds no such record; busy: this minute's
+ * questions to the source are used, try shortly; error: no answer just now.
+ */
+export type RecordState<T> = { status: 'loading' | 'ready' | 'missing' | 'busy' | 'error'; data: T | null }
+
+const records = new Map<string, { at: number; data: unknown }>()
+
+function useRecord<T>(path: string | null, turn = 0): RecordState<T> {
+  const known = () => {
+    const hit = path ? records.get(path) : undefined
+    return hit && Date.now() - hit.at < REFRESH_MS ? (hit.data as T) : null
+  }
+  const [state, setState] = useState<RecordState<T> & { path: string | null }>(() => ({ path, status: known() ? 'ready' : 'loading', data: known() }))
+  useEffect(() => {
+    if (!path) return setState({ path, status: 'missing', data: null })
+    const hit = known()
+    if (hit && !turn) return setState({ path, status: 'ready', data: hit })
+    let live = true
+    setState({ path, status: 'loading', data: null })
+    api<T & { status?: string }>(path, { timeoutMs: 25000 })
+      .then((data) => {
+        if (!live) return
+        // A product's answer says so itself when the source was busy or silent.
+        if (data?.status === 'busy' || data?.status === 'error' || data?.status === 'none') return setState({ path, status: data.status === 'none' ? 'missing' : data.status, data: null })
+        records.set(path, { at: Date.now(), data })
+        if (records.size > 200) records.delete(records.keys().next().value!)
+        setState({ path, status: 'ready', data })
+      })
+      .catch((e: any) => live && setState({ path, status: e?.status === 404 || e?.status === 400 ? 'missing' : e?.status === 429 ? 'busy' : 'error', data: null }))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, turn])
+  // The address changed: what is held is for another record until the effect has run.
+  return state.path === path ? state : { status: known() ? 'ready' : 'loading', data: known() }
+}
+
+/** `turn`: raise it to ask again after "busy" or "error". */
+export const useIngredient = (slug: string | null, turn = 0) => useRecord<IngredientAnswer>(slug ? `/style/ingredient/${slug}` : null, turn)
+export const useProduct = (code: string | null, turn = 0) => useRecord<ProductAnswer>(code ? `/style/product/${code}` : null, turn)
+export const useArchiveObject = (desk: StyleDesk | null, id: string | null, turn = 0) => useRecord<ArchiveObjectAnswer>(desk && id ? `/style/object/${id}?desk=${desk}` : null, turn)
