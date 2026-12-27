@@ -357,6 +357,7 @@ Also open `https://SITE/admin` in a browser: it should be the site's "Not found"
 | `LOGIN_LOCK_MINUTES` | No | `15` | Length of the lock |
 | `RATE_LIMIT_PER_MINUTE` | No | `300` | Requests per address per minute |
 | `EVENTS_RETENTION_DAYS` | No | `90` | How long readership events are kept |
+| `ANALYTICS_TOTALS_DAYS` | No | `800` | How long the daily analytics totals (counts only, made from the events) are kept |
 | `DEMO_CONTENT` | No | `false` in production | `true` loads the sample stories into an empty database. Never on the live site. (`SEED_CONTENT` is the old name and still works.) |
 | `OFFERS_ENABLED` | No | `false` in production | `true` accepts advertiser enquiries and lists `/offers` in the sitemap. Only with real advertisers |
 | `LOG_LEVEL` | No | `info` | `fatal`, `error`, `warn`, `info`, `debug` |

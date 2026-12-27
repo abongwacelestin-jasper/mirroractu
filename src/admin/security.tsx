@@ -94,7 +94,7 @@ function Bars({ data, label }: { data: { key: string; label: string; value: numb
       <div className="flex h-[170px] items-end gap-[2px] border-b border-ink/30 pt-6 sm:gap-[3px]" role="img" aria-label={`${label}. Peak ${num(peak.value)} at ${peak.label}.`}>
         {data.map((d) => (
           <div key={d.key} className="group relative flex h-full min-w-0 flex-1 items-end outline-none" tabIndex={0} aria-label={`${d.label}: ${num(d.value)}`}>
-            <div className="w-full rounded-t-[3px] bg-ink transition-colors duration-100 group-hover:bg-signal group-focus-visible:bg-signal" style={{ height: `${Math.max(d.value ? 2 : 0, (d.value / max) * 100)}%` }} />
+            <div className="bar-up w-full rounded-t-[3px] bg-ink transition-colors duration-100 group-hover:bg-signal group-focus-visible:bg-signal" style={{ height: `${Math.max(d.value ? 2 : 0, (d.value / max) * 100)}%` }} />
             {d === peak && d.value > 0 && <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[11.5px] font-semibold tabular-nums" style={{ bottom: `calc(${(d.value / max) * 100}% + 4px)` }}>{num(d.value)}</span>}
             <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap bg-ink px-2 py-1 text-[12px] text-white group-hover:block group-focus-visible:block">
               {d.label}: <b className="tabular-nums">{num(d.value)}</b>

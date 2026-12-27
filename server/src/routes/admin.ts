@@ -7,6 +7,7 @@ import { z } from 'zod'
 
 import { audit, currentUser, endSession, hashPassword, login, requireUser, sameOrigin, startSession, throughAdminGateway, userOf } from '../auth'
 import { one, q, unhurried } from '../db'
+import { analyticsRoutes } from '../analytics/routes'
 import { announceStaffCode, beginCodeStep, staffCodeOn, staffCodeRoutes } from '../staffCode'
 import { slugify } from '../slug'
 import { notifyStories } from '../indexnow'
@@ -141,6 +142,8 @@ export async function adminRoutes(app: FastifyInstance) {
     admin.register(moderationRoutes)
     // Readers' reviews of MirrorActu: the queue, publish or hide, and our reply (reviews/routes.ts).
     admin.register(reviewsAdminRoutes)
+    // Analytics: visits, unique visitors, sources, pages, actions, retention (analytics/routes.ts).
+    admin.register(analyticsRoutes)
 
     // The dashboard's figures are heavy aggregations over up to 90 days of events. Each answer is
     // kept for a minute per set of filters, so reloading or several staff watching costs nothing.

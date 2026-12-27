@@ -67,10 +67,10 @@ const ROWS: Row[] = [
   },
   {
     what: 'Readership measurement (only if you allow it)',
-    data: 'Pages and stories opened and for how long, what is pressed, what is searched for, the site you came from (its name only), your country and language, and the kind of device (such as “phone, Android, Chrome”). The pages of one visit are linked by a random code. Readers are counted with a code that changes every day and cannot be turned back into an IP address.',
+    data: 'Pages and stories opened, for how long, whether you were active and how far down you read; what is pressed, and things done on the site by name only (for example “listened”, “saved”, “voted in a poll”, “signed up to the newsletter”: never what you typed, chose or heard); what is searched for; the site you came from (its name only) and the campaign of a tagged link; your country and language; and the kind of device (such as “phone, Android, Chrome”). The pages of one visit are linked by a random code that ends with the tab or after half an hour. Your browser keeps the dates of your first and latest visit and sends only “days since the last visit” and “week of the first visit”, so that readers can be counted once over a week or a month and as new or returning; no code links one visit to the next. Within a day, readers are also counted with a code that changes every day and cannot be turned back into an IP address. Crawlers, monitoring and staff devices are left out.',
     why: 'So editors know which stories are useful, and to rank Trends.',
     basis: 'Your consent, through Cookie settings. Withdraw it at any time.',
-    kept: '90 days, then deleted.',
+    kept: 'Each event is deleted after 90 days. Daily totals made from them (for example “312 visits from Rwanda on 3 March”), which contain no visit or reader codes, are kept for about two years.',
   },
   {
     what: 'Delivering the site',
@@ -292,6 +292,8 @@ const LABELS: Record<string, string> = {
   'ma-hidden-outlets': 'Outlets hidden from your headlines',
   'ma-reactions': 'Headlines you liked or disliked',
   'ma-device': 'Random id for likes without an account (only a hash is sent)',
+  'ma-seen': 'The dates of your first and latest visit, kept only if you allow readership measurement (only “days since” and “week of first visit” are sent)',
+  'ma-staff': 'Set on staff devices so their visits are not counted',
   'ma-size': 'Text size',
   'ma-feed-tab': 'Feed tab last used',
   'ma-searches': 'Recent searches',

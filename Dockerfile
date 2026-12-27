@@ -81,6 +81,8 @@ COPY src/live/hotelsApi.ts /app/src/live/hotelsApi.ts
 COPY src/live/reviewsApi.ts /app/src/live/reviewsApi.ts
 # A signed-in reader's synced habits: document shapes and joining rules (it imports nothing).
 COPY src/lib/readerState.ts /app/src/lib/readerState.ts
+# The arithmetic of readership measurement, shared with the analytics check (server/src/analytics/check.ts)
+COPY src/lib/trackCore.ts /app/src/lib/trackCore.ts
 RUN npm run typecheck && npm run build && npm prune --omit=dev
 
 # ---------- 3. The image that runs ----------
