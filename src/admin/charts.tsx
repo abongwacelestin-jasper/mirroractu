@@ -129,10 +129,14 @@ export function TimeChart({ points, previous, name, previousName = 'Period befor
     return d
   }
   const values = points.map((p) => p.value)
-  const open = n > 1 && points[n - 1].partial && values[n - 1] != null && values[n - 2] != null
-  const line = path(values, open ? n - 1 : n)
+  // The point that is not over yet (today, or the current hour): the line reaches it dashed.
+  const pi = points.findIndex((p) => p.partial)
+  const open = pi > 0 && values[pi] != null && values[pi - 1] != null
+  const solid = open ? pi : n
+  const line = path(values, solid)
   const firstAt = values.findIndex((v) => v != null)
-  const lastSolid = open ? n - 2 : n - 1
+  let lastSolid = solid - 1
+  while (lastSolid > 0 && values[lastSolid] == null) lastSolid--
   const area = firstAt >= 0 && firstAt < lastSolid && !values.slice(firstAt, lastSolid + 1).includes(null) ? `${line}L${x(lastSolid).toFixed(1)},${y(0)}L${x(firstAt).toFixed(1)},${y(0)}Z` : ''
   const ghost = previous?.length ? path(previous.map((p) => p.value)) : ''
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(pw / 76))))
@@ -170,10 +174,10 @@ export function TimeChart({ points, previous, name, previousName = 'Period befor
             {area && <m.path key={`a${id}${n}`} d={area} fill={INK} {...(reduce ? { opacity: 0.07 } : { initial: { opacity: 0 }, animate: { opacity: 0.07 }, transition: { duration: 0.45, delay: 0.15 } })} />}
             {/* Keyed on the shape of the data, so a new range draws in; the same range with new figures moves. */}
             <m.path key={`l${id}${n}`} d={line} fill="none" stroke={INK} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" {...draw} />
-            {open && <line x1={x(n - 2)} y1={y(values[n - 2]!)} x2={x(n - 1)} y2={y(values[n - 1]!)} stroke={INK} strokeWidth="2" strokeDasharray="5 4" strokeLinecap="round" />}
+            {open && <line x1={x(pi - 1)} y1={y(values[pi - 1]!)} x2={x(pi)} y2={y(values[pi]!)} stroke={INK} strokeWidth="2" strokeDasharray="5 4" strokeLinecap="round" />}
             {/* A point with nothing measured on either side has no line to sit on: it is drawn as a dot. */}
             {values.map((v, i) => v != null && values[i - 1] == null && values[i + 1] == null && <circle key={i} cx={x(i)} cy={y(v)} r="4.5" fill={points[i].partial ? '#fff' : INK} stroke={points[i].partial ? INK : '#fff'} strokeWidth="2" />)}
-            {open && <circle cx={x(n - 1)} cy={y(values[n - 1]!)} r="4" fill="#fff" stroke={INK} strokeWidth="2" />}
+            {open && <circle cx={x(pi)} cy={y(values[pi]!)} r="4" fill="#fff" stroke={INK} strokeWidth="2" />}
             {at != null && (
               <g>
                 <line x1={x(at)} x2={x(at)} y1={M.t} y2={M.t + ph} stroke="rgb(14 20 36 / 0.45)" strokeWidth="1" />
@@ -358,7 +362,7 @@ export function Funnel({ steps, unit }: { steps: { id: string; label: string; ab
 const HEAT = ['#e9f2fd', '#cce3fd', '#9dc8f7', '#519ced', '#1b64be', '#0e3d7e']
 const heat = (share: number) => (share <= 0 ? 0 : share < 0.05 ? 1 : share < 0.15 ? 2 : share < 0.3 ? 3 : share < 0.5 ? 4 : 5)
 
-export function CohortTable({ cohorts, weekLabel }: { cohorts: { cohort: string; size: number; weeks: (number | null)[] }[]; weekLabel: (day: string) => string }) {
+export function CohortTable({ cohorts, weekLabel, since }: { cohorts: { cohort: string; size: number; weeks: (number | null)[] }[]; weekLabel: (day: string) => string; /** The Monday of the week counting began: earlier weeks were not measured */ since?: string }) {
   const width = Math.max(...cohorts.map((c) => c.weeks.length))
   return (
     <div className="overflow-x-auto">
@@ -375,8 +379,9 @@ export function CohortTable({ cohorts, weekLabel }: { cohorts: { cohort: string;
           {cohorts.map((c) => (
             <tr key={c.cohort}>
               <th scope="row" className="whitespace-nowrap py-1.5 pr-2 text-left font-semibold">{weekLabel(c.cohort)}</th>
-              <td className="py-1.5 pr-2 text-right">{c.size ? num(c.size) : <span className="text-muted">none</span>}</td>
+              <td className="py-1.5 pr-2 text-right">{since && c.cohort < since ? <span className="text-muted">not counted yet</span> : c.size ? num(c.size) : <span className="text-muted">none</span>}</td>
               {c.weeks.slice(1).map((v, k) => {
+                if (since && c.cohort < since) return <td key={k} className="bg-transparent" />
                 if (v == null) return <td key={k} className="bg-transparent" />
                 if (!c.size) return <td key={k} className="bg-paper text-center text-faint">·</td>
                 const share = v / c.size

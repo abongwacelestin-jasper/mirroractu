@@ -24,6 +24,7 @@ import { CohortTable, Funnel, PartsBar, Rank, Ranking, Refreshing, Settle, Skele
 import { Engagement, HeatMap } from './engagement'
 import { useLive, usePresence } from './live'
 import { Empty, Notice, Panel, Segmented, inputClass } from './ui'
+import { mondayOf } from '@/lib/trackCore'
 import { Visits } from './visits'
 
 /* ---------- What the API sends (server/src/analytics/routes.ts) ---------- */
@@ -576,11 +577,11 @@ function Retention({ meta }: { meta: Meta | null }) {
         {!any ? (
           <Empty title="No first visits counted yet">{meta.since.gap ? `Collecting since ${longDay(meta.since.gap)}. The first row fills in as new readers arrive; the columns fill in over the following weeks.` : 'This starts with the first reader on the new version of the site, and needs a few weeks before it says anything.'}</Empty>
         ) : (
-          <CohortTable cohorts={data.cohorts} weekLabel={dayLabel} />
+          <CohortTable cohorts={data.cohorts} weekLabel={dayLabel} since={meta.since.gap ? mondayOf(meta.since.gap) : undefined} />
         )}
         <div className="mt-4 grid gap-1.5 text-[12.5px] text-muted">
           <p>How it is counted: a reader’s browser remembers the week of its first visit and says so when it visits. Nothing identifies the reader. A browser that is cleared, a second device or a private window starts again as a new reader, so real return rates are somewhat higher than shown.</p>
-          <p>Weeks run Monday to Sunday (UTC). This table is not affected by the filters above.{meta.since.gap && ` Collecting since ${longDay(meta.since.gap)}: readers who first came before then appear as new on their first visit after it.`}</p>
+          <p>Weeks run Monday to Sunday (UTC). The filters on the other views do not apply to this table.{meta.since.gap && ` Collecting since ${longDay(meta.since.gap)}: readers who first came before then appear as new on their first visit after it.`}</p>
         </div>
       </Panel>
     </Settle>
