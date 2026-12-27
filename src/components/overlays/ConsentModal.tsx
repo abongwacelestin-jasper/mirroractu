@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
 import { Modal } from '@/components/overlays/Modal'
 import { useToast } from '@/components/overlays/Toast'
-import { PURPOSES, Purpose, hasGlobalPrivacyControl, useConsent } from '@/lib/consent'
+import { PURPOSES as ALL_PURPOSES, Purpose, hasGlobalPrivacyControl, useConsent } from '@/lib/consent'
+import { useVideoReady } from '@/live/video'
 
 /**
  * The privacy choice. Centred on first visit and it stays until the reader chooses, because
@@ -14,10 +15,14 @@ import { PURPOSES, Purpose, hasGlobalPrivacyControl, useConsent } from '@/lib/co
  * with the reader's current choice, where it can be closed without changing anything.
  */
 export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boolean; onSettings: (open: boolean) => void }) {
-  const { decided, consent, save, acceptAll, denyAll } = useConsent()
+  const { decided, consent, save, denyAll } = useConsent()
+  // YouTube is asked about only while the site has videos to play; otherwise it stays off and unmentioned.
+  const hasVideo = useVideoReady()
+  const PURPOSES = ALL_PURPOSES.filter((p) => p.id !== 'video' || hasVideo)
+  const acceptAll = () => save({ measurement: true, ads: true, translation: true, video: hasVideo || !!consent?.video })
   const toast = useToast()
   const open = !decided || settingsOpen
-  const blank: Record<Purpose, boolean> = { measurement: false, ads: false, translation: false }
+  const blank: Record<Purpose, boolean> = { measurement: false, ads: false, translation: false, video: false }
   const [choice, setChoice] = useState(blank)
   const [details, setDetails] = useState(false)
   const gpc = hasGlobalPrivacyControl()
@@ -25,7 +30,7 @@ export function ConsentModal({ settingsOpen, onSettings }: { settingsOpen: boole
   // Each time it opens, start from what is stored (or everything off).
   useEffect(() => {
     if (!open) return
-    setChoice(consent ? { measurement: consent.measurement, ads: consent.ads, translation: consent.translation } : blank)
+    setChoice(consent ? { measurement: consent.measurement, ads: consent.ads, translation: consent.translation, video: !!consent.video } : blank)
     setDetails(settingsOpen)
   }, [open])
 

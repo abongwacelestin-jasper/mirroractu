@@ -85,6 +85,7 @@ const PROCESSORS: [string, React.ReactNode][] = [
   ['Resend (resend.com)', 'Sends our emails: the morning edition, confirmations, sign-in links and replies about corrections.'],
   [ 'Hosting', <><Fill>hosting provider name and location</Fill> runs our servers and database.</>],
   ['Google, only if you allow it', 'Google AdSense chooses and measures adverts (Cookie settings: Advertising by Google). Google Translate receives the page text when you read in another language (Cookie settings: Translation by Google).'],
+  ['YouTube (Google), only if you allow it', <>Plays the videos on the Video desk in its own player once you press play (Cookie settings: Video by YouTube). See <a href="#video" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Video from YouTube</a>.</>],
 ]
 
 export function LegalPage() {
@@ -158,6 +159,18 @@ export function LegalPage() {
               ))}
             </ul>
             <p>We do not sell personal data. Some of these services may process data outside your country: <Fill>countries of transfer and the safeguards used, such as standard contractual clauses</Fill>.</p>
+            <h3 id="video" className="!mt-8 scroll-mt-24 text-[18px] font-semibold">Video from YouTube</h3>
+            <p>
+              The Video desk shows news broadcasters’ own videos from YouTube. To list them, MirrorActu uses YouTube API Services: our server asks YouTube for the public details of those broadcasters’ latest videos (title, time, length, picture)
+              and keeps them only while they are current, never longer than 30 days without asking again. Nothing about you is sent to YouTube for this. The small pictures of the videos are loaded from YouTube’s picture servers, as other outlets’
+              pictures are loaded from theirs.
+            </p>
+            <p>
+              Nothing else comes from YouTube until you press play and allow “Video by YouTube”. The video then plays in YouTube’s own player, loaded from youtube-nocookie.com (YouTube’s privacy-enhanced mode). From that moment YouTube, a Google
+              service, receives your IP address, your browser details and what you watch, may store cookies or similar data on your device, and may show its own adverts in the player. How Google uses that information is set out in the{' '}
+              <a href="http://www.google.com/policies/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Google Privacy Policy</a>. You can withdraw the
+              permission at any time in <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>; every video also has a link to watch it on YouTube instead.
+            </p>
             <h3 className="!mt-8 text-[18px] font-semibold">Reviews of MirrorActu</h3>
             <p>If you rate or review MirrorActu, your star rating, what you wrote, the date and your country edition are public on <TextLink to="/reviews">Reader reviews</TextLink>, shown with your display name (or “A reader” if you have not chosen one). You need a reader account to send one. You can change or delete your review there at any time.</p>
             <h3 className="!mt-8 text-[18px] font-semibold">Age</h3>
@@ -167,7 +180,7 @@ export function LegalPage() {
             <ul>
               <li>Reader account: change your display name, download a copy of your profile and comments, or delete your account on <TextLink to="/account">your account page</TextLink>.</li>
               <li>Morning email: the unsubscribe link at the foot of every edition.</li>
-              <li>Readership measurement, Google adverts and translation: <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>.</li>
+              <li>Readership measurement, Google adverts, translation and YouTube video: <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>.</li>
               <li>Anything in your browser: <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>, below.</li>
               <li>Anything else, including corrections you sent: write to <Fill>privacy contact email</Fill>. We answer within one month.</li>
             </ul>
@@ -179,6 +192,11 @@ export function LegalPage() {
             <p><Fill>Terms of use, to be supplied by the publisher after legal review</Fill></p>
             <p>
               Comments must follow the <TextLink to="/community">community guidelines</TextLink>. Comments are from readers and are not verified by MirrorActu.
+            </p>
+            <p>
+              The Video desk uses YouTube API Services and YouTube’s player. By watching a video there you agree to be bound by the{' '}
+              <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">YouTube Terms of Service</a>. The videos are the broadcasters’
+              own; MirrorActu does not host, edit or verify them.
             </p>
           </Section>
 
