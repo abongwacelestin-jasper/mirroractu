@@ -185,6 +185,8 @@
  *                         tells Bing and the other IndexNow engines at once; the key file is served at /<key>.txt.
  *   OFFERS_ENABLED        "true" accepts advertiser enquiries and lists /offers in the sitemap. Only
  *                         with real advertisers.                         (true, false in production)
+ *   SECURITY_ALERTS, SECURITY_ALERT_TO, SECURITY_DIGEST, SECURITY_DIGEST_HOUR
+ *                         security alert emails to administrators: read in security/settings.ts
  *   LOG_LEVEL             fatal | error | warn | info | debug                 (info in production, warn otherwise)
  */
 const env = process.env

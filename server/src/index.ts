@@ -59,6 +59,8 @@ import { reviewsRoutes } from './reviews/routes'
 import { startPolls } from './polls/service'
 import { startMorningEdition } from './mail/schedule'
 import { pruneOld } from './prune'
+// Security monitoring: blocked networks, what was refused, alerts (server/src/security)
+import { registerSecurity, startSecurity } from './security/hooks'
 
 checkConfig()
 startCache()
@@ -149,6 +151,8 @@ await app.register(cookie)
 // With Redis the limits are shared by every API instance. If Redis is down, requests are let through.
 // Counted per address (rateKey: an IPv6 address by its /64); route limits use the same key.
 await app.register(rateLimit, { max: config.rateLimitPerMinute, timeWindow: '1 minute', redis: redisClient() ?? undefined, skipOnError: true, nameSpace: 'ma:rate:', keyGenerator: (req) => rateKey(req.ip) })
+// Blocked networks are refused here, and refusals of every kind are counted (server/src/security/hooks.ts).
+await registerSecurity(app)
 
 // Answers are private unless a route says otherwise: anything without its own Cache-Control is
 // never stored by a browser, Cloudflare or any other cache, and nothing that sets a cookie is.
@@ -268,6 +272,7 @@ await startLeads()
 await startHeadlines()
 // The daily pulse poll (server/src/polls/service.ts)
 startPolls()
+startSecurity()
 
 // The morning email, sent on its own each day when MORNING_EDITION=true (server/src/mail/schedule.ts)
 startMorningEdition(app.log)
