@@ -135,6 +135,31 @@ export const SECTION_SEO: Record<string, PageSeo> = {
     description: 'Sport news: Premier League and African football, AFCON qualifiers, CAF competitions and the NBA, with tables, results and the week ahead.',
     keywords: ['sport news', 'football news', 'Premier League table', 'Premier League results', 'African football', 'AFCON qualifiers', 'CAF Champions League', 'NBA scores', 'NBA results', 'fixtures', 'live scores'],
   },
+  travel: {
+    title: 'Travel news today: flights, visas, borders and destinations',
+    description: 'Travel news: airlines and routes, visa and border rules, tourism and the places worth the journey, with live flights from airports across Africa and beyond.',
+    keywords: ['travel news', 'tourism news', 'airline news', 'visa rules', 'travel advice', 'Africa travel', 'safari', 'flights', 'destinations', 'travel today'],
+  },
+  hotels: {
+    title: 'Hotels: news, openings and where to stay',
+    description: 'Hotel news and places to stay: openings, prices and the business of hospitality, with a search of hotel rates by city and date.',
+    keywords: ['hotel news', 'hotels', 'hotel deals', 'hotel openings', 'hospitality industry', 'resorts', 'where to stay', 'hotel rates', 'book a hotel', 'Africa hotels'],
+  },
+  lifestyle: {
+    title: 'Lifestyle news today: food, homes, wellbeing and living',
+    description: 'Lifestyle news: food and drink, homes, wellbeing, relationships and how people live now, from outlets around the world.',
+    keywords: ['lifestyle news', 'wellness', 'food and drink', 'home and interiors', 'wellbeing', 'relationships', 'parenting', 'living', 'lifestyle today'],
+  },
+  fashion: {
+    title: 'Fashion news today: runways, designers and style',
+    description: 'Fashion news: runway shows, designers, fashion weeks and what people are wearing, with dress from the open collections of the world’s museums.',
+    keywords: ['fashion news', 'fashion week', 'runway', 'designers', 'style', 'couture', 'streetwear', 'African fashion', 'red carpet', 'fashion today'],
+  },
+  beauty: {
+    title: 'Beauty news today: skincare, make-up, hair and fragrance',
+    description: 'Beauty news: skincare, make-up, hair and fragrance, the brands and the science in the bottle, with an open database of what products contain.',
+    keywords: ['beauty news', 'skincare', 'makeup', 'cosmetics', 'haircare', 'fragrance', 'beauty industry', 'cosmetic ingredients', 'beauty today'],
+  },
 }
 
 export const NOT_FOUND: PageSeo = { title: 'Page not found', description: 'There is no page at this address.', keywords: [], noindex: true }

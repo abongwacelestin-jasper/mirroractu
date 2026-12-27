@@ -24,7 +24,7 @@ import { engineStatus, refreshNow, resumeSource, setBlocked, setSourceEnabled, s
 import { SOURCES } from '../webtrends/sources'
 import { purgeSample } from '../seed'
 
-const CATS = ['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport'] as const
+const CATS = ['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport', 'travel', 'hotels', 'lifestyle', 'fashion', 'beauty'] as const
 const line = z.string().trim().min(1).max(600)
 
 const storyIn = z.object({

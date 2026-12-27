@@ -8,7 +8,10 @@ import assert from 'node:assert/strict'
 
 import { AIRLINES, AIRPORTS, HOME, PLACES, airlineFor, airportByIata, airportFor, editionsWithoutAirport, placeFor, publicAirport } from './airports'
 import { aggregateAirlines, aggregateRoutes, boxArea, boxFor, deriveMovements, distanceKm, flightMovements, isQuiet, nearestAirports, overhead, paceSeconds } from './derive'
+import { parseAircraft } from './adsblol'
 import { mapTravelpayouts } from './fares'
+import { AIRLINE_IATA, isCallsign, middleTime, planSearch, routeOf, timetableMatches, usualOf } from './flight'
+import { adbTime, aerodatabox, callsignOf, mapAeroDataBox, withObserved } from './timetable'
 import { parseFlights, parseStates, type State } from './opensky'
 
 /* ---------- Airports and airlines ---------- */
@@ -184,5 +187,131 @@ assert.deepEqual(fromKigali.slice(0, 3).map((a) => a.icao), ['FZNA', 'HRZA', 'HB
 assert.ok(!fromKigali.some((a) => a.icao === 'HRYR' || a.km > 1500))
 assert.equal(nearestAirports(kgl, AIRPORTS.filter((a) => ['HUEN', 'HKJK', 'EGLL'].includes(a.icao)))[0].icao, 'HUEN')
 assert.equal(new Set(AIRPORTS.map((a) => a.iata)).size, AIRPORTS.length, 'no IATA code twice')
+
+/* ---------- adsb.lol, the stand-in ---------- */
+
+const lol = parseAircraft({
+  now: 1798334216000,
+  ac: [
+    { hex: 'a44962', flight: 'UAL2127 ', r: 'N37547', t: 'B39M', alt_baro: 18275, alt_geom: 18375, gs: 362.6, track: 259.03, baro_rate: 1472, lat: 40.815262, lon: -75.042664, seen_pos: 0, seen: 0 },
+    { hex: '43bff8', alt_baro: 'ground', gs: 1.8, lat: 51.1567, lon: -0.1776, seen_pos: 2 },
+    { hex: '~2a0f31', flight: 'TISB1', lat: 1, lon: 1 },
+    { hex: '4ca810', flight: 'RYR23EF ' },
+  ],
+})
+assert.equal(lol.length, 2, 'no position, or not a real address: left out')
+assert.equal(lol[0].callsign, 'UAL2127')
+assert.equal(lol[0].registration, 'N37547')
+assert.equal(lol[0].type, 'B39M')
+assert.ok(Math.abs(lol[0].baroAltitude! - 5570.2) < 1, 'feet to metres')
+assert.ok(Math.abs(lol[0].velocity! - 186.5) < 0.5, 'knots to m/s')
+assert.ok(Math.abs(lol[0].verticalRate! - 7.48) < 0.05, 'feet a minute to m/s')
+assert.equal(lol[1].onGround, true)
+assert.equal(lol[1].timePosition, 1798334214)
+assert.deepEqual(parseAircraft({}), [])
+const seenNear = overhead({ ...AIRPORTS[0], lat: 40.8, lon: -75 }, lol)
+assert.equal(seenNear[0].registration, 'N37547', 'registration and type are passed on when the source sends them')
+assert.ok(!('registration' in overhead(AIRPORTS[0], parseStates({ states: [['abc123', 'RWD1', 'Rwanda', 1, 1, AIRPORTS[0].lon, AIRPORTS[0].lat, 3000, false, 100, 90, 0, null, 3000]] }))[0]), 'and never invented when it does not')
+
+/* ---------- Finding one flight ---------- */
+
+assert.equal(planSearch('a'), null)
+assert.deepEqual(planSearch('RWD464')!.callsigns, ['RWD464%'])
+assert.ok(planSearch('wb 464')!.callsigns.includes('RWD464%'), 'a flight number becomes the airline\'s callsign')
+assert.ok(planSearch('WB0464')!.callsigns.includes('RWD464%'))
+assert.ok(planSearch('KQ')!.callsigns.includes('KQA%'))
+assert.ok(planSearch('rwandair')!.callsigns.includes('RWD%'))
+assert.ok(planSearch('Nairobi')!.places.includes('HKJK'))
+assert.ok(planSearch('nbo')!.places.includes('HKJK'))
+assert.ok(planSearch('yaounde')!.places.length > 0 || planSearch('douala')!.places.includes('FKKD'))
+assert.ok(planSearch('100%_')!.callsigns.every((c) => !/[^\\][%_]./.test(c)), 'LIKE wildcards a reader types are escaped')
+for (const [iata, icao] of Object.entries(AIRLINE_IATA)) {
+  assert.match(iata, /^[A-Z0-9]{2}$/)
+  assert.ok(AIRLINES[icao], `${iata} → ${icao} is an airline we name`)
+}
+assert.equal(new Set(Object.values(AIRLINE_IATA)).size, Object.keys(AIRLINE_IATA).length)
+assert.ok(isCallsign('RWD464') && !isCallsign('RWD 464') && !isCallsign('x'))
+
+const kglPlace = { icao: 'HRYR', iata: 'KGL', city: 'Kigali', country: 'RW', tz: 'Africa/Kigali' }
+const nbo = { icao: 'HKJK', iata: 'NBO', city: 'Nairobi', country: 'KE' }
+const seenAt = (day: number, hhmm: string, kind: 'departure' | 'arrival' = 'departure', other: typeof nbo | null = nbo) => ({ kind, airport: kglPlace, other, at: `2026-12-${String(day).padStart(2, '0')}T${hhmm}:00Z`, icao24: 'abc123' })
+// Kigali is UTC+2: 12:20 UTC is 14:20 there.
+const tenDays = [seenAt(26, '12:25'), seenAt(25, '12:20'), seenAt(24, '12:10', 'departure', null), seenAt(24, '18:00', 'arrival')]
+assert.deepEqual(usualOf(tenDays), [{ kind: 'departure', airport: { icao: 'HRYR', iata: 'KGL', city: 'Kigali', country: 'RW' }, days: 3, around: '14:20' }], 'three days or more, the middle time, local')
+assert.deepEqual(usualOf(tenDays.slice(0, 2)), [], 'two days is not a pattern')
+assert.equal(middleTime([new Date('2026-12-24T21:50:00Z'), new Date('2026-12-25T22:10:00Z'), new Date('2026-12-26T22:05:00Z')], 'Africa/Kigali'), '00:05', 'either side of midnight')
+assert.deepEqual(routeOf(tenDays), { from: { icao: 'HRYR', iata: 'KGL', city: 'Kigali', country: 'RW' }, to: nbo })
+assert.deepEqual(routeOf([seenAt(24, '18:00', 'arrival', null)])!.from, null, 'an end the data did not name stays unnamed')
+assert.equal(routeOf([]), null)
+
+/* ---------- The timetable (AeroDataBox) ---------- */
+
+const leg = (icao: string, iata: string, city: string, cc: string, over: Record<string, unknown> = {}) => ({ airport: { icao, iata, name: `${city} International`, shortName: city, municipalityName: city, countryCode: cc, timeZone: 'Africa/Kigali' }, quality: ['Basic'], ...over })
+const adb = mapAeroDataBox({
+  departures: [
+    // A timetable-only airport (Kigali): the "revised" time repeats the planned one and the status is Unknown.
+    { number: 'WB 464', status: 'Unknown', codeshareStatus: 'IsOperator', isCargo: false, airline: { name: 'RwandAir', iata: 'WB', icao: 'RWD' }, aircraft: { model: 'Boeing 737-800' },
+      departure: leg('HRYR', 'KGL', 'Kigali', 'RW', { scheduledTime: { utc: '2026-12-27 12:20Z', local: '2026-12-27 14:20+02:00' }, revisedTime: { utc: '2026-12-27 12:20Z', local: '2026-12-27 14:20+02:00' }, terminal: '1' }),
+      arrival: leg('HKJK', 'NBO', 'Nairobi', 'KE', { scheduledTime: { utc: '2026-12-27 13:50Z', local: '2026-12-27 16:50+03:00' } }) },
+    { number: 'KQ 4464', status: 'Unknown', codeshareStatus: 'IsCodeshared', airline: { name: 'Kenya Airways', iata: 'KQ', icao: 'KQA' }, departure: leg('HRYR', 'KGL', 'Kigali', 'RW', { scheduledTime: { utc: '2026-12-27 12:20Z' } }), arrival: leg('HKJK', 'NBO', 'Nairobi', 'KE') },
+    { status: 'Unknown', departure: leg('HRYR', 'KGL', 'Kigali', 'RW', { scheduledTime: { utc: '2026-12-27 09:00Z' } }) },
+    { number: 'XX 1', status: 'Unknown', departure: leg('HRYR', 'KGL', 'Kigali', 'RW') },
+  ],
+  arrivals: [
+    // An airport followed live: status, a revised time, the gate and the belt.
+    { number: 'BA 117', callSign: 'baw117', status: 'Delayed', codeshareStatus: 'IsOperator', airline: { name: 'British Airways', iata: 'BA', icao: 'BAW' }, aircraft: { reg: 'G-XWBA', modeS: '4074B6', model: 'Airbus A350-1000' },
+      arrival: leg('KJFK', 'JFK', 'New York', 'US', { scheduledTime: { utc: '2026-12-27 15:00Z' }, revisedTime: { utc: '2026-12-27 15:42Z' }, runwayTime: { utc: '2026-12-27 15:36Z' }, terminal: '8', gate: 'B22', baggageBelt: '4', checkInDesk: 'ZZ', quality: ['Basic', 'Live'] }),
+      departure: leg('EGLL', 'LHR', 'London', 'GB') },
+    // Without withLeg the other airport comes under `movement`.
+    { number: 'QR 1387', status: 'Bogus', movement: leg('OTHH', 'DOH', 'Doha', 'QA', { scheduledTime: { utc: '2026-12-27 05:10Z' } }) },
+  ],
+})
+assert.deepEqual(adb.departures.map((f) => f.number), ['WB 464', 'KQ 4464'], 'no flight number, or no time: left out')
+const wb = adb.departures[0]
+assert.equal(wb.scheduled, '2026-12-27T12:20:00.000Z')
+assert.equal(wb.revised, null, 'no live data: the repeated time is not a revision')
+assert.equal(wb.delayMin, null)
+assert.equal(wb.live, false)
+assert.equal(wb.status, 'Unknown')
+assert.equal(wb.gate, null, 'a field the provider did not send stays empty')
+assert.equal(wb.terminal, '1')
+assert.deepEqual(wb.other, { icao: 'HKJK', iata: 'NBO', city: 'Nairobi', country: 'KE' })
+assert.equal(wb.aircraft?.model, 'Boeing 737-800')
+assert.equal(adb.departures[1].codeshare, true)
+const ba = adb.arrivals.find((f) => f.number === 'BA 117')!
+assert.equal(ba.live, true)
+assert.equal(ba.delayMin, 42)
+assert.equal(ba.runway, '2026-12-27T15:36:00.000Z')
+assert.equal(ba.gate, 'B22')
+assert.equal(ba.baggageBelt, '4')
+assert.equal(ba.checkInDesk, null, 'check-in desks belong to departures')
+assert.equal(ba.callsign, 'BAW117')
+assert.equal(ba.other?.city, 'London')
+const qr = adb.arrivals.find((f) => f.number === 'QR 1387')!
+assert.equal(qr.other?.city, 'Doha')
+assert.equal(qr.status, 'Unknown', 'a status word that is not theirs is not passed on')
+assert.deepEqual(mapAeroDataBox(null), { departures: [], arrivals: [] })
+assert.equal(adbTime({ utc: 'soon' }), null)
+assert.equal(adbTime({ utc: '2026-12-27T12:20:00Z' }), '2026-12-27T12:20:00.000Z')
+
+assert.equal(callsignOf(wb), 'RWD464', 'the airline\'s ICAO code and the number\'s digits')
+assert.equal(callsignOf(ba), 'BAW117', 'the provider\'s own callsign first')
+assert.equal(callsignOf({ callsign: null, number: 'WB 0464', airline: { name: 'RwandAir', iata: 'WB', icao: 'RWD' } }), 'RWD464')
+assert.equal(callsignOf({ callsign: null, number: 'WB 464', airline: null }), null)
+const tracked = [{ kind: 'departure', callsign: 'RWD464 ', at: new Date('2026-12-27T12:34:00Z') }, { kind: 'arrival', callsign: 'RWD464', at: new Date('2026-12-27T12:00:00Z') }, { kind: 'departure', callsign: 'RWD464', at: new Date('2026-12-26T12:31:00Z') }]
+assert.equal(withObserved(wb, 'departure', tracked).observedAt, '2026-12-27T12:34:00.000Z', 'the same callsign and direction, near its time')
+assert.equal(withObserved(wb, 'departure', tracked.slice(1)).observedAt, undefined, 'yesterday\'s flight is not today\'s')
+assert.equal(aerodatabox.cost, 2, 'FIDS is a TIER 2 endpoint: 2 units')
+assert.equal(aerodatabox.configured(), false, 'off without a key')
+
+const rowAt = (f: (typeof adb.departures)[number], kind: 'departure' | 'arrival') => ({ ...f, kind, airport: kglPlace })
+const table = [...adb.departures.map((f) => rowAt(f, "departure")), ...adb.arrivals.map((f) => rowAt(f, "arrival"))]
+const find = (words: string) => timetableMatches(table, words, planSearch(words) ?? { callsigns: [], places: [] }).map((f) => f.number)
+assert.deepEqual(find('WB464'), ['WB 464'], 'the number on the ticket')
+assert.deepEqual(find('wb 464'), ['WB 464'])
+assert.deepEqual(find('RWD464'), ['WB 464'], 'or the callsign')
+assert.ok(find('Nairobi').includes('WB 464'), 'or the city at the other end')
+assert.ok(find('british').includes('BA 117'), 'or the airline')
+assert.deepEqual(find('ZZ999'), [])
 
 console.log(`Flights check passed: ${AIRPORTS.length} airports, ${PLACES.length} places, ${Object.keys(AIRLINES).length} airlines.`)

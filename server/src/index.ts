@@ -47,6 +47,11 @@ import { startTv } from './tv/engine'
 // Live flights (OpenSky Network) and fares (server/src/flights)
 import { flightsRoutes } from './flights/routes'
 import { startFlights } from './flights/engine'
+// Hotel search (Nuitée's LiteAPI), off without LITEAPI_KEY (server/src/hotels)
+import { hotelsRoutes } from './hotels/routes'
+// The Lifestyle, Fashion and Beauty desks' open-data sections (server/src/style)
+import { styleRoutes } from './style/routes'
+import { startStyle } from './style/engine'
 // News leads for editors
 import { leadsRoutes } from './leads/routes'
 import { startLeads } from './leads/engine'
@@ -232,6 +237,10 @@ await app.register(async (api) => {
   await api.register(tvRoutes)
   // Flights: /flights/airports, /flights/airport/:icao, /flights/fares (contract: src/live/flightsApi.ts)
   await api.register(flightsRoutes)
+  // Hotels: /hotels/status, /hotels/search, /hotels/hotel/:id (contract: src/live/hotelsApi.ts)
+  await api.register(hotelsRoutes)
+  // Style desks: /style/archive, /style/ingredients, /style/products (contract: src/live/styleApi.ts)
+  await api.register(styleRoutes)
   // News leads for editors (server/src/leads): staff only, behind the admin gateway.
   await api.register(leadsRoutes)
   // Headlines from around the web (server/src/headlines): GET /headlines, and its status for staff.
@@ -266,6 +275,7 @@ await startSport()
 await startWeather()
 await startTv()
 await startFlights()
+await startStyle()
 // News leads (server/src/leads)
 await startLeads()
 // Headlines from around the web (server/src/headlines)

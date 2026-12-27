@@ -4,7 +4,9 @@
  * newsroom published. The bundled sample edition (snapshot.ts) is loaded only in demo mode
  * (development, or a build with VITE_DEMO=true), and is labelled "Sample data" when shown.
  */
-export type CategoryId = 'world' | 'africa' | 'business' | 'tech' | 'climate' | 'health' | 'culture' | 'sport'
+import { LIVING_DESKS, type LivingDeskId } from './desks'
+
+export type CategoryId = 'world' | 'africa' | 'business' | 'tech' | 'climate' | 'health' | 'culture' | 'sport' | LivingDeskId
 export type Tier = 'low' | 'medium' | 'high'
 
 export type Category = { id: CategoryId; name: string; blurb: string }
@@ -65,6 +67,8 @@ export const CATEGORIES: Category[] = [
   { id: 'health', name: 'Health', blurb: 'Outbreaks, medicines and public health decisions.' },
   { id: 'culture', name: 'Culture', blurb: 'Film, screens and what audiences are choosing.' },
   { id: 'sport', name: 'Sport', blurb: 'Tables, results and the week ahead.' },
+  // The living desks (desks.ts). They come after the news desks, so in the masthead they sit under "More".
+  ...LIVING_DESKS,
 ]
 export const TIERS: Record<Tier, [string, string]> = {
   low: ['Low', 'Routine data. May publish automatically after checks.'],
@@ -80,7 +84,7 @@ export const SEARCH_TOPICS: [string, string][] = []
 export const EPL_TABLE: [string, number, number, number, number][] = []
 /** [home, homeScore, awayScore, away] */
 export const NBA_RESULTS: [string, number, number, string][] = []
-const noFigures = (): Record<CategoryId, KeyFigure[]> => ({ world: [], africa: [], business: [], tech: [], climate: [], health: [], culture: [], sport: [] })
+const noFigures = (): Record<CategoryId, KeyFigure[]> => ({ world: [], africa: [], business: [], tech: [], climate: [], health: [], culture: [], sport: [], travel: [], hotels: [], lifestyle: [], fashion: [], beauty: [] })
 export const KEY_FIGURES: Record<CategoryId, KeyFigure[]> = noFigures()
 export const AGENDA: AgendaItem[] = []
 /** The Brief: chosen by an editor (content key "brief"), otherwise the newest high and medium stories of the last 48 hours. */
@@ -223,7 +227,12 @@ export function hydrate(edition: Edition, source: (typeof EDITION)['source'] = '
   const known = new Set(CATEGORIES.map((c) => c.id))
   refill(STORIES, list<Story>(edition?.stories).filter((s) => s && s.id && s.h && Array.isArray(s.cats) && s.cats.every((c) => known.has(c))))
   const cats = list<Category>(edition?.categories).filter((c) => c && known.has(c.id) && c.name)
-  if (cats.length === CATEGORIES.length) refill(CATEGORIES, cats)
+  // The edition may rename a desk or rewrite its blurb. Desks it does not list (the living desks
+  // were added after most editions were made) stay as the site defines them.
+  for (const c of cats) {
+    const mine = CATEGORIES.find((x) => x.id === c.id)
+    if (mine) Object.assign(mine, { name: c.name, blurb: c.blurb || mine.blurb })
+  }
   if (edition?.tiers && typeof edition.tiers === 'object') reassign(TIERS, { ...TIERS, ...edition.tiers })
   reassign(VIZ, edition?.viz && typeof edition.viz === 'object' ? edition.viz : {})
   refill(AGENDA, list<AgendaItem>(edition?.agenda).filter((a) => Array.isArray(a) && /^\d{4}-\d{2}-\d{2}$/.test(String(a[0])) && Array.isArray(a[3])))

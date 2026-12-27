@@ -10,8 +10,9 @@
  *                year after staff handled it ("corrected" or "no change"), CORRECTIONS_RETENTION_DAYS.
  *                One still open or being checked is never dropped, however old.
  *
- *   security_events  kept 30 days and cut back to a fixed number of rows; alerts and ended blocks
- *                kept 90 days (security/events.ts, pruneSecurity).
+  // Security events after 30 days, and never more than a fixed number of rows (security/events.ts).
+  const security = await pruneSecurity()
+  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted, corrections: Number(corrections), ...security }
  *
  * Left alone on purpose: enquiries. They are advertiser leads that staff delete themselves from
  * the dashboard, and there is no agreed retention period to apply; deleting them on a timer
@@ -19,7 +20,11 @@
  */
 import { config } from './config'
 import { q } from './db'
+<<<<<<< HEAD
 import { pruneSecurity } from './security/events'
+=======
+import { purgeUnlistedBodies } from './headlines/engine'
+>>>>>>> main
 
 export const AUDIT_RETENTION_DAYS = 365
 export const WIRE_RETENTION_DAYS = 90
@@ -36,8 +41,15 @@ export async function pruneOld() {
   }
   const audit = await run('DELETE FROM audit_log WHERE at < now() - make_interval(days => $1)', AUDIT_RETENTION_DAYS)
   const wire = await run('DELETE FROM wire_items WHERE at < now() - make_interval(days => $1)', WIRE_RETENTION_DAYS)
+  // Outlets no longer listed first (all of them when the list is empty), then listed outlets' texts past their days.
+  const unlisted = await purgeUnlistedBodies()
+  const bodies = await run('UPDATE headline_items SET body = NULL WHERE body IS NOT NULL AND last_seen < now() - make_interval(days => $1)', config.headlines.fullTextDays)
   const corrections = await run("DELETE FROM corrections WHERE status IN ('corrected', 'no_change') AND coalesce(handled_at, created_at) < now() - make_interval(days => $1)", config.correctionsRetentionDays)
+<<<<<<< HEAD
   // Security events after 30 days, and never more than a fixed number of rows (security/events.ts).
   const security = await pruneSecurity()
   return { auditLog: Number(audit), wireItems: Number(wire), corrections: Number(corrections), ...security }
+=======
+  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) + unlisted, corrections: Number(corrections) }
+>>>>>>> main
 }

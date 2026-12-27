@@ -16,11 +16,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { checkDetails } from './check-details'
+import { fullTextDomainProblem, fullTextDomains } from './fulltext'
 import { loggableQuery, normaliseQuery, searchTerms, tsQueryText } from './search'
 import { gnewsSearchQuery } from './engine'
 import { indexNowBody } from '../indexnow'
 import { DESK_IDLE_S, IDLE_S, KEEP_S, STALE_S, WANTED_S, answer, budgetFactor, merge, sameEvent } from './engine'
-import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf } from './lists'
+import { AFRICAN_EDITIONS, CREDIT, DESCRIPTION_MAX, LIST_MAX, allLists, deskList, editionList, NOT_AN_ARTICLE, cleanItems, isIconImage, isItemId, itemId, listKeyFor, nearSame, publicItem, toItems, trimDescription, EXCERPT_MAX, excerptOf, bodyOf, fullTextAllowed } from './lists'
 
 const art = (id: string, title: string, url: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -136,6 +137,30 @@ assert.ok(oneLong.length <= DESCRIPTION_MAX && oneLong.endsWith('…'), 'no sent
   // Asked for, the excerpt is on the item; in a list it never is.
   const withText = toItems(parseGNews({ articles: [art('e', 'An article with its opening text', 'https://e.example/a', { content: long })] }, { content: 4000, image: true }).articles, [], 'KE')[0]
   assert.equal(withText.excerpt, excerptOf(long, { total: long.length }))
+  // The full text: never without a listed outlet, and only when GNews sent the whole article.
+  assert.equal('body' in withText, false, 'no outlet listed: the text is dropped')
+  const parsedFull = parseGNews({ articles: [art('e', 'An article with its opening text', 'https://www.e.example/a', { content: long }), art('f', 'Another outlet entirely', 'https://f.example/a', { content: long }), art('g', 'Cut short by the feed', 'https://e.example/b', { content: `${long} [+900 chars]` })] }, { content: 60000, image: true }).articles
+  assert.equal(parsedFull[0].contentComplete, true)
+  assert.equal(parsedFull[2].contentComplete, false)
+  const full = toItems(parsedFull, [], 'KE', ['e.example'])
+  assert.equal(full[0].body, long, 'a listed outlet: the whole text, paragraphs kept')
+  assert.equal(full[1].body, undefined, 'an outlet that is not listed: nothing')
+  assert.equal(full[2].body, null, 'cut by the feed: nothing, the excerpt stands')
+  assert.equal(parseGNews({ articles: [art('e', 'An article with its opening text', 'https://e.example/a', { content: long })] }, { content: 500 }).articles[0].contentComplete, false, 'cut by our own limit')
+  assert.ok(fullTextAllowed('https://news.e.example/x', ['e.example']) && !fullTextAllowed('https://note.example/x', ['e.example']) && !fullTextAllowed('https://e.example.evil.test/x', ['e.example']) && !fullTextAllowed('not a link', ['e.example']))
+  // The list itself: one outlet per entry, never an address many publishers share.
+  for (const shared of ['substack.com', 'blogspot.com', 'wordpress.com', 'medium.com', 'co.uk', 'com.ng', 'org.za', 'ac.ke', 'com', 'msn.com', 'https://www.Medium.com/', '10.0.0.1', 'not a domain', '*.example.com', '']) assert.ok(fullTextDomainProblem(shared), `${shared || '(empty)'} must be refused`)
+  for (const one of ['example.com', 'news.example.org', 'someone.substack.com', 'theeastafrican.co.ke', 'https://www.example.co.uk/news']) assert.equal(fullTextDomainProblem(one), null, `${one} is one outlet`)
+  const sorted = fullTextDomains(' Example.com, https://www.example.co.uk/x ,substack.com, co.uk,example.com,, someone.substack.com')
+  assert.deepEqual(sorted.allowed, ['example.com', 'example.co.uk', 'someone.substack.com'])
+  assert.deepEqual(sorted.refused.map((r) => r.entry), ['substack.com', 'co.uk'])
+  assert.deepEqual(fullTextDomains(undefined), { allowed: [], refused: [] })
+  // Even handed a shared address directly, nothing under it is allowed.
+  assert.ok(!fullTextAllowed('https://anyone.substack.com/p/x', ['substack.com']) && !fullTextAllowed('https://www.bbc.co.uk/news/1', ['co.uk']) && fullTextAllowed('https://someone.substack.com/p/x', ['someone.substack.com']))
+  assert.equal(toItems(parsedFull, [], 'KE', ['example'])[0].body, undefined, 'a bare suffix lists nobody')
+  assert.equal(bodyOf(long, { complete: false }), null)
+  assert.equal(bodyOf('Too short.', { complete: true }), null)
+  assert.ok(!bodyOf(`A headline of its own\n\n${long}`, { title: 'A headline of its own', complete: true })!.startsWith('A headline'))
   assert.ok(!('excerpt' in publicItem(withText, true)), 'a list never carries the excerpt')
   assert.ok(!JSON.stringify(withText).includes(sentence(14)), 'the text beyond the excerpt is dropped')
 }
@@ -205,7 +230,7 @@ assert.equal(gnewsParams(deskList('business')!.request).get('category'), 'busine
 assert.equal(gnewsParams(deskList('tech')!.request).get('category'), 'technology')
 assert.equal(gnewsParams(deskList('culture')!.request).get('category'), 'entertainment')
 assert.equal(gnewsParams(deskList('sport')!.request).get('country'), null, 'desks are worldwide, not per country')
-for (const d of ['climate', 'africa']) {
+for (const d of ['climate', 'africa', 'travel', 'hotels', 'lifestyle', 'fashion', 'beauty']) {
   const r = deskList(d)!.request
   assert.equal(r.endpoint, 'search', `${d} has no GNews category: search`)
   const p = gnewsParams(r)

@@ -49,6 +49,8 @@ const angleBetween = (a: number, b: number) => {
   return d > 180 ? 360 - d : d
 }
 
+type Registered = State & { registration?: string | null; type?: string | null }
+const registered = (s: State) => 'registration' in s || 'type' in s
 const placed = (s: State): s is State & { lat: number; lon: number } => s.lat !== null && s.lon !== null
 /** Height above the airport in metres, from barometric altitude (or GPS when that is missing). */
 const heightAbove = (s: State, airport: KnownAirport) => {
@@ -76,6 +78,8 @@ export function overhead(airport: KnownAirport, states: State[], limit = 150): A
       heading: s.trueTrack,
       onGround: s.onGround,
       seenAt: new Date((s.timePosition ?? s.lastContact) * 1000).toISOString(),
+      // Only a source that sends them (adsb.lol): never guessed from the address.
+      ...(registered(s) ? { registration: (s as Registered).registration ?? null, type: (s as Registered).type ?? null } : {}),
     }))
 }
 

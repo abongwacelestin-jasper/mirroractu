@@ -734,6 +734,29 @@ The masthead shows a small "Kigali 24°" chip and *Live data* a *Weather* tile (
   forecast is kept. In demo mode only, a labelled sample stands in. `npx tsx src/weather/check.ts` (in `server/`)
   checks the parser offline.
 
+## Lifestyle, Fashion and Beauty: open-data sections
+
+`server/src/style/`, `src/live/style.ts`, `src/components/style/`. What these three desks have beyond their headlines,
+each from an open source, under its credit. Nothing is written by us, and a section with nothing real to show is left out.
+
+- **From the archive** (all three desks): about ten objects from [The Met's Open Access collection](https://metmuseum.github.io/)
+  (data and public-domain pictures are CC0, no key), drawn afresh every six hours from a different part of the
+  collection: the Costume Institute for Fashion, things for the home and table for Lifestyle, scent bottles, combs and
+  mirrors for Beauty. Each plate carries the museum's own record and credit line and opens the museum's page. Only
+  objects whose own record says public domain, with a picture, are kept (`met.ts`).
+- **In the bottle** (Beauty): eight of the ingredients most listed on labels in [Open Beauty Facts](https://world.openbeautyfacts.org)
+  (Open Database License), a different set each day: the label name, its CosIng functions, how many products list it,
+  and Wikipedia's summary (CC BY-SA 4.0), quoted only when the article is checkably the same substance (same CAS
+  number, or the ingredient's own name: `obf.ts`, `sameSubstance`).
+- **Check a label** (Beauty): a reader's look-up by product name or barcode, answered from Open Beauty Facts. Sent only
+  on submit, on a budget under the source's limit, each answer kept six hours (`lookup.ts`). No product photographs.
+- **How it runs**: one background job (one API instance at a time) stores the shelves in Postgres (`style_shelves`);
+  readers get `GET /api/v1/style/archive?desk=fashion`, `/style/ingredients` and `/style/products?q=` and never call
+  the sources. A failed fetch keeps the last good shelf. Pictures load from the museum's own addresses.
+- **Settings**: `STYLE=off` to stop, `STYLE_USER_AGENT`, `STYLE_ARCHIVE_HOURS`, `STYLE_LOOKUP_PER_MINUTE` (all optional;
+  no key needed). `npx tsx src/style/check.ts` (in `server/`) checks the parsers offline; add `live` to ask the sources.
+- **On the page**: `<StyleDesk desk={id} slot="top" />` and `slot="foot"` in `src/pages/SectionPage.tsx`.
+
 ## TV listings
 
 `server/src/tv/`, `src/live/tv.ts`, `src/components/tv/TvTonight.tsx`. **Off by default.** With `TV_LISTINGS=on`

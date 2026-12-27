@@ -25,8 +25,9 @@
  * What is kept from an article is deliberately small (parseGNews): id, title, a description cut
  * to 300 characters, link, time, language and source. `content` (the article's text) is read only
  * when a caller asks (`content: n`), and then only so the caller can cut a short, credited
- * excerpt from its opening (headlines/lists.ts, excerptOf): the text itself is never stored or
- * served. The leads never ask. The image link is kept only when a caller asks (the public
+ * excerpt from its opening (headlines/lists.ts, excerptOf). The text itself is not stored or
+ * served, with one exception: an outlet whose permission the site holds and has listed
+ * (HEADLINES_FULL_TEXT_SOURCES; headlines/lists.ts, bodyOf). The leads never ask. The image link is kept only when a caller asks (the public
  * headlines do, behind HEADLINES_IMAGES; the leads never do). Without `nullable`, GNews drops
  * articles with no description, content or image, so every request sets it.
  *
@@ -36,8 +37,11 @@
  *
  * Plans: Free is 100 requests a day, 10 articles a request, 1 request a second, 12 hours late,
  * and NON-COMMERCIAL use only. The live site uses a paid plan (Essential: 1,000 a day, 25
- * articles a request, 10 a second, real time, full content, commercial use). The full content is
- * still never kept: at most a short excerpt of its opening.
+ * articles a request, 10 a second, real time, full content, commercial use). GNews's terms give no
+ * rights in the articles themselves ("A paid subscription does not grant you any rights in
+ * third-party content", gnews.io/terms 3.3; they "remain the property of their respective owners",
+ * 5.2), so the full content is kept only for outlets that have given the site their permission;
+ * for every other outlet, at most a short excerpt of its opening.
  *
  * The daily quota belongs to the account, not to one feature: callers count their requests with
  * usage.ts under "gnews" or "gnews:<feature>", so they can share it.
@@ -47,6 +51,8 @@ import { DayLimit, KeyRefused, RateLimited, clip, httpUrl, plain, str } from './
 export const GNEWS_PROVIDER = 'gnews'
 export const GNEWS_BASE = 'https://gnews.io/api/v4/'
 export const GNEWS_DESCRIPTION_MAX = 300
+/** The most of an article's `content` a caller may ask to read (GNewsParseOptions.content). */
+export const GNEWS_CONTENT_MAX = 60000
 const TITLE_MAX = 300
 /** GNews's own limit on `q`. */
 export const GNEWS_Q_MAX = 200
@@ -104,6 +110,12 @@ export type GNewsArticle = {
   content?: string | null
   /** How long the whole article's text is, when GNews's answer tells (the text itself, or its "[+N chars]" tail). */
   contentLength?: number | null
+  /**
+   * True when `content` above is the whole article as GNews sent it: not cut by GNews ("[+N chars]",
+   * a trailing "…") and not cut by the `content` limit the caller gave. Only then may a caller that
+   * holds the outlet's permission keep it as the article's text (headlines/lists.ts, bodyOf).
+   */
+  contentComplete?: boolean
 }
 
 /**
@@ -187,15 +199,16 @@ function isoTime(v: unknown) {
 }
 
 /** The opening of `content` (at most `max` characters) and the whole article's length when the answer tells it. */
-function readContent(v: unknown, max: number): { content: string | null; contentLength: number | null } {
+function readContent(v: unknown, max: number): { content: string | null; contentLength: number | null; contentComplete: boolean } {
   const text = plainParagraphs(v)
-  if (!text) return { content: null, contentLength: null }
+  if (!text) return { content: null, contentLength: null, contentComplete: false }
   // Cut by GNews: "… [+1234 chars]" says how much more there is.
   const tail = text.match(/\[\+?(\d+)\s*chars?\]\s*$/i)
   const body = tail ? text.slice(0, tail.index).trim() : text
   // "…" or "..." at the very end: cut somewhere, by an unknown amount.
   const cut = !tail && /(…|\.\.\.)\s*$/.test(body)
-  return { content: body.replace(/\s*(\[\s*(…|\.\.\.)\s*\]|…|\.\.\.)\s*$/, '').slice(0, Math.max(1, Math.min(8000, max))) || null, contentLength: tail ? body.length + Number(tail[1]) : cut ? null : body.length }
+  const limit = Math.max(1, Math.min(GNEWS_CONTENT_MAX, max))
+  return { content: body.replace(/\s*(\[\s*(…|\.\.\.)\s*\]|…|\.\.\.)\s*$/, '').slice(0, limit) || null, contentLength: tail ? body.length + Number(tail[1]) : cut ? null : body.length, contentComplete: !tail && !cut && body.length <= limit }
 }
 
 /** The documented answer, as articles. Anything without a title or a web link is skipped. */

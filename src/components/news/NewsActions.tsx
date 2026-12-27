@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ArrowUpRight, Bookmark, EyeOff, Flag, Globe2, Link2, MessageSquare, MoreHorizontal, Pause, Play, Plus, Quote, Share2, Square, ThumbsDown, ThumbsUp, Type, Volume2 } from 'lucide-react'
+import { ArrowUpRight, Bookmark, EyeOff, Flag, Globe2, Link2, MessageSquare, MoreHorizontal, Pause, Play, ListPlus, Plus, Quote, Share2, ThumbsDown, ThumbsUp, Type, Volume2 } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 
 import { Modal } from '@/components/overlays/Modal'
@@ -9,6 +9,7 @@ import { useEdition } from '@/lib/edition'
 import { useFollowedSections, useHeadlineReaction, useHiddenOutlets, useSavedHeadlines, useTextSize } from '@/lib/store'
 import { Headline, fetchReaction, sendReaction, sendReport } from '@/live/headlines'
 import { numberFormat } from '@/lib/intl'
+import { ListenTrack, enqueue, play as playTrack, secondsTotal, toggle as toggleListen, useListen } from '@/live/listen'
 
 /* ---------- Like and dislike ---------- */
 
@@ -86,43 +87,29 @@ export function Reactions({ id, initial, dark = false, quiet = false, onReact, c
 
 /* ---------- Listen ---------- */
 
-type SpeechState = 'idle' | 'playing' | 'paused'
-/** Read text aloud with the browser's own voice (Web Speech API). Null when the browser has none. */
-export function useSpeech(text: string, lang: string | null) {
-  const supported = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
-  const [state, setState] = useState<SpeechState>('idle')
-  useEffect(() => () => {
-    if (supported) window.speechSynthesis.cancel()
-  }, [supported])
-  useEffect(() => {
-    if (supported) window.speechSynthesis.cancel()
-    setState('idle')
-  }, [text])
-  if (!supported) return null
+/**
+ * Listening to a headline's page, through the site's one player (live/listen.ts, and the bar in
+ * components/listen/ListenPlayer). Null when the browser has no voice, or there is nothing to read.
+ *   state    this page's own: 'idle' when the player is reading something else, or nothing.
+ *   press    start this page, or pause and resume it.
+ *   other    something else is being listened to, so this page can be lined up after it.
+ */
+export function usePageListen(track: ListenTrack | null) {
+  const s = useListen()
+  const toast = useToast()
+  if (!s.supported || !track || !track.parts.length) return null
+  const mine = s.track?.id === track.id
+  const queued = s.queue.some((q) => q.id === track.id)
   return {
-    state,
-    play: () => {
-      const s = window.speechSynthesis
-      if (state === 'paused') {
-        s.resume()
-        return setState('playing')
-      }
-      s.cancel()
-      const u = new SpeechSynthesisUtterance(text)
-      if (lang) u.lang = lang
-      u.rate = 1
-      u.onend = () => setState('idle')
-      u.onerror = () => setState('idle')
-      s.speak(u)
-      setState('playing')
-    },
-    pause: () => {
-      window.speechSynthesis.pause()
-      setState('paused')
-    },
-    stop: () => {
-      window.speechSynthesis.cancel()
-      setState('idle')
+    state: (mine ? (s.status === 'loading' ? 'idle' : s.status) : 'idle') as 'idle' | 'playing' | 'paused',
+    full: track.full,
+    minutes: Math.max(1, Math.round(secondsTotal(track, s.rate) / 60)),
+    press: () => (mine && s.status !== 'idle' ? toggleListen() : playTrack(track)),
+    other: !mine && !!s.track,
+    queued,
+    listenNext: () => {
+      if (queued) return toast('Already in your listening queue')
+      toast(enqueue({ id: track.id, title: track.title, outlet: track.outlet }) ? 'Added: it plays after what you are listening to' : 'Your listening queue is full')
     },
   }
 }
@@ -330,13 +317,14 @@ export function ReportDialog({ open, onClose, id, title }: { open: boolean; onCl
 
 /* ---------- The bar ---------- */
 
-function BarButton({ label, icon, pressed, onClick, className, hideLabel = false }: { label: string; icon: React.ReactNode; pressed?: boolean; onClick: () => void; className?: string; hideLabel?: boolean }) {
+function BarButton({ label, icon, pressed, onClick, className, hideLabel = false, title, track }: { label: string; icon: React.ReactNode; pressed?: boolean; onClick: () => void; className?: string; hideLabel?: boolean; title?: string; track?: string }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      data-track={`news:${label.toLowerCase().split(' ')[0]}`}
+      title={title}
+      data-track={track ?? `news:${label.toLowerCase().split(' ')[0]}`}
       className={twMerge('flex h-10 min-w-10 flex-none items-center justify-center gap-2 rounded-full px-3 max-[379px]:px-2.5 text-[14px] font-semibold lg:h-9 lg:text-[13.5px] text-muted transition-colors duration-150 hover:bg-paper hover:text-ink', pressed && 'text-ink', className)}
     >
       {icon}
@@ -350,7 +338,7 @@ export type NewsBarProps = {
   /** The discussion under the page: how many comments (null while unknown or when switched off), and how to go to it */
   discussion?: { count: number | null; onOpen: () => void }
   reactions?: { up: number; down: number }
-  speech: ReturnType<typeof useSpeech>
+  speech: ReturnType<typeof usePageListen>
   onShare: () => void
   onCite: () => void
   onReport: () => void
@@ -374,6 +362,7 @@ export function NewsActionBar({ item, reactions, speech, onShare, onCite, onRepo
     ...(desk ? [{ label: following ? `Following ${desk.name}` : `Follow ${desk.name}`, hint: following ? 'Choose to stop following' : 'Its stories rise in your feed', icon: <Plus className="size-4" />, pressed: following, onSelect: () => { toggleFollow(desk.id); toast(following ? `Stopped following ${desk.name}` : `Following ${desk.name}`) } }] : []),
     ...(place && place.code !== edition.code ? [{ label: `Read the ${place.name} edition`, hint: `Make ${place.name} your edition`, icon: <Globe2 className="size-4" />, onSelect: () => { setEdition(place.code); toast(`Edition: ${place.name}`) } }] : []),
     ...(outlet && item.source.url ? [{ label: `More from ${outlet}`, hint: 'Opens their front page', icon: <ArrowUpRight className="size-4" />, href: item.source.url, external: true }] : []),
+    ...(speech?.other ? [{ label: speech.queued ? 'In your listening queue' : 'Listen next', hint: speech.queued ? 'It plays after what you are listening to' : 'Line it up after what you are listening to', icon: <ListPlus className="size-4" />, pressed: speech.queued, onSelect: speech.listenNext }] : []),
     'divider',
     { label: size === 'l' ? 'Standard text size' : 'Larger text', icon: <Type className="size-4" />, pressed: size === 'l', onSelect: () => setSize(size === 'l' ? 'm' : 'l') },
     {
@@ -406,15 +395,14 @@ export function NewsActionBar({ item, reactions, speech, onShare, onCite, onRepo
       <BarButton label={save.isSaved ? 'Saved' : 'Save'} pressed={save.isSaved} onClick={save.toggle} icon={<Bookmark key={String(save.isSaved)} className={twMerge('size-[18px]', save.isSaved && 'pop')} fill={save.isSaved ? 'currentColor' : 'none'} aria-hidden="true" />} />
       <BarButton label="Share" onClick={onShare} icon={<Share2 className="size-[18px]" aria-hidden="true" />} />
       {speech && (
-        <span className="flex items-center">
-          <BarButton
-            label={speech.state === 'playing' ? 'Pause' : speech.state === 'paused' ? 'Resume' : 'Listen'}
-            pressed={speech.state !== 'idle'}
-            onClick={speech.state === 'playing' ? speech.pause : speech.play}
-            icon={speech.state === 'playing' ? <Pause className="size-[18px]" aria-hidden="true" /> : speech.state === 'paused' ? <Play className="size-[18px]" aria-hidden="true" /> : <Volume2 className="size-[18px]" aria-hidden="true" />}
-          />
-          {speech.state !== 'idle' && <BarButton label="Stop" hideLabel onClick={speech.stop} icon={<Square className="size-[15px]" fill="currentColor" aria-hidden="true" />} className="px-2.5" />}
-        </span>
+        <BarButton
+          label={speech.state === 'playing' ? 'Pause' : speech.state === 'paused' ? 'Resume' : 'Listen'}
+          title={speech.state === 'idle' ? `Listen to ${speech.full ? 'the full article' : 'the headline and summary'}, about ${speech.minutes} min` : undefined}
+          pressed={speech.state !== 'idle'}
+          onClick={speech.press}
+          track={speech.state === 'playing' ? 'news:listen:pause' : 'news:listen'}
+          icon={speech.state === 'playing' ? <Pause className="size-[18px]" aria-hidden="true" /> : speech.state === 'paused' ? <Play className="size-[18px]" aria-hidden="true" /> : <Volume2 className="size-[18px]" aria-hidden="true" />}
+        />
       )}
       <BarButton label="Cite" onClick={onCite} icon={<Quote className="size-[18px]" aria-hidden="true" />} className="max-lg:hidden" />
       {middle !== undefined ? <div className="hidden min-w-0 flex-1 px-3 lg:block">{middle}</div> : null}

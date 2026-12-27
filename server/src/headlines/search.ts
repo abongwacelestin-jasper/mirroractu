@@ -36,7 +36,7 @@ export const POPULAR_MIN_SESSIONS = 5
 /** Highlight markers in titles and snippets. The site turns them into <mark>; they never appear in news text. */
 export const HL_START = '⟦'
 export const HL_END = '⟧'
-const DESKS = ['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport']
+const DESKS = ['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport', 'travel', 'hotels', 'lifestyle', 'fashion', 'beauty']
 
 /* ---------- Words ---------- */
 

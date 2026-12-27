@@ -94,10 +94,37 @@
  *                         client credentials). Optional: without them requests are anonymous
  *   OPENSKY_STATES_BUDGET   credits a day for live positions        (380 anonymous, 3800 with an account)
  *   OPENSKY_FLIGHTS_BUDGET  credits a day for departures/arrivals   (360 anonymous, 3800 with an account)
+ *   ADSBLOL               "off" stops using adsb.lol (open tracking data, ODbL, no key needed):
+ *                         the stand-in for positions when OpenSky cannot be reached, and where a
+ *                         single flight is now on its own page                           (on)
+ *   ADSBLOL_API_KEY       an adsb.lol key (free on request; raises the daily limit). Optional
+ *   ADSBLOL_BUDGET        requests a day to adsb.lol        (450 without a key, 900 with one)
+ *   AERODATABOX_KEY       AeroDataBox key bought directly (aerodatabox.com, sent as X-Api-Key).
+ *                         With it each board also shows the airport's timetable: flight numbers,
+ *                         scheduled and revised times, status, gate and terminal where AeroDataBox
+ *                         has them. Without a key the page is the tracking boards alone
+ *   AERODATABOX_RAPIDAPI_KEY  the same, for a key bought through RapidAPI instead (one of the two)
+ *   AERODATABOX_BUDGET    API units a day (an airport's timetable costs 2)   (1200 direct, 150 RapidAPI)
+ *   AERODATABOX_TTL_MIN   minutes before a watched airport's timetable is asked again     (10)
  *   TRAVELPAYOUTS_TOKEN   Travelpayouts (Aviasales Data API) token. Without it no fares are shown
  *   TRAVELPAYOUTS_MARKER  our Travelpayouts partner id, added to booking links
  *   FARES_CURRENCY        currency for fares, e.g. usd, eur                               (usd)
  *   FARES_TTL_H           hours before fares from an airport are asked again              (6)
+ *
+ * Hotels (server/src/hotels): hotel search with real rates from Nuitée's LiteAPI. Commercial: a
+ * booking earns the site a commission, and the site labels it. Without LITEAPI_KEY there is no
+ * hotel search anywhere on the site.
+ *   LITEAPI_KEY           LiteAPI key (Nuitée Connect dashboard, Developer tools). "sand_…" is a
+ *                         free sandbox key, "prod_…" a production one
+ *   LITEAPI_WHITELABEL    the address of our hosted booking pages at Nuitée, e.g.
+ *                         mirroractu.nuitee.link or stays.mirroractu.net (no https://). Results
+ *                         link there to book. Without it rates are shown with no booking link
+ *   HOTELS_CURRENCY       currency for hotel prices, e.g. USD, EUR                        (USD)
+ *   HOTELS_NATIONALITY    guest nationality sent with a search, ISO country code           (US)
+ *   HOTELS_DAILY_SEARCHES   most rate searches a day at the provider (counted in the database)  (400)
+ *   HOTELS_DAILY_DETAILS    most hotel-detail requests a day at the provider                    (600)
+ *   LITEAPI_MARGIN        our commission, percent, sent with each search. Empty: the account's
+ *                         own default (set in the Nuitée dashboard)
  *
  * Reader accounts and comments (server/src/readers, server/src/comments)
  *   COMMENTS              "off" hides comments everywhere and stops new ones            (on)
@@ -137,6 +164,14 @@
  *                         across both either way                                       (650)
  *   HEADLINES_IMAGES      "off" hides the publishers' pictures (hotlinked from the outlet,
  *                         credited, never copied to our servers)                          (on)
+ *   HEADLINES_FULL_TEXT_SOURCES  domains of the outlets that have given MirrorActu permission to
+ *                         show their articles in full (comma separated: "example.com,
+ *                         news.example.org"; subdomains are included). Their articles are then
+ *                         kept and shown whole on /news/<id>, credited and linked, and read aloud
+ *                         in full. GNews's terms give no rights in the articles it sends, so
+ *                         there is no "all outlets" setting: list only outlets whose permission
+ *                         or licence you hold. Empty: excerpts only, as before          (empty)
+ *   HEADLINES_FULL_TEXT_DAYS  days a full text is kept after its headline was last seen     (30)
  *   NEWS_DETAILS          "off" stops reading publishers' metadata and Wikipedia for /news
  *                         pages (they then show GNews's data only)                        (on)
  *   NEWS_DETAILS_USER_AGENT  how the fetcher names itself to publishers and Wikipedia
@@ -189,6 +224,8 @@
  *                         security alert emails to administrators: read in security/settings.ts
  *   LOG_LEVEL             fatal | error | warn | info | debug                 (info in production, warn otherwise)
  */
+import { fullTextDomains } from './headlines/fulltext'
+
 const env = process.env
 
 const int = (name: string, fallback: number, min = 1) => {
@@ -298,12 +335,29 @@ export const config = {
       clientSecret,
       statesBudget: int('OPENSKY_STATES_BUDGET', account ? 3800 : 380),
       flightsBudget: int('OPENSKY_FLIGHTS_BUDGET', account ? 3800 : 360),
+      adsblol: !/^(off|false|0|no)$/i.test((env.ADSBLOL ?? '').trim()),
+      adsblolKey: (env.ADSBLOL_API_KEY ?? '').trim(),
+      adsblolBudget: int('ADSBLOL_BUDGET', (env.ADSBLOL_API_KEY ?? '').trim() ? 900 : 450),
+      aerodataboxKey: (env.AERODATABOX_KEY ?? '').trim(),
+      aerodataboxRapidKey: (env.AERODATABOX_RAPIDAPI_KEY ?? '').trim(),
+      aerodataboxBudget: int('AERODATABOX_BUDGET', (env.AERODATABOX_KEY ?? '').trim() ? 1200 : 150),
+      aerodataboxTtlMin: Math.max(2, int('AERODATABOX_TTL_MIN', 10)),
       travelpayoutsToken: (env.TRAVELPAYOUTS_TOKEN ?? '').trim(),
       travelpayoutsMarker: (env.TRAVELPAYOUTS_MARKER ?? '').trim(),
       faresCurrency: /^[a-z]{3}$/i.test((env.FARES_CURRENCY ?? '').trim()) ? env.FARES_CURRENCY!.trim().toLowerCase() : 'usd',
       faresTtlH: int('FARES_TTL_H', 6),
     }
   })(),
+  /** Hotel search (server/src/hotels): Nuitée's LiteAPI. Off without a key. */
+  hotels: {
+    key: (env.LITEAPI_KEY ?? '').trim(),
+    whitelabel: /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test((env.LITEAPI_WHITELABEL ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')) ? env.LITEAPI_WHITELABEL!.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase() : '',
+    currency: /^[a-z]{3}$/i.test((env.HOTELS_CURRENCY ?? '').trim()) ? env.HOTELS_CURRENCY!.trim().toUpperCase() : 'USD',
+    dailySearches: int('HOTELS_DAILY_SEARCHES', 400),
+    dailyDetails: int('HOTELS_DAILY_DETAILS', 600),
+    nationality: /^[a-z]{2}$/i.test((env.HOTELS_NATIONALITY ?? '').trim()) ? env.HOTELS_NATIONALITY!.trim().toUpperCase() : 'US',
+    margin: (env.LITEAPI_MARGIN ?? '').trim() && Number.isFinite(Number(env.LITEAPI_MARGIN)) && Number(env.LITEAPI_MARGIN) >= 0 && Number(env.LITEAPI_MARGIN) <= 50 ? Number(env.LITEAPI_MARGIN) : null,
+  },
   /** News leads for the dashboard (server/src/leads). Each provider is off without its key. */
   leads: {
     /** NewsData.io. */
@@ -331,6 +385,15 @@ export const config = {
     searchBudget: int('GNEWS_SEARCH_BUDGET', 150),
     /** The publisher's picture with each headline (a link to the outlet's own file, credited). "off" hides them. */
     images: !/^(off|false|0|no)$/i.test((env.HEADLINES_IMAGES ?? '').trim()),
+    /**
+     * Outlets whose articles may be shown in full on /news/<id>: their domains, lower case, without
+     * www. Empty (the default): no article's text is kept or shown, only the short excerpt.
+     */
+    fullText: fullTextDomains(env.HEADLINES_FULL_TEXT_SOURCES).allowed,
+    /** Entries of HEADLINES_FULL_TEXT_SOURCES that were refused (a public suffix, a shared platform, not a domain), with why. Logged at start. */
+    fullTextRefused: fullTextDomains(env.HEADLINES_FULL_TEXT_SOURCES).refused,
+    /** Days an article's full text is kept after its headline was last seen in a list. */
+    fullTextDays: int('HEADLINES_FULL_TEXT_DAYS', 30, 1),
   },
   /**
    * A headline's page made complete (server/src/headlines/publisher.ts, wiki.ts): the publisher's own
@@ -398,6 +461,9 @@ export const config = {
 
 export function checkConfig() {
   const problems: string[] = []
+  // Never fatal: a refused entry only means that outlet's articles stay as excerpts.
+  for (const r of config.headlines.fullTextRefused) console.warn(`HEADLINES_FULL_TEXT_SOURCES: "${r.entry}" is ignored: ${r.why}.`)
+  if (config.headlines.fullText.length) console.log(`Headlines: articles shown in full for ${config.headlines.fullText.length} listed outlet domain(s): ${config.headlines.fullText.join(', ')}`)
   if (!config.databaseUrl) problems.push('DATABASE_URL is not set')
   if (config.production && !env.SITE_ORIGIN) problems.push('SITE_ORIGIN must be set in production')
   if (config.production && config.analyticsSalt.length < 16) problems.push('ANALYTICS_SALT must be set (16+ characters) in production')
