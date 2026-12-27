@@ -24,12 +24,16 @@
  *   Dropped    No title, no web link (http or https only), the words webtrends never shows
  *              (ALWAYS_BLOCKED, GAMBLING, and the editors' own list), the same link twice, and a
  *              title that is nearly the same as one already in the list.
+ *   Guarded    On the living desks only, a headline must also be about the desk and must not be a
+ *              crime, accident, war or sports story that only shares a word with it (guard.ts).
  */
 import { COUNTRIES } from '../../../src/data/geo'
 import { GNewsArticle, GNewsCategory, GNewsRequest, gnewsCountryRequest } from '../leads/gnews'
 import { linkHash } from '../leads/newsdata'
 import { fullTextDomainProblem } from './fulltext'
 import { ALWAYS_BLOCKED, GAMBLING } from '../webtrends/engine'
+
+export { DESK_GUARDS, GUARDED_DESKS, deskAccepts, deskVerdict, guardItems } from './guard'
 
 export const CREDIT = { name: 'GNews', url: 'https://gnews.io' }
 /** At most this many headlines in a list: a whole answer (GNEWS_MAX, 25 on Essential), for no extra requests. */
@@ -225,17 +229,39 @@ export function editionList(code: string, max = 25): ListDef | null {
   return request ? { key: `ed:${c}`, name: country.name, request } : null
 }
 
-/** Desks with no GNews category of their own: a search in titles only (descriptions mention "Africa" or "emissions" in passing), newest first. */
+/**
+ * Desks with no GNews category of their own: a search in titles only (descriptions mention "Africa"
+ * or "emissions" in passing), newest first. The living desks' answers also pass the relevance guard
+ * (guard.ts) before they are stored and again when they are served.
+ */
 export const DESK_SEARCH: Record<string, string> = {
   africa: 'Africa OR African OR "African Union" OR ECOWAS OR "East African Community" OR SADC',
   climate: '"climate change" OR "global warming" OR emissions OR drought OR "extreme weather" OR "renewable energy"',
-  // The living desks (src/data/desks.ts). Words that name the subject in a headline; none that
-  // mostly mean something else there ("designer", "style", "model", "trip").
-  travel: 'travel OR tourism OR tourists OR airline OR airlines OR airport OR visa OR safari OR cruise OR "national park"',
-  hotels: 'hotel OR hotels OR resort OR resorts OR hospitality OR Airbnb OR Marriott OR Hilton OR Accor OR "Radisson"',
-  lifestyle: 'lifestyle OR wellness OR recipe OR recipes OR "interior design" OR parenting OR wellbeing OR "self-care" OR gardening',
-  fashion: 'fashion OR runway OR couture OR streetwear OR menswear OR womenswear OR "red carpet" OR "Fashion Week" OR Vogue',
-  beauty: 'beauty OR skincare OR makeup OR cosmetics OR fragrance OR perfume OR haircare OR "skin care" OR sunscreen',
+  // The living desks (src/data/desks.ts). GNews's syntax (gnews.io/docs/query-syntax): OR between
+  // the subject's words, in brackets; then NOT before each word or phrase that must not be in the
+  // title; a phrase in quotes; nothing but letters, digits and spaces outside quotes; 200
+  // characters at most. Subject words are those that name the subject in a headline, never one
+  // that mostly means something else there: no "runway" (an airport has one), no bare "hotel" (the
+  // place where a crime happened), "cruise ship" not "cruise" (Tom Cruise, a cruise missile, a team
+  // that cruises past another), no "airport". The NOT words are the commonest false friends; what
+  // still gets through is refused in code (guard.ts), which is the real safety net. Each is kept
+  // under 190 characters, in case GNews counts differently from us.
+  travel: '(travel OR tourism OR tourists OR airline OR airlines OR visa OR safari OR destinations OR "cruise ship") NOT crash NOT killed NOT dead NOT death NOT attack NOT police NOT missile',
+  hotels: '(hotels OR resort OR resorts OR hospitality OR Airbnb OR Marriott OR Accor OR "luxury hotel" OR "boutique hotel" OR "new hotel") NOT police NOT arrested NOT raped NOT killed NOT dead',
+  lifestyle: '(lifestyle OR wellness OR wellbeing OR recipe OR recipes OR parenting OR gardening OR mindfulness OR "interior design" OR "home decor") NOT police NOT dead NOT killed NOT disaster',
+  fashion: '(fashion OR couture OR streetwear OR menswear OR womenswear OR Vogue OR Dior OR Prada OR "red carpet" OR "street style" OR "Met Gala") NOT NFL NOT NBA NOT teammates NOT police',
+  beauty: '(beauty OR skincare OR makeup OR cosmetics OR fragrance OR perfume OR haircare OR sunscreen OR "skin care") NOT "beauty spot" NOT "natural beauty" NOT pageant NOT police NOT dead',
+}
+
+/**
+ * A search without its NOT words and brackets: `(a OR b) NOT x NOT y` → `a OR b`. What the engine
+ * asks instead when GNews refuses the full search as malformed (a 400), so a desk is never left
+ * without headlines over a point of syntax; the guard (guard.ts) then does all the refusing. Null
+ * when the search has no NOT words (there is nothing simpler to ask).
+ */
+export function plainQuery(q: string): string | null {
+  const m = q.match(/^\((.+)\)((?: NOT (?:"[^"]+"|[^\s"()]+))+)$/)
+  return m ? m[1] : null
 }
 
 /** One desk's list: its GNews category, or a search for desks without one. Null for an unknown desk. */

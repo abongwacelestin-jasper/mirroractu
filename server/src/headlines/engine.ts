@@ -14,7 +14,14 @@
  *   Slow down  "Too many requests" (or GNews being down) pauses the engine, doubling if it happens
  *              again (an hour at most). "Quota used up" pauses it until 00:00 UTC. A refused key
  *              pauses it for six hours.
- *   Failure    A list that errors is retried later and later (doubling, from ten minutes).
+ *   Failure    A list that errors is retried later and later (doubling, from ten minutes; from two
+ *              minutes while it has never had a headline, so a new desk is not left bare). A
+ *              search GNews refuses as malformed is asked again at once without its NOT words.
+ *   New lists  A list added by a deploy is fetched within seconds of the start (20 seconds apart
+ *              among the new ones), not after every list that was already there.
+ *   Guard      The living desks' headlines pass the relevance guard (guard.ts) before they are
+ *              stored and when they are served; as the server starts, what is already stored for
+ *              those desks is put through it too, and a list that lost something is fetched again.
  *   Never out  A failed fetch or an empty answer never removes a list: the last good one keeps
  *              being served, with its age, until it is 36 hours old.
  *
@@ -34,7 +41,8 @@ import { DayLimit, KeyRefused, RateLimited } from '../leads/common'
 import { fetchGNews } from '../leads/gnews'
 import { accountUsedToday, budgetLeft, countUsage, usageToday } from '../leads/usage'
 import { blockedTerms } from '../webtrends/engine'
-import { AFRICAN_EDITIONS, BODY_MAX, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, ListDef, allLists, byNewest, cleanItems, deskList, editionList, fullTextAllowed, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, publicItem, toItems } from './lists'
+import { GUARDED_DESKS, deskAccepts, guardItems } from './guard'
+import { AFRICAN_EDITIONS, BODY_MAX, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, ListDef, allLists, byNewest, cleanItems, deskList, editionList, fullTextAllowed, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, plainQuery, publicItem, toItems } from './lists'
 
 export const CALLER = 'gnews:headlines'
 const TICK_MS = 5000
@@ -84,15 +92,29 @@ export function budgetFactor(used: number, left: number, share: number, now = ne
 
 /* ---------- Start-up ---------- */
 
-async function ensureRows() {
+/** Exported for the check (check-search.ts): database only, nothing is asked of GNews. */
+export async function ensureRows() {
   const keys = allLists().map((l) => l.key)
   // Spread first fetches out, so a fresh start does not ask for everything at once. International first.
+  // Only the lists that are not there yet are numbered: a list added by a deploy is first fetched
+  // 20 seconds after the start (the next new one 20 seconds later), not after the 40 that exist.
   await q(
     `INSERT INTO headline_lists (key, next_at)
-     SELECT k, now() + (row_number() OVER () * 20) * interval '1 second' FROM unnest($1::text[]) AS k
+     SELECT u.k, now() + (row_number() OVER (ORDER BY u.ord) * 20) * interval '1 second'
+     FROM unnest($1::text[]) WITH ORDINALITY AS u(k, ord)
+     WHERE NOT EXISTS (SELECT 1 FROM headline_lists h WHERE h.key = u.k)
      ON CONFLICT DO NOTHING`,
     [['ed:INT', ...keys.filter((k) => k !== 'ed:INT')]]
   )
+  // A list that has never had an answer (its first fetch failed, or the server stopped before its
+  // turn) does not sit out a backoff across a restart: its turn comes now, 20 seconds apart.
+  await q(
+    `UPDATE headline_lists h SET next_at = least(h.next_at, now() + (o.rn * 20) * interval '1 second')
+     FROM (SELECT key, row_number() OVER (ORDER BY next_at) AS rn FROM headline_lists WHERE fetched_at IS NULL AND key = ANY($1)) o
+     WHERE h.key = o.key`,
+    [keys]
+  ).catch((e) => log.warn('Headlines: could not bring unfetched lists forward', e?.message ?? e))
+  await guardStored().catch((e) => log.warn('Headlines: could not put the stored living desks through the guard', e?.message ?? e))
   await q('INSERT INTO leads_state (provider) VALUES ($1) ON CONFLICT DO NOTHING', [CALLER])
   // Headlines stored before each had a page of its own: give them one, so links from a list served now still open.
   const rows = await q<{ key: string; items: HeadlineItem[]; fetched_at: Date | null }>("SELECT key, items, fetched_at FROM headline_lists WHERE jsonb_array_length(items) > 0")
@@ -106,6 +128,41 @@ async function ensureRows() {
              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(items) e WHERE coalesce(e->>'description', e->>'image') IS NOT NULL)) o
      WHERE h.key = o.key`
   ).catch((e) => log.warn('Headlines: could not bring older lists forward', e?.message ?? e))
+}
+
+/**
+ * What is already stored for the living desks, put through the guard (guard.ts) as the server
+ * starts, so a tighter rule or a new search does not wait for old headlines to age out:
+ *   - a desk's stored list loses the headlines the guard refuses, and such a list is fetched again
+ *     within the next minutes (20 seconds apart), since the search that let them in has likely changed;
+ *   - a refused headline stops counting as the desk's (its desk is taken off headline_items.lists),
+ *     so search, the timeline and its own page no longer file it there. The headline itself stays:
+ *     its page still opens, and it remains in any other list it was in.
+ * Only the living desks' lists are read or written. Returns how many headlines were taken off a desk.
+ */
+export async function guardStored(): Promise<number> {
+  let removed = 0
+  let lists = 0
+  for (const desk of GUARDED_DESKS) {
+    const key = `desk:${desk}`
+    const row = await one<{ items: HeadlineItem[] }>('SELECT items FROM headline_lists WHERE key = $1', [key])
+    const items = row?.items ?? []
+    const kept = guardItems(desk, items)
+    if (kept.length !== items.length) {
+      lists++
+      await q(`UPDATE headline_lists SET items = $2::jsonb, next_at = least(next_at, now() + ($3::int * 20) * interval '1 second') WHERE key = $1`, [key, JSON.stringify(kept), lists])
+    }
+    // Headlines filed under the desk in the last month (older ones met the guard of their day, and no list shows them).
+    const filed = await q<{ id: string; title: string; description: string | null }>("SELECT id, title, description FROM headline_items WHERE $1 = ANY(lists) AND last_seen > now() - interval '30 days'", [key])
+    const gone = filed.filter((r) => !deskAccepts(desk, r)).map((r) => r.id)
+    if (gone.length) await q('UPDATE headline_items SET lists = array_remove(lists, $2) WHERE id = ANY($1)', [gone, key])
+    removed += gone.length
+  }
+  if (removed || lists) {
+    await bump('headlines')
+    log.info(`Headlines: the guard took ${removed} headline(s) off the living desks; ${lists} list(s) will be fetched again`)
+  }
+  return removed
 }
 
 /**
@@ -155,6 +212,10 @@ const tryLead = () => takeLead(LOCKS.headlines, 'Headlines')
 /* ---------- One fetch ---------- */
 
 type Row = { key: string; items: HeadlineItem[]; fails: number; wanted: boolean }
+/** The first retry of a list that has no headlines yet; it doubles from there like any other. */
+export const FIRST_RETRY_S = 120
+/** GNews answered 400 about the request itself (a malformed or too long search), not about the key, the quota or its own health. */
+export const queryRefused = (e: unknown) => e instanceof Error && !(e instanceof DayLimit) && !(e instanceof RateLimited) && !(e instanceof KeyRefused) && /^GNews 400\b/.test(e.message)
 
 async function fetchOne(def: ListDef, row: Row, slow: number) {
   lastRequest = Date.now()
@@ -163,8 +224,19 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
   try {
     // The description (read long, trimmed on a sentence), the picture's link, and a short excerpt cut
     // from the opening of the text (the same answer: no extra request); never the article's text.
-    const got = await fetchGNews(def.request, config.leads.gnews.apiKey, { parse: parseOptions() })
-    const found = toItems(got.articles, await blockedTerms(), listCountry(def.key), fullTextSources())
+    let note: string | null = null
+    const got = await fetchGNews(def.request, config.leads.gnews.apiKey, { parse: parseOptions() }).catch(async (e) => {
+      // GNews refuses the search itself (400, not the key): ask once more without its NOT words,
+      // so the desk still gets headlines; the guard below refuses what the NOT words would have.
+      const plain = def.request.endpoint === 'search' && queryRefused(e) ? plainQuery(def.request.q) : null
+      if (!plain || def.request.endpoint !== 'search') throw e
+      note = `GNews refused this list's search (${String(e?.message ?? e).slice(0, 160)}); asked without its NOT words instead. Fix the search in headlines/lists.ts.`
+      log.warn(`Headlines: ${def.key}: ${note}`)
+      await countUsage(CALLER, 'requests')
+      return fetchGNews({ ...def.request, q: plain }, config.leads.gnews.apiKey, { parse: parseOptions() })
+    })
+    // The living desks: only headlines that are about the desk, and no crime, accident or sports story (guard.ts).
+    const found = guardItems(listDesk(def.key), toItems(got.articles, await blockedTerms(), listCountry(def.key), fullTextSources()))
     // The list itself stays light: the excerpt is kept with each headline (headline_items), for its own page.
     const items = found.map(({ excerpt: _e, body: _b, ...i }) => i)
     const keep = items.length === 0 && (row.items ?? []).length > 0
@@ -172,10 +244,10 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
     const interval = jitter(Math.min(12 * HOUR, (row.wanted ? WANTED_S : idleFor(def.key)) * slow))
     // An empty answer does not wipe a good list: the old one stays until it is too old to show.
     await q(
-      `UPDATE headline_lists SET items = CASE WHEN $2 THEN items ELSE $3::jsonb END, status = $4, fails = 0, last_error = NULL,
+      `UPDATE headline_lists SET items = CASE WHEN $2 THEN items ELSE $3::jsonb END, status = $4, fails = 0, last_error = $6,
          fetched_at = CASE WHEN $2 THEN fetched_at ELSE now() END, interval_s = $5::int, next_at = now() + make_interval(secs => $5::int)
        WHERE key = $1`,
-      [def.key, keep, JSON.stringify(items), items.length ? 'ok' : 'empty', interval]
+      [def.key, keep, JSON.stringify(items), items.length ? 'ok' : 'empty', interval, note]
     )
     await q('UPDATE leads_state SET last_ok_at = now(), pause_s = 0 WHERE provider = $1', [CALLER])
     await storeItems(def.key, found)
@@ -200,9 +272,10 @@ async function fetchOne(def: ListDef, row: Row, slow: number) {
       await q('UPDATE leads_state SET last_error = $2, last_error_at = now() WHERE provider = $1', [CALLER, `${def.key}: ${message}`])
       log.warn(`Headlines: ${def.key} failed: ${message}`)
     }
-    // This list waits its turn again: ten minutes, then twenty, forty… up to six hours.
+    // This list waits its turn again: ten minutes, then twenty, forty… up to six hours. A list with
+    // nothing to show yet (a new desk whose first fetch failed) starts from two minutes instead.
     const fails = row.fails + 1
-    const wait = jitter(Math.min(6 * HOUR, 600 * 2 ** Math.min(fails - 1, 6)))
+    const wait = jitter(Math.min(6 * HOUR, ((row.items ?? []).length ? 600 : FIRST_RETRY_S) * 2 ** Math.min(fails - 1, 6)))
     await q(
       "UPDATE headline_lists SET status = CASE WHEN jsonb_array_length(items) > 0 THEN status ELSE 'error' END, fails = $2, last_error = $3, next_at = now() + make_interval(secs => $4::int) WHERE key = $1",
       [def.key, fails, message, wait]
@@ -328,7 +401,8 @@ export function answer(key: string | null, name: string | null, row: ListRow | n
     stale: !!fresh && fresh.age_s > STALE_S,
     images,
     credit: CREDIT,
-    items: fresh ? cleanItems(fresh.items ?? [], blocked, opts.limit ?? 10).map((i) => publicItem(i, images, key ? listCountry(key) : null)) : [],
+    // A living desk's list passes the guard again as it is served (guard.ts): whatever is stored, a refused headline never shows.
+    items: fresh ? cleanItems(guardItems(key ? listDesk(key) : null, fresh.items ?? []), blocked, opts.limit ?? 10).map((i) => publicItem(i, images, key ? listCountry(key) : null)) : [],
   }
 }
 
@@ -465,7 +539,8 @@ export async function headlineItem(id: string): Promise<ItemAnswer | null> {
     if (!item) return null
     const images = imagesOn()
     const blocked = await blockedTerms()
-    const lists = item.lists.filter((k) => listByKey(k))
+    // A living desk the guard no longer accepts this headline on is not its desk (guard.ts).
+    const lists = item.lists.filter((k) => listByKey(k) && deskAccepts(listDesk(k), item))
     const primary = lists.find((k) => k.startsWith('desk:')) ?? lists[0] ?? 'ed:INT'
     const desk = listDesk(primary)
     const country = item.country ?? listCountry(primary)
