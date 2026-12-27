@@ -139,7 +139,7 @@ export function ListenPlayer() {
                 ))}
               </ol>
             ) : (
-              <p className="mt-1 text-[13px] leading-[1.45] text-mirror-light">Open another headline and choose Listen next to line it up after this one.</p>
+              <p className="mt-1 text-[13px] leading-[1.45] text-mirror-light">Open another headline and choose Listen next, under its More actions menu (the three dots), to line it up after this one.</p>
             )}
           </div>
         </div>
