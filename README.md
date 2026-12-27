@@ -757,6 +757,33 @@ each from an open source, under its credit. Nothing is written by us, and a sect
   no key needed). `npx tsx src/style/check.ts` (in `server/`) checks the parsers offline; add `live` to ask the sources.
 - **On the page**: `<StyleDesk desk={id} slot="top" />` and `slot="foot"` in `src/pages/SectionPage.tsx`.
 
+## Video desk: broadcasters' videos, on YouTube
+
+`server/src/video/`, `src/live/video.ts`, `src/pages/VideoPage.tsx`, `src/components/video/`. The latest uploads of news
+broadcasters' own, verified YouTube channels, chosen per edition, played in YouTube's own embedded player. Not our
+reporting, and labelled so. Nothing is downloaded, re-hosted or altered.
+
+- **The list**: `channels.ts`, by channel id, each read from the channel's own page and kept only with YouTube's
+  verification mark. An edition gets its country's broadcasters, then the pan-African ones, then those in its other
+  languages (French, Arabic, Swahili), then the international ones.
+- **How it runs**: one background job (one API instance at a time) reads each broadcaster's uploads playlist every
+  `VIDEO_REFRESH_MINUTES` (`playlistItems.list`, 1 unit), then looks the videos up fifty to a request (`videos.list`,
+  1 unit) for length, live state and whether they may be embedded; `search.list` (100 units) is never used. About
+  2,000 units a day against Google's default 10,000, capped by `VIDEO_DAILY_QUOTA`, counted in `leads_usage` and shown
+  on the dashboard's Security page. Readers get `GET /api/v1/video?country=KE` and `/video/status` from stored data.
+- **Left out**: anything not public, not embeddable, age-restricted, made for children, limited to some countries, not
+  yet started, shorter than a minute or marked #shorts, older than seven days. "Live" is YouTube's own state, believed
+  for two looks only.
+- **Stored**: title, time, length, live state and picture address only (`video_channels`). Each look replaces a
+  broadcaster's videos; anything not refreshed for 30 days is erased (`prune.ts`), as YouTube's terms require.
+- **On the site**: `/video`, the "Watch" strip on the front page, and entries in the More menu, the phone desk menu and
+  the footer, all only while the API has videos for the edition. The player is a picture until the reader presses play
+  and has allowed "Video by YouTube" (asked in place); it then loads from `youtube-nocookie.com`. No adverts of ours on
+  `/video`, and never our pre-roll on a YouTube video. The service worker keeps none of it.
+- **Settings**: `YOUTUBE_API_KEY` (without it there is no Video desk at all), `VIDEO=off`, `VIDEO_DAILY_QUOTA`,
+  `VIDEO_REFRESH_MINUTES`, `VIDEO_PER_CHANNEL`. `npx tsx src/video/check.ts` (in `server/`) checks the parsers and the
+  list offline; with `CHECK_DATABASE_URL` the engine too; with a key, add `live` to ask the real API (5 units).
+
 ## TV listings
 
 `server/src/tv/`, `src/live/tv.ts`, `src/components/tv/TvTonight.tsx`. **Off by default.** With `TV_LISTINGS=on`

@@ -82,7 +82,8 @@ function Desk({ answer }: { answer: VideoAnswer }) {
   held.current = { video: current, channel }
   const rest = items.filter((v) => v.id !== current.id)
   const next = rest.slice(0, 5)
-  const pool = active ? items.filter((v) => v.channelId === active) : items
+  // Everything: what is not already on the stage or beside it. One broadcaster: all of theirs.
+  const pool = active ? items.filter((v) => v.channelId === active) : rest.slice(next.length)
   const shown = pool.slice(0, count)
   const liveCount = items.filter((v) => v.live).length
 
@@ -103,7 +104,7 @@ function Desk({ answer }: { answer: VideoAnswer }) {
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 border-b border-rule-dark pb-4 lg:pb-5">
             <div className="flex min-w-0 items-baseline gap-x-5 gap-y-1 max-sm:flex-col">
               <h1 id="video-title" className="rise flex-none text-[clamp(40px,4.6vw,64px)] font-bold leading-[0.9] tracking-[-0.045em]">Video</h1>
-              <p className="min-w-0 font-serif text-[16px] font-light leading-snug text-mirror-light sm:text-[19px]">The latest from news broadcasters, as they published it.</p>
+              <p className="min-w-0 font-serif text-[16px] font-light leading-snug text-mirror-light max-sm:hidden sm:text-[19px]">The latest from news broadcasters, as they published it.</p>
             </div>
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mirror">
               <span>{country.name} edition</span>
@@ -171,7 +172,7 @@ function Desk({ answer }: { answer: VideoAnswer }) {
             <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />
             <h2 id="video-all" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">From the broadcasters</h2>
             <p className="mt-1.5 max-w-[62ch] text-[14.5px] text-muted">
-              {`${answer.channels.length} broadcasters in the ${country.name} edition, newest first. Press a video to play it at the top of the page.`}
+              {`${answer.channels.length} broadcasters in the ${country.name} edition, newest first. Press a video to play it at the top of the page; choose a broadcaster to see only theirs.`}
             </p>
           </div>
 
