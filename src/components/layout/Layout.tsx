@@ -21,6 +21,7 @@ import { Masthead } from '@/components/layout/Masthead'
 import { TabBar } from '@/components/layout/TabBar'
 import { ConsentModal } from '@/components/overlays/ConsentModal'
 import { AppStatusBars, InstallPrompt } from '@/components/overlays/AppPrompts'
+import { ListenPlayer } from '@/components/listen/ListenPlayer'
 // Not on demand: the translation bar and language offer from the same file show on most visits.
 import { EditionModal, LanguageOffer, TranslationBar } from '@/components/overlays/EditionModal'
 import { useReader } from '@/lib/reader'
@@ -288,6 +289,9 @@ export function Layout() {
           <PartnerPromo enabled={PARTNER_PROMO && promptsAllowed && noModal && !isAdFree(pathname)} />
           <InstallPrompt enabled={promptsAllowed && noModal} />
           <RatePrompt enabled={rateAllowed} />
+          {/* Room for the listening player while it is up, so the page's foot is never under it. */}
+          <div aria-hidden="true" className="h-[var(--listen-h,0px)]" />
+          <ListenPlayer />
           <TabBar />
         </div>
       </SiteActionsContext.Provider>

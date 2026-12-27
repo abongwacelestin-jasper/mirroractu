@@ -41,7 +41,13 @@ export type HeadlineItemAnswer = {
    * and never more than half the article; paragraphs separated by a blank line; ends with "…").
    * Only on a headline's own page; null when there is none or it would only repeat the description.
    */
-  item: Headline & { excerpt?: string | null; firstSeen: string; lastSeen: string }
+  /**
+   * `body`: the whole article, plain text with a blank line between paragraphs, exactly as the
+   * outlet published it. Only for outlets that have given MirrorActu permission to show their
+   * articles in full (the API's HEADLINES_FULL_TEXT_SOURCES); null or absent for every other
+   * outlet, and the page then shows the summary and excerpt.
+   */
+  item: Headline & { excerpt?: string | null; body?: string | null; firstSeen: string; lastSeen: string }
   from: { list: string; desk: string | null; country: string | null; name: string }
   desks: string[]
   related: Headline[]
