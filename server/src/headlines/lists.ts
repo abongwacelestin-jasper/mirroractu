@@ -18,7 +18,9 @@
  *              sentences (excerptOf: at most EXCERPT_MAX characters and never more than half the
  *              article), shown only on the headline's own page, quoted, credited and linked.
  *              Never the article's full text (`content`): we point to other outlets' reporting,
- *              we do not republish it.
+ *              we do not republish it. The one exception is an outlet that has given the site
+ *              permission and is listed in HEADLINES_FULL_TEXT_SOURCES (fullTextAllowed, bodyOf):
+ *              its article is kept whole for its own page, credited and linked.
  *   Dropped    No title, no web link (http or https only), the words webtrends never shows
  *              (ALWAYS_BLOCKED, GAMBLING, and the editors' own list), the same link twice, and a
  *              title that is nearly the same as one already in the list.
@@ -54,6 +56,12 @@ export type HeadlineItem = {
    * a blank line. Null or absent: none, or it would only repeat the description.
    */
   excerpt?: string | null
+  /**
+   * The whole article as GNews sent it, plain text, paragraphs separated by a blank line (bodyOf).
+   * Only for an outlet listed in HEADLINES_FULL_TEXT_SOURCES, and only on a headline's own page.
+   * Null or absent for every other outlet: the page then shows the excerpt.
+   */
+  body?: string | null
 }
 
 export const itemId = (url: string) => linkHash(url).slice(0, 16)
@@ -142,6 +150,52 @@ export function excerptOf(content: string | null | undefined, opts: { descriptio
   if (text.length < EXCERPT_MIN || text.length < description.length + EXCERPT_GAIN) return null
   if (description && flat(text) === flat(description)) return null
   return `${text} …`
+}
+
+/* ---------- The full text, for outlets that allow it ---------- */
+
+/** A full text is at most this long (the column's own limit, migration 031)… */
+export const BODY_MAX = 60000
+/** …and shorter than this it is not an article's text worth a reading view (the excerpt does as well). */
+const BODY_MIN = 600
+
+const hostOf = (url: string | null | undefined) => {
+  try {
+    return new URL(String(url)).hostname.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * May this article be shown in full? Only when the address of the article itself is on one of the
+ * listed domains (`allowed`: HEADLINES_FULL_TEXT_SOURCES, the outlets whose permission the site
+ * holds), or on a subdomain of one. The article's own address decides, not the outlet's name or
+ * the address GNews gives for the outlet: a name can be shared by two outlets, a link cannot.
+ */
+export function fullTextAllowed(url: string | null | undefined, allowed: string[]): boolean {
+  const host = hostOf(url)
+  return !!host && allowed.some((d) => host === d || host.endsWith(`.${d}`))
+}
+
+/**
+ * The article's text as paragraphs, from GNews's `content` (plain text already: leads/gnews.ts).
+ * Null unless it is whole (`complete`: not cut by GNews, not cut by us) and long enough to be an
+ * article. A first paragraph that only repeats the headline goes, as do feed leftovers at the end.
+ * Nothing is added, reworded or summarised: these are the outlet's words or nothing.
+ */
+export function bodyOf(content: string | null | undefined, opts: { title?: string | null; complete?: boolean } = {}): string | null {
+  if (!opts.complete) return null
+  const paragraphs = String(content ?? '')
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  if (opts.title && paragraphs.length > 1 && flat(paragraphs[0]) === flat(opts.title)) paragraphs.shift()
+  const text = paragraphs.join('\n\n')
+  if (text.length < BODY_MIN || text.length > BODY_MAX) return null
+  // Cut somewhere after all (no closing punctuation on the last paragraph): the excerpt stands instead.
+  if (/(…|\.\.\.)$/.test(text)) return null
+  return text
 }
 
 export type ListDef = { key: string; name: string; request: GNewsRequest }
@@ -284,10 +338,11 @@ export function publicItem(i: Partial<HeadlineItem> & { title: string; url: stri
 }
 
 /**
- * GNews articles as headlines (the article's text is used only to cut the excerpt, then dropped). `country` is the list's own
+ * GNews articles as headlines (the article's text is used only to cut the excerpt, then dropped,
+ * unless the outlet is one of `fullText`: the domains allowed to be shown in full). `country` is the list's own
  * (an edition), otherwise the outlet's. Built field by field, so nothing else GNews sends is kept.
  */
-export function toItems(articles: GNewsArticle[], blocked: string[], country: string | null = null): HeadlineItem[] {
+export function toItems(articles: GNewsArticle[], blocked: string[], country: string | null = null, fullText: string[] = []): HeadlineItem[] {
   return cleanItems(
     articles.map((a) => ({
       id: itemId(a.url),
@@ -299,6 +354,8 @@ export function toItems(articles: GNewsArticle[], blocked: string[], country: st
       description: trimDescription(a.description),
       image: a.image ?? null,
       excerpt: excerptOf(a.content, { description: a.description, title: a.title, total: a.contentLength }),
+      // The whole text, only for an outlet that allows it (fullTextAllowed); otherwise it is dropped here.
+      ...(fullText.length && fullTextAllowed(a.url, fullText) ? { body: bodyOf(a.content, { title: a.title, complete: a.contentComplete }) } : {}),
       // The list's country (an edition), never the outlet's: an Indian outlet writing about Africa is not news about India.
       country: country?.toUpperCase() ?? null,
     })),

@@ -7,10 +7,16 @@
  *   wire_items   kept 90 days, like readership events. Readers see the latest 40 (live.ts), trends
  *                count the last 24 hours and search looks back 14 days, so 90 days is ample.
  *
+ *   headline_items.body  the full text of an outlet's article (kept only for outlets listed in
+ *                HEADLINES_FULL_TEXT_SOURCES) goes HEADLINES_FULL_TEXT_DAYS days after the headline
+ *                was last seen in a list; all of it goes when no outlet is listed any more. The
+ *                row stays, so the headline's page still opens, with its excerpt.
+ *
  * Left alone on purpose: enquiries. They are advertiser leads that staff delete themselves from
  * the dashboard, and there is no agreed retention period to apply; deleting them on a timer
  * could lose a lead nobody has answered yet.
  */
+import { config } from './config'
 import { q } from './db'
 
 export const AUDIT_RETENTION_DAYS = 365
@@ -28,5 +34,8 @@ export async function pruneOld() {
   }
   const audit = await run('DELETE FROM audit_log WHERE at < now() - make_interval(days => $1)', AUDIT_RETENTION_DAYS)
   const wire = await run('DELETE FROM wire_items WHERE at < now() - make_interval(days => $1)', WIRE_RETENTION_DAYS)
-  return { auditLog: Number(audit), wireItems: Number(wire) }
+  const bodies = config.headlines.fullText.length
+    ? await run('UPDATE headline_items SET body = NULL WHERE body IS NOT NULL AND last_seen < now() - make_interval(days => $1)', config.headlines.fullTextDays)
+    : await run('UPDATE headline_items SET body = NULL WHERE body IS NOT NULL AND $1 > 0', 1)
+  return { auditLog: Number(audit), wireItems: Number(wire), headlineBodies: Number(bodies) }
 }

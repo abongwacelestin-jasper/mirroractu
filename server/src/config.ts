@@ -137,6 +137,14 @@
  *                         across both either way                                       (650)
  *   HEADLINES_IMAGES      "off" hides the publishers' pictures (hotlinked from the outlet,
  *                         credited, never copied to our servers)                          (on)
+ *   HEADLINES_FULL_TEXT_SOURCES  domains of the outlets that have given MirrorActu permission to
+ *                         show their articles in full (comma separated: "example.com,
+ *                         news.example.org"; subdomains are included). Their articles are then
+ *                         kept and shown whole on /news/<id>, credited and linked, and read aloud
+ *                         in full. GNews's terms give no rights in the articles it sends, so
+ *                         there is no "all outlets" setting: list only outlets whose permission
+ *                         or licence you hold. Empty: excerpts only, as before          (empty)
+ *   HEADLINES_FULL_TEXT_DAYS  days a full text is kept after its headline was last seen     (30)
  *   NEWS_DETAILS          "off" stops reading publishers' metadata and Wikipedia for /news
  *                         pages (they then show GNews's data only)                        (on)
  *   NEWS_DETAILS_USER_AGENT  how the fetcher names itself to publishers and Wikipedia
@@ -327,6 +335,13 @@ export const config = {
     searchBudget: int('GNEWS_SEARCH_BUDGET', 150),
     /** The publisher's picture with each headline (a link to the outlet's own file, credited). "off" hides them. */
     images: !/^(off|false|0|no)$/i.test((env.HEADLINES_IMAGES ?? '').trim()),
+    /**
+     * Outlets whose articles may be shown in full on /news/<id>: their domains, lower case, without
+     * www. Empty (the default): no article's text is kept or shown, only the short excerpt.
+     */
+    fullText: (env.HEADLINES_FULL_TEXT_SOURCES ?? '').split(',').map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter((s) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s)).slice(0, 200),
+    /** Days an article's full text is kept after its headline was last seen in a list. */
+    fullTextDays: int('HEADLINES_FULL_TEXT_DAYS', 30, 1),
   },
   /**
    * A headline's page made complete (server/src/headlines/publisher.ts, wiki.ts): the publisher's own
