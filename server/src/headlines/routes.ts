@@ -2,7 +2,8 @@
  * Headlines from around the web over HTTP.
  *
  *   GET /api/v1/headlines?country=RW&cat=business&limit=10   public: one list, cached a minute
- *   GET /api/v1/headlines/desks                     public: each desk's newest headlines
+ *   GET /api/v1/headlines/desks                     public: each desk's newest headlines, and the ids and
+ *                                                   times of its ten newest (`recent`: [id, seconds, outlet])
  *   GET /api/v1/headlines/item/:id                  public: one headline's own page (/news/:id)
  *   GET /api/v1/headlines/search?q=…                public: headlines kept in the last week
  *   GET /api/v1/headlines/item/:id/details          public: the publisher's metadata, Wikipedia

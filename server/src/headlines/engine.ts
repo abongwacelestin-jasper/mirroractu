@@ -456,19 +456,32 @@ export async function headlines(country: string | null | undefined, desk: string
   })
 }
 
-/** Every desk's newest headlines, for the front page's desk grid and The Brief. Reading only: it does not hurry any list. */
-export async function deskTops(per = 3): Promise<{ configured: boolean; images: boolean; credit: typeof CREDIT; desks: Record<string, { fetchedAt: string | null; stale: boolean; items: HeadlineItem[] }> }> {
+/** How many of a desk's newest headlines are listed in brief (`recent`) beside the few sent whole. */
+export const RECENT_MAX = 10
+/** [id, publication time in seconds (0 when unknown), outlet]: enough for the site to count what is new to a reader. */
+export type RecentBrief = [string, number, string | null]
+/** A desk's newest headlines in brief, newest first. Exported for the check. */
+export const recentBrief = (items: HeadlineItem[], max = RECENT_MAX): RecentBrief[] =>
+  [...items].sort(byNewest).slice(0, max).map((i) => [i.id, i.publishedAt ? Math.floor(Date.parse(i.publishedAt) / 1000) || 0 : 0, i.source.name ?? null])
+
+/**
+ * Every desk's newest headlines, for the front page's desk grid and The Brief, and with them the
+ * ids and times of the ten newest (`recent`), from which the masthead counts what is new to each
+ * reader in their own browser: one answer for everyone, nothing kept per reader, and only what is
+ * already stored. Reading only: it does not hurry any list.
+ */
+export async function deskTops(per = 3): Promise<{ configured: boolean; images: boolean; credit: typeof CREDIT; desks: Record<string, { fetchedAt: string | null; stale: boolean; items: HeadlineItem[]; recent: RecentBrief[] }> }> {
   if (!headlinesOn()) return { configured: false, images: imagesOn(), credit: CREDIT, desks: {} }
   const n = Math.max(1, Math.min(6, per))
   return cached('headlines', `desks:${n}:${imagesOn() ? 1 : 0}`, 60, async () => {
     const blocked = await blockedTerms()
     const rows = await readRows(DESKS.map((d) => `desk:${d}`))
-    const desks: Record<string, { fetchedAt: string | null; stale: boolean; items: HeadlineItem[] }> = {}
+    const desks: Record<string, { fetchedAt: string | null; stale: boolean; items: HeadlineItem[]; recent: RecentBrief[] }> = {}
     for (const d of DESKS) {
       const row = rows.find((r) => r.key === `desk:${d}`)
-      const a = answer(`desk:${d}`, d, row ?? null, blocked, { images: imagesOn(), limit: n * 3 })
+      const a = answer(`desk:${d}`, d, row ?? null, blocked, { images: imagesOn(), limit: Math.max(n * 3, RECENT_MAX) })
       const items = [...a.items].sort(byNewest).slice(0, n)
-      if (items.length) desks[d] = { fetchedAt: a.fetchedAt, stale: a.stale, items }
+      if (items.length) desks[d] = { fetchedAt: a.fetchedAt, stale: a.stale, items, recent: recentBrief(a.items) }
     }
     return { configured: true, images: imagesOn(), credit: CREDIT, desks }
   })
