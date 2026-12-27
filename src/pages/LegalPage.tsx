@@ -263,6 +263,8 @@ const LABELS: Record<string, string> = {
   'ma-affinity': 'What For you has learned you read most (desks and outlets; also kept with your account when you are signed in)',
   'ma-streak': 'Days in a row you opened For you (also kept with your account when you are signed in)',
   'ma-feed-seen': 'Where you left off in For you',
+  'ma-desk-use': 'Which desks you open most, the order they are shown in at the top of the page, and the desks you pinned (never sent to us)',
+  'ma-desk-seen': 'The newest headlines you had seen on each desk, so only later ones are counted as new (never sent to us)',
   'ma-saved': 'Saved stories (also kept with your account when you are signed in)',
   'ma-liked': 'Liked stories',
   'ma-read': 'Stories you have opened',

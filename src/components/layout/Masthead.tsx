@@ -1,10 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, m as motion, useIsPresent, useReducedMotion } from 'framer-motion'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Pin } from 'lucide-react'
 import { twMerge } from 'tailwind-merge'
 
 import { CATEGORIES, CategoryId, EDITION_DATE, isFresh, resolveStory, sectionPath, storiesIn, storyDate, storyPath } from '@/data'
-import { Headline, newsPath, useDeskTops, useHeadlines } from '@/live/headlines'
+import { DeskTops, Headline, newsPath, useHeadlines } from '@/live/headlines'
 import { Match, hasScore, inPlay, useSport } from '@/live/sport'
 import { MatchState } from '@/components/sport/live'
 import { apiOnline } from '@/lib/api'
@@ -13,6 +14,8 @@ import { OtherMark } from '@/components/feed/Headlines'
 import { OursMark } from '@/components/story/StoryParts'
 import { useSiteActions } from '@/lib/actions'
 import { useEdition } from '@/lib/edition'
+import { COUNT_MAX, countText, countWords } from '@/lib/deskNav'
+import { DeskCount, DeskNav, useDeskNav } from '@/lib/useDeskNav'
 import { useSavedStories } from '@/lib/store'
 import { useReader } from '@/lib/reader'
 import { OFFERS } from '@/lib/features'
@@ -39,6 +42,14 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
 
   const onDesk = CATEGORIES.some((c) => c.id === activeSection)
 
+  // The desks in this reader's order, with how many headlines are new on each (src/lib/useDeskNav.ts).
+  // Only a desk's own page counts as opening it: a story that belongs to the desk does not.
+  const nav = useDeskNav(storyMatch ? undefined : activeSection)
+  const desks = nav.order.map((id) => CATEGORIES.find((c) => c.id === id)).filter((c): c is (typeof CATEGORIES)[number] => !!c)
+  const orderKey = desks.map((c) => c.id).join(',')
+  const orderRef = useRef(desks)
+  orderRef.current = desks
+
   useEffect(() => setMenu(null), [pathname])
 
   // Once the page has scrolled, the header tightens and casts a shadow over what passes under it.
@@ -55,6 +66,7 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
   const navRef = useRef<HTMLUListElement>(null)
   const widths = useRef<Record<string, number>>({})
   const [shown, setShown] = useState(CATEGORIES.length)
+  const remeasure = useRef(() => {})
   useLayoutEffect(() => {
     const wrap = wrapRef.current
     const ul = navRef.current
@@ -65,17 +77,19 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
     const query = window.matchMedia('(min-width: 1024px)')
     let wide = query.matches
     const measure = () => {
-      if (!wide) return setShown(CATEGORIES.length)
+      const all = orderRef.current
+      if (!wide) return setShown(all.length)
       for (const li of ul.querySelectorAll<HTMLElement>('[data-nav]')) if (li.offsetWidth) widths.current[li.dataset.nav!] = li.offsetWidth
-      const w = CATEGORIES.map((c) => widths.current[c.id] ?? 80)
+      const w = all.map((c) => widths.current[c.id] ?? 80)
       const room = wrap.clientWidth
-      if (w.reduce((a, b) => a + b, 0) <= room) return setShown(CATEGORIES.length)
+      if (w.reduce((a, b) => a + b, 0) <= room) return setShown(all.length)
       let used = MORE_W
       let n = 0
       while (n < w.length && used + w[n] <= room) used += w[n++]
       setShown(Math.max(1, n))
     }
     measure()
+    remeasure.current = measure
     const ro = new ResizeObserver(measure)
     ro.observe(wrap)
     // The names can change width after load: web fonts arriving, or a page translator rewriting them.
@@ -93,6 +107,40 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
       query.removeEventListener('change', onQuery)
     }
   }, [])
+
+  // The reader pinned a desk or reset the order: the desks glide to their new places, once. Where
+  // each one was is noted just before the change (never on an ordinary render), and nothing moves
+  // for a reader who asked for reduced motion. The order changes at no other time while they look.
+  const from = useRef<Record<string, number> | null>(null)
+  const noteWhere = () => {
+    const at: Record<string, number> = {}
+    for (const li of navRef.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? []) if (li.offsetWidth) at[li.dataset.nav!] = li.getBoundingClientRect().left
+    from.current = at
+  }
+  useLayoutEffect(() => {
+    remeasure.current()
+    const was = from.current
+    from.current = null
+    if (!was || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return
+    for (const li of navRef.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? []) {
+      if (!li.offsetWidth || typeof li.animate !== 'function') continue
+      const old = was[li.dataset.nav!]
+      const dx = old === undefined ? 0 : old - li.getBoundingClientRect().left
+      // A desk that came out of "More" fades in where it lands; the others slide from where they were.
+      if (old === undefined) li.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: GLIDE })
+      else if (Math.abs(dx) > 1) li.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 380, easing: GLIDE })
+    }
+  }, [orderKey])
+  const pin = (id: string) => {
+    noteWhere()
+    nav.pin(id)
+  }
+  const reset = () => {
+    noteWhere()
+    nav.reset()
+  }
+  const hiddenDesks = desks.slice(shown)
+  const newInAll = desks.reduce((n, c) => n + nav.count(c.id).n, 0)
 
   // Hover intent. Opening waits a moment so a pointer passing over the row does not flash panels;
   // once a panel is open, moving along the row switches desks quickly. Leaving closes after a
@@ -174,12 +222,17 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
               tone="dark"
               label="Desks"
               value={onDesk ? (activeSection as string) : ''}
-              options={[...(onDesk ? [] : [{ value: '', label: 'Choose a desk' }]), ...CATEGORIES.map((c) => ({ value: c.id as string, label: c.name }))]}
-              onChange={(id) => id && navigate(sectionPath(id as CategoryId))}
+              options={[
+                ...(onDesk ? [] : [{ value: '', label: 'Choose a desk' }]),
+                ...desks.map((c) => ({ value: c.id as string, label: c.name, note: countText(nav.count(c.id)) ? `${countText(nav.count(c.id))} new` : undefined })),
+                ...(nav.personal ? [{ value: RESET, label: 'Reset the order of the desks' }] : []),
+              ]}
+              onChange={(id) => (id === RESET ? reset() : id && navigate(sectionPath(id as CategoryId)))}
+              mark={newInAll > 0 ? <NewDot cue={desks.reduce((n, c) => n + nav.cue(c.id), 0)} words={`, ${countWords({ n: newInAll, more: false })}`} className="-ml-0.5 self-center" /> : undefined}
               className="h-10 rounded-none border-x-0 border-b-0 border-white/10 bg-transparent px-0 text-[14.5px] focus-within:ring-inset md:hidden"
             />
             <ul ref={navRef} className="no-scrollbar hidden min-w-0 overflow-x-auto px-[15px] md:flex lg:h-full lg:flex-none lg:overflow-visible lg:px-0">
-              {CATEGORIES.map((c, i) => (
+              {desks.map((c, i) => (
                 <li key={c.id} data-nav={c.id} className={twMerge('flex', i >= shown && 'lg:hidden')} onMouseEnter={() => hover(c.id)} onFocus={() => (keep(), setMenu(c.id))}>
                   <NavLink
                     to={sectionPath(c.id)}
@@ -192,12 +245,17 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
                       )
                     }
                   >
-                    {c.name}
+                    {/* The name and the count are separate elements, so a page translator rewriting one leaves the other alone. */}
+                    <span className="relative flex items-center">
+                      <span>{c.name}</span>
+                      <NewCount count={nav.count(c.id)} cue={nav.cue(c.id)} className="absolute left-full top-1/2 ml-px -translate-y-[1.35em]" />
+                      {nav.cue(c.id) > 0 && nav.count(c.id).n > 0 && <span key={nav.cue(c.id)} aria-hidden="true" className="desk-sweep pointer-events-none absolute inset-x-0 -bottom-1 h-px bg-signal" />}
+                    </span>
                   </NavLink>
                 </li>
               ))}
             </ul>
-            {shown < CATEGORIES.length && <MoreDesks ids={CATEGORIES.slice(shown).map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} />}
+            {shown < desks.length && <MoreDesks ids={hiddenDesks.map((c) => c.id)} active={activeSection} onOpen={() => hover(null)} nav={nav} onPin={pin} onReset={reset} />}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)}>
@@ -224,8 +282,8 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
           </div>
         </Container>
 
-        <AnimatePresence>{menu && <MegaMenu key="mega" id={menu} onEnter={keep} />}</AnimatePresence>
-        {menu && <WarmDesks ids={CATEGORIES.slice(0, shown).map((c) => c.id)} />}
+        <AnimatePresence>{menu && <MegaMenu key="mega" id={menu} onEnter={keep} pinned={nav.pins.includes(menu)} onPin={() => pin(menu)} />}</AnimatePresence>
+        {menu && <WarmDesks ids={desks.slice(0, shown).map((c) => c.id)} />}
       </header>
     </>
   )
@@ -233,6 +291,37 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
 
 /** Room kept for the "More" button when some desks do not fit. */
 const MORE_W = 84
+/** The phone menu's last choice: back to the edition's order. */
+const RESET = '~reset'
+/** The site's strong ease-out (--ease-out-strong), for the desks changing places. */
+const GLIDE = 'cubic-bezier(0.23, 1, 0.32, 1)'
+
+/**
+ * How many headlines are new on a desk since the reader last opened it: a small raised figure in
+ * the signal colour beside the name, like a note mark, so the row keeps its width and nothing
+ * moves when the counts arrive. Read out after the name ("Travel, 3 new headlines"); never
+ * announced on its own. `cue` above zero: it has just gone up, and rises into place once.
+ */
+function NewCount({ count, cue, className }: { count: DeskCount; cue: number; className?: string }) {
+  const text = countText(count)
+  if (!text) return null
+  return (
+    <>
+      <span key={`${cue}:${Math.min(count.n, COUNT_MAX + 1)}`} aria-hidden="true" translate="no" className={twMerge('pointer-events-none whitespace-nowrap text-[10.5px] font-bold leading-none tabular-nums text-signal', cue > 0 ? 'desk-count-new' : 'desk-count', className)}>{text}</span>
+      <span className="sr-only">{`, ${countWords(count)}`}</span>
+    </>
+  )
+}
+
+/** A dot: something is new inside (the "More" menu, the phone's desk menu). It rises into place once when that happens while the reader is here. */
+function NewDot({ cue, words, className }: { cue: number; words: string; className?: string }) {
+  return (
+    <>
+      <span key={cue} aria-hidden="true" className={twMerge('pointer-events-none size-[5px] flex-none rounded-full bg-signal', cue > 0 ? 'desk-count-new' : 'desk-count', className)} />
+      <span className="sr-only">{words}</span>
+    </>
+  )
+}
 
 /** "4 min ago", "2 h ago", "3 d ago": compact, for the More list. */
 const agoShort = (iso: string) => {
@@ -244,9 +333,14 @@ const agoShort = (iso: string) => {
 }
 
 /** The desks that did not fit in the row, in a small menu. Lit when the page is one of them. */
-function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string; onOpen: () => void }) {
+function MoreDesks({ ids, active, onOpen, nav, onPin, onReset }: { ids: CategoryId[]; active?: string; onOpen: () => void; nav: DeskNav; onPin: (id: string) => void; onReset: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  // A pinned desk leaves this list for the row: the keyboard's place goes to "More", not nowhere.
+  const keepFocus = () => window.requestAnimationFrame(() => !ref.current?.contains(document.activeElement) && button.current?.focus())
+  const fresh = ids.reduce((n, id) => n + nav.count(id).n, 0)
+  const freshCue = ids.reduce((n, id) => n + nav.cue(id), 0)
   const { pathname } = useLocation()
   useEffect(() => setOpen(false), [pathname])
   useEffect(() => {
@@ -263,10 +357,11 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
   const lit = !!active && ids.includes(active as CategoryId)
   const still = useReducedMotion()
   // How recent each hidden desk's newest headline is, so the list reads as live rather than a bare index.
-  const tops = useDeskTops()
+  const tops: DeskTops | null = nav.tops
   return (
     <div ref={ref} className="relative hidden h-full flex-none lg:flex" onMouseEnter={onOpen}>
       <button
+        ref={button}
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
@@ -277,7 +372,8 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
           lit || open ? 'text-white after:scale-x-100' : 'after:scale-x-0'
         )}
       >
-        {lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}
+        <span>{lit ? CATEGORIES.find((c) => c.id === active)!.name : 'More'}</span>
+        {fresh > 0 && <NewDot cue={freshCue} words={`, ${countWords({ n: fresh, more: false })} on these desks`} className="absolute right-[5px] top-1/2 -translate-y-[11px] xl:right-[9px]" />}
         <svg viewBox="0 0 12 12" className={twMerge('size-3 transition-transform duration-150', open && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>
       </button>
       <AnimatePresence>
@@ -293,19 +389,42 @@ function MoreDesks({ ids, active, onOpen }: { ids: CategoryId[]; active?: string
               const c = CATEGORIES.find((x) => x.id === id)!
               const top = tops?.desks[id]?.items[0]
               const at = top?.publishedAt ?? null
+              const count = nav.count(id)
+              const pinned = nav.pins.includes(id)
               return (
-                <li key={id}>
-                  <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('group block px-4 py-2.5 text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', active === id && 'text-white')}>
+                <li key={id} className="group relative flex">
+                  <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('block min-w-0 flex-1 py-2.5 pl-4 pr-11 text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', active === id && 'text-white')}>
                     <span className="flex items-center gap-2 text-[14.5px] font-medium">
-                      {c.name}
+                      <span>{c.name}</span>
                       {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
+                      {count.n > 0 && (
+                        <>
+                          <span key={nav.cue(id)} aria-hidden="true" className={twMerge('whitespace-nowrap text-[11.5px] font-bold tabular-nums text-signal', nav.cue(id) > 0 ? 'desk-count-new' : 'desk-count')}>{`${countText(count)} new`}</span>
+                          <span className="sr-only">{`, ${countWords(count)}`}</span>
+                        </>
+                      )}
                       {at && <span className="ml-auto pl-3 text-[12px] font-normal tabular-nums text-mirror/80"><span className="sr-only">Newest headline </span>{agoShort(at)}</span>}
                     </span>
                     {top?.title && <span className="mt-0.5 line-clamp-1 text-[12.5px] text-mirror transition-colors duration-150 group-hover:text-mirror-light">{top.title}</span>}
                   </NavLink>
+                  <button
+                    type="button"
+                    aria-pressed={pinned}
+                    aria-label={`Pin ${c.name} to the front of the desks`}
+                    title="Pin to the front"
+                    onClick={() => (onPin(id), keepFocus())}
+                    className="absolute bottom-0 right-1 top-0 my-auto flex size-9 items-center justify-center rounded-full text-mirror/70 opacity-0 transition-[opacity,color,background-color] duration-150 hover:bg-white/[0.08] hover:text-white focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                  >
+                    <Pin className="size-[15px]" strokeWidth={2} aria-hidden="true" />
+                  </button>
                 </li>
               )
             })}
+            {/* The order is the reader's own, kept in their browser: say so, and let them undo it. */}
+            <li className="mt-1.5 flex items-center gap-3 border-t border-rule-dark px-4 pb-1 pt-2.5 text-[12px] leading-[1.35] text-mirror">
+              <span className="min-w-0 flex-1">{nav.personal ? 'The desks you open, follow or pin come first.' : 'The desks you open most will move to the front.'}</span>
+              {nav.personal && <button type="button" onClick={onReset} className="flex-none font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-[4px] transition-colors duration-150 hover:text-white">Reset order</button>}
+            </li>
           </motion.ul>
         )}
       </AnimatePresence>
@@ -336,7 +455,7 @@ function WarmDesk({ id }: { id: CategoryId }) {
  * The panel under the desks: one shell that slides in once, and inside it each desk's content
  * cross-fading into the last (both sit in the same grid cell while they swap, so there is no flash).
  */
-function MegaMenu({ id, onEnter }: { id: CategoryId; onEnter: () => void }) {
+function MegaMenu({ id, onEnter, pinned, onPin }: { id: CategoryId; onEnter: () => void; pinned: boolean; onPin: () => void }) {
   const still = useReducedMotion()
   return (
     <motion.div
@@ -351,14 +470,14 @@ function MegaMenu({ id, onEnter }: { id: CategoryId; onEnter: () => void }) {
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-ink/10" />
       <Container className="grid py-5">
         <AnimatePresence initial={false}>
-          <DeskPanel key={id} id={id} />
+          <DeskPanel key={id} id={id} pinned={pinned} onPin={onPin} />
         </AnimatePresence>
       </Container>
     </motion.div>
   )
 }
 
-function DeskPanel({ id }: { id: CategoryId }) {
+function DeskPanel({ id, pinned, onPin }: { id: CategoryId; pinned: boolean; onPin: () => void }) {
   const cat = CATEGORIES.find((c) => c.id === id)!
   const still = useReducedMotion()
   // Our own stories only while they are current; the desk's newest headlines from other outlets fill the rest.
@@ -413,6 +532,11 @@ function DeskPanel({ id }: { id: CategoryId }) {
         <p className={twMerge('flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[14px]', web?.fetchedAt ? 'mt-2.5' : 'mt-auto pt-4')}>
           <TextLink to={sectionPath(id)}>All {cat.name} news</TextLink>
           {extra && <Link to={extra.to} className="font-medium text-muted transition-colors duration-150 hover:text-ink">{extra.label}</Link>}
+          {/* Keep this desk at the front of the row, whatever else is read (kept in this browser). */}
+          <button type="button" aria-pressed={pinned} onClick={onPin} className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors duration-150 hover:text-ink">
+            <Pin className={twMerge('size-[13px] self-center', pinned && 'fill-signal text-signal-deep')} strokeWidth={2} aria-hidden="true" />
+            {pinned ? 'Pinned to the front' : 'Pin to the front'}
+          </button>
         </p>
       </div>
 
