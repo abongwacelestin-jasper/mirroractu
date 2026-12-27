@@ -31,8 +31,8 @@ export const PAGE = 20
 export const MAX_OFFSET = 200
 /** At most this many matches are ranked and counted (the count then reads "3,000 or more"). */
 export const CANDIDATES = 3000
-/** Shown under "Searched on MirrorActu now" only when this many different people searched it in a day. */
-export const POPULAR_MIN_SESSIONS = 3
+/** Shown under "Searched on MirrorActu now" only when this many different network addresses searched it in a day. */
+export const POPULAR_MIN_SESSIONS = 5
 /** Highlight markers in titles and snippets. The site turns them into <mark>; they never appear in news text. */
 export const HL_START = '⟦'
 export const HL_END = '⟧'
@@ -92,7 +92,7 @@ export function tsQueryText(terms: string[]): string {
 
 /* ---------- Search ---------- */
 
-export type SearchParams = { q: string; desk?: string; country?: string; outlet?: string; from?: string; to?: string; sort?: 'relevance' | 'newest'; cursor?: string }
+export type SearchParams = { q: string; desk?: string; country?: string; outlet?: string; from?: string; to?: string; sort?: 'relevance' | 'newest'; cursor?: string; /** The asker's network address, hashed (details.reactionOrigin): limits paid top-ups. Not part of the question. */ origin?: string }
 export type StoryHit = { id: string; slug: string; path: string; title: string; titleHl: string; snippet: string; cat: string | null; date: string }
 export type HeadlineHit = HeadlineItem & { titleHl: string; snippet: string | null; desks: string[] }
 export type SearchAnswer = {
@@ -176,7 +176,7 @@ export async function search(p: SearchParams): Promise<SearchAnswer> {
   return cached('headlines', `site-search:${createHash('sha1').update(key).digest('hex')}`, 30, async () => {
     let answer = await runSearch({ ...p, sort }, terms, offset, empty)
     // Little in our own database for this: ask GNews once, keep what it finds, and search again.
-    if (offset === 0 && !p.outlet && !p.from && !p.to && answer.items.length + answer.stories.length < THIN && (await topUpSearch(terms)) > 0) {
+    if (offset === 0 && !p.outlet && !p.from && !p.to && answer.items.length + answer.stories.length < THIN && (await topUpSearch(terms, p.origin)) > 0) {
       answer = await runSearch({ ...p, sort }, terms, offset, empty)
     }
     // Still only a few: headlines to read on, so a short answer is never a lone card.
@@ -403,7 +403,7 @@ let memoryDay = ''
 let lastPrune = 0
 
 /**
- * Has this person (a per-day hash) been counted for this query today? Redis when there is one,
+ * Has this person (a per-day hash of their network address) been counted for this query today? Redis when there is one,
  * else this instance's memory (cleared every day). Answers true when they are new.
  */
 async function firstTimeToday(query: string, visitor: string): Promise<boolean> {
@@ -434,7 +434,11 @@ async function firstTimeToday(query: string, visitor: string): Promise<boolean> 
   return true
 }
 
-/** Count one search that found something. `visitor`: a per-day hash of the caller (auth.visitorHash), never stored. */
+/**
+ * Count one search that found something. `visitor`: a per-day hash of the caller's network address
+ * (details.reactionOrigin, an IPv6 address by its /64), never stored. Not the browser: a caller
+ * chooses its own User-Agent, so one address would otherwise pass for as many people as it liked.
+ */
 export async function recordSearch(raw: string, visitor: string): Promise<boolean> {
   const query = loggableQuery(raw)
   if (!query) return false

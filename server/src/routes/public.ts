@@ -7,7 +7,7 @@ import { z } from 'zod'
 
 import { sameOrigin, visitorHash } from '../auth'
 import { one, q } from '../db'
-import { cacheBackend, cached } from '../cache'
+import { cached } from '../cache'
 import { countryFromHeaders, trendLevels } from '../trends'
 import { placeFromHeaders } from '../place'
 import { onWire, recentWire } from '../wire'
@@ -22,6 +22,7 @@ import { bodyHtml, feed, headHtml, newsSitemap, robotsTxt, sitemap } from '../se
 import { resendWebhook } from '../mail/webhook'
 import { config } from '../config'
 import { popularSearches, recordSearch, search as siteSearchRun } from '../headlines/search'
+import { reactionOrigin } from '../headlines/details'
 
 const email = z.string().trim().toLowerCase().email().max(254)
 const strict = { config: { rateLimit: { max: 8, timeWindow: '10 minutes' } } }
@@ -48,7 +49,7 @@ export function closeWireStreams() {
 }
 
 export async function publicRoutes(app: FastifyInstance) {
-  app.get('/health', async () => ({ ok: true, at: new Date().toISOString(), cache: cacheBackend() }))
+  app.get('/health', async () => ({ ok: true, at: new Date().toISOString() }))
 
   /** Where the reader is, when a proxy or CDN in front of the site says so. Null otherwise. */
   app.get('/geo', async (req, reply) => {
@@ -190,9 +191,11 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/search', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req, reply) => {
     const p = siteSearch.safeParse(req.query ?? {})
     if (!p.success) return reply.code(400).send({ error: 'Search for at least two letters.' })
-    const answer = await siteSearchRun(p.data)
+    // One network address is one searcher, and has a daily allowance of paid top-ups (headlines/engine.ts).
+    const origin = reactionOrigin(req.ip)
+    const answer = await siteSearchRun({ ...p.data, origin })
     if (p.data.log && !p.data.cursor && (answer.items.length || answer.stories.length)) {
-      await recordSearch(p.data.q, visitorHash(req)).catch((e) => req.log.warn({ err: e?.message }, 'search count failed'))
+      await recordSearch(p.data.q, origin).catch((e) => req.log.warn({ err: e?.message }, 'search count failed'))
     }
     reply.header('Cache-Control', 'no-store')
     return answer
@@ -256,7 +259,7 @@ export async function publicRoutes(app: FastifyInstance) {
 
   app.post('/subscribe', strict, async (req, reply) => {
     if (!sameOrigin(req)) return reply.code(403).send({ error: 'Request did not come from the MirrorActu site.' })
-    const body = z.object({ email, source: z.string().max(40).optional(), country: z.string().max(3).optional(), lang: z.string().max(8).optional() }).safeParse(req.body)
+    const body = z.object({ email, source: z.string().regex(/^[a-z0-9_-]{1,40}$/).optional(), country: z.string().max(3).optional(), lang: z.string().max(8).optional() }).safeParse(req.body)
     if (!body.success) return reply.code(400).send({ error: 'Enter an email address such as name@example.com.' })
     const country = countryFromHeaders(req.headers) ?? (body.data.country && /^[A-Za-z]{2}$/.test(body.data.country) ? body.data.country.toUpperCase() : null)
     // The same answer whether or not the address was already there, so the form cannot be used to test who subscribes.
@@ -322,7 +325,9 @@ export async function publicRoutes(app: FastifyInstance) {
     // The reader's receipt names the story only if it is one of ours, and never repeats what was
     // typed: otherwise the form could be used to send anyone a message of the sender's choosing.
     const known = body.data.storyTitle ? await one("SELECT 1 FROM stories WHERE published AND data->>'h' = $1", [body.data.storyTitle]) : null
-    if (body.data.email) sendLater({ to: body.data.email, kind: 'correction.received', mail: T.correctionReceived({ site: siteUrl() }, { ref: reference, storyTitle: known ? body.data.storyTitle : undefined }) })
+    // At most one receipt an hour to an address: the form takes any address, so it must not be a way to fill a stranger's inbox.
+    const receipted = body.data.email ? await one("SELECT 1 FROM emails WHERE kind = 'correction.received' AND recipient = $1 AND at > now() - interval '1 hour'", [body.data.email]) : null
+    if (body.data.email && !receipted) sendLater({ to: body.data.email, kind: 'correction.received', mail: T.correctionReceived({ site: siteUrl() }, { ref: reference, storyTitle: known ? body.data.storyTitle : undefined }) })
     const staffMail = T.staffNewCorrection({ site: siteUrl() }, deskUrl(), { ref: reference, storyTitle: body.data.storyTitle || undefined, message: body.data.message, email: body.data.email || undefined })
     for (const to of await newsroomAddresses()) sendLater({ to, kind: 'staff.correction', mail: staffMail, replyTo: body.data.email || undefined })
     return { ok: true, ref: reference }

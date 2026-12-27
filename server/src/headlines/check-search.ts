@@ -7,7 +7,7 @@
  * Checks: headlines and stories found by full-text search (accents folded, prefix of the last
  * word, title above description above outlet, fresher first among equals), filters, paging,
  * highlighting, close matches by trigram, that headlines are no longer pruned, and the private
- * search counts (distinct people per day, nothing private stored, the 3-person threshold).
+ * search counts (distinct people per day, nothing private stored, the 5-address threshold, the top-up allowance per address).
  * The pure parts (normalising, what is never counted) are in check.ts.
  */
 import assert from 'node:assert/strict'
@@ -134,6 +134,26 @@ assert.ok(!(await S.popularSearches()).some((p) => p.q === word), 'two people is
 await S.recordSearch(`  ${word.toUpperCase()}!! `, 'c')
 row = await one('SELECT sessions FROM search_queries WHERE day = current_date AND query = $1', [word])
 assert.equal(row!.sessions, 3)
+assert.equal(S.POPULAR_MIN_SESSIONS, 5)
+assert.ok(!(await q('SELECT 1 FROM search_queries WHERE day = current_date AND query = $1 AND sessions >= $2', [word, S.POPULAR_MIN_SESSIONS])).length, 'three is not enough either')
+for (const who of ['d', 'e']) await S.recordSearch(word, who)
+// One network address is one searcher, whatever browser it says it is (regression: it was address + User-Agent).
+{
+  const D = await import('./details')
+  const seeded = `musanze ${run.replace(/\d/g, 'x')}`
+  for (let i = 0; i < 12; i++) await S.recordSearch(seeded, D.reactionOrigin('198.51.100.7'))
+  for (let i = 0; i < 3; i++) await S.recordSearch(seeded, D.reactionOrigin(`2001:db8:1:2:${i}::1`))
+  const s = await one('SELECT sessions, searches FROM search_queries WHERE day = current_date AND query = $1', [seeded])
+  assert.deepEqual([s!.sessions, s!.searches], [2, 15], 'one IPv4 address and one IPv6 /64 are two searchers')
+}
+// Paid top-ups: an allowance per network address a day.
+{
+  const who = `check-${run}`.slice(0, 24)
+  for (let i = 0; i < E.SEARCH_TOPUPS_PER_ADDRESS; i++) assert.equal(await E.topUpAllowed(who), true)
+  assert.equal(await E.topUpAllowed(who), false, 'past the allowance, nothing more is asked for this address')
+  assert.equal(await E.topUpAllowed(`other-${run}`.slice(0, 24)), true, 'another address is not affected')
+  await q("DELETE FROM leads_usage WHERE provider LIKE 'search-origin:%' AND provider LIKE $1", [`%${run}%`])
+}
 // (popularSearches is cached a minute; ask the table the way it does.)
 const hot = await q('SELECT query FROM search_queries WHERE day >= current_date - 1 AND sessions >= $1', [S.POPULAR_MIN_SESSIONS])
 assert.ok(hot.some((h) => h.query === word))
