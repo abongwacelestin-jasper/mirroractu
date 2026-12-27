@@ -265,7 +265,9 @@ export function Masthead({ onSearch, onSubscribe }: { onSearch: () => void; onSu
             {(shown < desks.length || hasVideo) && <MoreDesks ids={hiddenDesks.map((c) => c.id)} active={activeSection} video={hasVideo} onOpen={() => hover(null)} nav={nav} onPin={pin} onReset={reset} />}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)}>
+          {/* Keyboard focus moving on to the tools closes the desk panel too, so it is not left open
+              under them with its links waiting as extra stops after Subscribe. */}
+          <div className="flex items-center gap-1.5 sm:gap-3" onMouseEnter={() => hover(null)} onFocus={() => (keep(), setMenu(null))}>
             <NavLink
               to="/live"
               className={({ isActive }) => twMerge('hidden items-center gap-2 rounded-full px-3 py-2 text-[14px] font-semibold text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white lg:flex', isActive && 'text-white')}
