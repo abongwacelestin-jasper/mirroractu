@@ -40,9 +40,18 @@ assert.equal(S.liveKeyOf({ story_id: null, headline_id: '0123456789abcdef' }), '
 assert.equal(S.liveKeyOf({ story_id: 's-1', headline_id: null }), 's-1')
 
 // Hold reasons: same rules for headlines as for an ordinary story.
-assert.deepEqual(S.holdReasons({ trust: 'new' }, { tier: 'normal' }), ['new_reader'])
-assert.deepEqual(S.holdReasons({ trust: 'trusted' }, { tier: 'normal' }), [])
-assert.deepEqual(S.holdReasons({ trust: 'trusted' }, { tier: 'high' }), ['high_tier'])
+// The daily limit without pre-moderation: 5 until a few comments stand published, and after a recent refusal.
+assert.equal(S.dailyLimit('trusted', 0, 0, false), 40)
+assert.equal(S.dailyLimit('new', 0, 0, false), 5)
+assert.equal(S.dailyLimit('new', 50, 0, false), 40)
+assert.equal(S.dailyLimit('new', 50, 1, false), 5, 'a comment rejected or removed in the last month keeps the lower limit')
+assert.equal(S.dailyLimit('new', 50, 0, true), 5, 'with pre-moderation, only a moderator\'s approvals raise it')
+// By default nothing waits beyond what the filter flags: a clean comment is published at once.
+assert.deepEqual(S.holdReasons({ trust: 'new' }, { tier: 'high' }, false), [])
+// With pre-moderation switched on, the earlier rule applies.
+assert.deepEqual(S.holdReasons({ trust: 'new' }, { tier: 'normal' }, true), ['new_reader'])
+assert.deepEqual(S.holdReasons({ trust: 'trusted' }, { tier: 'normal' }, true), [])
+assert.deepEqual(S.holdReasons({ trust: 'trusted' }, { tier: 'high' }, true), ['high_tier'])
 
 // Which replies of a thread readers see. Root 1:
 //   2 published ─ 3 deleted ─ 4 published ─ 5 removed (leaf)

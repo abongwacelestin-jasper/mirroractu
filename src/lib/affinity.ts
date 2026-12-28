@@ -39,6 +39,15 @@ function load(raw: string): Scores {
 export const SIGNAL = { open: 3, like: 2, comment: 3, save: 3, share: 3, dislike: -2, hide: -6, vote: 1 } as const
 export type SignalKind = keyof typeof SIGNAL
 
+/**
+ * Headlines whose opening has already been counted in this visit. A card on For you counts the
+ * open when it is pressed and the headline's own page counts it on arrival, so the page asks here
+ * first: one open, one count, whichever way the reader came.
+ */
+const counted = new Set<string>()
+export const openCounted = (id: string) => counted.has(id)
+export const countOpen = (id: string) => void counted.add(id)
+
 export function useAffinity() {
   const [raw, write] = useStoredValue(AFFINITY, '')
   const scores = load(raw)

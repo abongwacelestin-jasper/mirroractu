@@ -41,8 +41,8 @@ import { DayLimit, KeyRefused, RateLimited } from '../leads/common'
 import { fetchGNews } from '../leads/gnews'
 import { accountUsedToday, budgetLeft, countUsage, usageToday } from '../leads/usage'
 import { blockedTerms } from '../webtrends/engine'
-import { GUARDED_DESKS, deskAccepts, guardItems } from './guard'
-import { AFRICAN_EDITIONS, BODY_MAX, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, LIST_MAX, ListDef, allLists, byNewest, capEvents, cleanItems, sameEvent, deskList, editionList, fullTextAllowed, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, plainQuery, publicItem, toItems } from './lists'
+import { ALL_GUARDED_DESKS, deskAccepts, guardItems } from './guard'
+import { onAfricaDesk, AFRICAN_EDITIONS, BODY_MAX, CREDIT, DESKS, EXCERPT_MAX, HeadlineItem, LIST_MAX, ListDef, allLists, byNewest, capEvents, cleanItems, sameEvent, deskList, editionList, fullTextAllowed, isItemId, itemId, listByKey, listCountry, listDesk, listKeyFor, nearSame, plainQuery, publicItem, toItems } from './lists'
 
 export { sameEvent }
 
@@ -138,19 +138,19 @@ export async function ensureRows() {
 }
 
 /**
- * What is already stored for the living desks, put through the guard (guard.ts) as the server
+ * What is already stored for the guarded desks (the living desks, and Climate and Sport), put through the guard (guard.ts) as the server
  * starts, so a tighter rule or a new search does not wait for old headlines to age out:
  *   - a desk's stored list loses the headlines the guard refuses, and such a list is fetched again
  *     within the next minutes (20 seconds apart), since the search that let them in has likely changed;
  *   - a refused headline stops counting as the desk's (its desk is taken off headline_items.lists),
  *     so search, the timeline and its own page no longer file it there. The headline itself stays:
  *     its page still opens, and it remains in any other list it was in.
- * Only the living desks' lists are read or written. Returns how many headlines were taken off a desk.
+ * Only the guarded desks' lists are read or written. Returns how many headlines were taken off a desk.
  */
 export async function guardStored(): Promise<number> {
   let removed = 0
   let lists = 0
-  for (const desk of GUARDED_DESKS) {
+  for (const desk of ALL_GUARDED_DESKS) {
     const key = `desk:${desk}`
     const row = await one<{ items: HeadlineItem[] }>('SELECT items FROM headline_lists WHERE key = $1', [key])
     const items = row?.items ?? []
@@ -160,14 +160,14 @@ export async function guardStored(): Promise<number> {
       await q(`UPDATE headline_lists SET items = $2::jsonb, next_at = least(next_at, now() + ($3::int * 20) * interval '1 second') WHERE key = $1`, [key, JSON.stringify(kept), lists])
     }
     // Headlines filed under the desk in the last month (older ones met the guard of their day, and no list shows them).
-    const filed = await q<{ id: string; title: string; description: string | null }>("SELECT id, title, description FROM headline_items WHERE $1 = ANY(lists) AND last_seen > now() - interval '30 days'", [key])
+    const filed = await q<{ id: string; title: string; description: string | null; url: string }>("SELECT id, title, description, url FROM headline_items WHERE $1 = ANY(lists) AND last_seen > now() - interval '30 days'", [key])
     const gone = filed.filter((r) => !deskAccepts(desk, r)).map((r) => r.id)
     if (gone.length) await q('UPDATE headline_items SET lists = array_remove(lists, $2) WHERE id = ANY($1)', [gone, key])
     removed += gone.length
   }
   if (removed || lists) {
     await bump('headlines')
-    log.info(`Headlines: the guard took ${removed} headline(s) off the living desks; ${lists} list(s) will be fetched again`)
+    log.info(`Headlines: the guard took ${removed} headline(s) off the guarded desks; ${lists} list(s) will be fetched again`)
   }
   return removed
 }
@@ -421,7 +421,8 @@ export function answer(key: string | null, name: string | null, row: ListRow | n
 export function merge(key: string, name: string, rows: ListRow[], blocked: string[], opts: { images?: boolean; limit?: number } = {}): HeadlinesAnswer {
   const fresh = rows.filter((r) => r.fetched_at && r.age_s < KEEP_S)
   const images = opts.images ?? false
-  const all = fresh.flatMap((r) => (r.items ?? []).map((i) => publicItem(i, images, r.key ? listCountry(r.key) : null))).sort(byNewest)
+  // On the Africa desk, an edition's headline only when its title names the country or the continent (lists.ts, onAfricaDesk).
+  const all = fresh.flatMap((r) => (key === 'desk:africa' ? (r.items ?? []).filter((i) => onAfricaDesk(r.key, i)) : (r.items ?? [])).map((i) => publicItem(i, images, r.key ? listCountry(r.key) : null))).sort(byNewest)
   const newest = fresh.reduce<ListRow | null>((a, r) => (!a || r.age_s < a.age_s ? r : a), null)
   return {
     configured: true,
@@ -555,7 +556,7 @@ export async function headlineItem(id: string): Promise<ItemAnswer | null> {
     const country = item.country ?? listCountry(primary)
     const desks = [...new Set(lists.map(listDesk).filter((d): d is string => !!d))]
     // An African edition's headline belongs on the Africa desk too.
-    if (!desks.length && country && AFRICAN_EDITIONS.includes(country)) desks.push('africa')
+    if (!desks.length && country && AFRICAN_EDITIONS.includes(country) && onAfricaDesk(`ed:${country}`, item)) desks.push('africa')
     const countryKey = country && editionList(country) ? `ed:${country}` : null
     const rows = await readRows([primary, ...(countryKey && countryKey !== primary ? [countryKey] : [])])
     const others = (key: string | null) => {

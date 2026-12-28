@@ -23,17 +23,26 @@ export const isChannelId = (id: unknown): id is string => typeof id === 'string'
 export const watchUrl = (id: string) => (isVideoId(id) ? `https://www.youtube.com/watch?v=${id}` : null)
 export const channelUrl = (id: string) => (isChannelId(id) ? `https://www.youtube.com/channel/${id}` : null)
 
+/** Where YouTube's embedded player is served from: its privacy-enhanced address. */
+export const EMBED_ORIGIN = 'https://www.youtube-nocookie.com'
+
 /**
  * The address of YouTube's embedded player for a video, in privacy-enhanced mode
  * (youtube-nocookie.com). Null for anything that is not a video id. `autoplay` is set only when
- * the reader has just pressed play on this very video.
+ * the reader has just pressed play on this very video. `api` lets the page that shows the player
+ * send it commands by message (a feed pauses a video the reader has scrolled away from); `origin`
+ * is then that page's own address, the only one the player takes them from.
  */
-export function embedUrl(id: string, opts: { autoplay?: boolean; lang?: string } = {}): string | null {
+export function embedUrl(id: string, opts: { autoplay?: boolean; lang?: string; api?: boolean; origin?: string } = {}): string | null {
   if (!isVideoId(id)) return null
   const p = new URLSearchParams({ playsinline: '1', rel: '0' })
   if (opts.autoplay) p.set('autoplay', '1')
   if (opts.lang && /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(opts.lang)) p.set('hl', opts.lang)
-  return `https://www.youtube-nocookie.com/embed/${id}?${p}`
+  if (opts.api) {
+    p.set('enablejsapi', '1')
+    if (opts.origin && /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(opts.origin)) p.set('origin', opts.origin)
+  }
+  return `${EMBED_ORIGIN}/embed/${id}?${p}`
 }
 
 export type VideoChannel = {

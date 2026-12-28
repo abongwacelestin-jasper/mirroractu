@@ -5,7 +5,8 @@
  * both and their age. The lead is drawn as a race rail: the teams nearest the top, placed by how
  * far each is behind.
  */
-import { useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { insightsFor, raceFor } from './insights'
@@ -43,11 +44,17 @@ function RaceRail({ comp, group }: { comp: Competition; group: string }) {
   )
 }
 
-export function ScoreInsights({ comp, analytics, onTeam, all, shown = 6, className }: { comp: Competition; analytics: Analytics | null; onTeam?: (team: string) => void; /** Show every finding (the table beside it is open in full). */ all?: boolean; shown?: number; className?: string }) {
+export function ScoreInsights({ comp, analytics, onTeam, teamHref, all, shown = 6, className }: { comp: Competition; analytics: Analytics | null; onTeam?: (team: string) => void; /** The club's own page: with it each name is a link. */ teamHref?: (team: string) => string; /** Show every finding (the table beside it is open in full). */ all?: boolean; shown?: number; className?: string }) {
   const list = useMemo(() => insightsFor(comp, analytics), [comp, analytics])
-  const [open, setOpen] = useState(false)
+  const [more, setMore] = useState(false)
   if (!list.length) return null
-  const every = all || open
+  const every = all || more
+  // A plain click goes through onTeam, so the desk can note the reader's place first; a new-tab click is the browser's.
+  const open = (e: React.MouseEvent, team: string) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    onTeam?.(team)
+  }
   const items = every ? list : list.slice(0, shown)
   const a = analytics
   const source = a?.results.count
@@ -61,7 +68,12 @@ export function ScoreInsights({ comp, analytics, onTeam, all, shown = 6, classNa
           <li key={it.key} className={'flex min-w-0 flex-col border-b border-rule-dark py-1.5 xl:flex-1 xl:justify-center'}>
             <p className="text-[12px] leading-tight text-mirror">{it.label}</p>
             <p className="mt-0.5 flex items-center justify-between gap-3">
-              {onTeam ? (
+              {onTeam && teamHref ? (
+                <Link to={teamHref(it.team)} state={{ fromSport: true }} onClick={(e) => open(e, it.team)} title={`${it.team}: results, squad and season statistics`} className="flex min-w-0 items-center gap-2 text-left text-[15px] font-semibold decoration-signal decoration-2 underline-offset-4 hover:underline">
+                  <TeamBadge team={it.team} logo={crestOf(comp, it.team)} size={20} plate />
+                  <span className="min-w-0">{it.team}</span>
+                </Link>
+              ) : onTeam ? (
                 <button type="button" onClick={() => onTeam(it.team)} className="flex min-w-0 items-center gap-2 text-left text-[15px] font-semibold decoration-signal decoration-2 underline-offset-4 hover:underline">
                   <TeamBadge team={it.team} logo={crestOf(comp, it.team)} size={20} plate />
                   <span className="min-w-0">{it.team}</span>
@@ -80,7 +92,7 @@ export function ScoreInsights({ comp, analytics, onTeam, all, shown = 6, classNa
         ))}
       </ul>
       {!every && list.length > items.length && (
-        <button type="button" onClick={() => setOpen(true)} className="mt-2.5 self-start text-[13px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
+        <button type="button" onClick={() => setMore(true)} className="mt-2.5 self-start text-[13px] font-semibold underline decoration-signal decoration-2 underline-offset-4">
           {`Show all ${list.length} findings`}
         </button>
       )}

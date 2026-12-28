@@ -222,6 +222,11 @@ export function Layout() {
           <a href="#content" className="absolute -left-[999px] top-0 z-[99] bg-signal px-3.5 py-2.5 text-ink focus:left-2 focus:top-2">
             Skip to content
           </a>
+          {/* The front page and the desks keep loading headlines, so the footer cannot be reached by
+              tabbing through the page: the keyboard gets a way straight to it. */}
+          <a href="#site-info" className="absolute -left-[999px] top-0 z-[99] bg-signal px-3.5 py-2.5 text-ink focus:left-2 focus:top-2">
+            Skip to site information
+          </a>
           {/* From 1280px the whole top block stays put: the date bar, the masthead, the live bar and
               any notice. Its height is published as --head-h, and every sticky bar or column in a
               page sits under it by adding --head-x (styles/index.css, lib/head.ts). Below 1280px

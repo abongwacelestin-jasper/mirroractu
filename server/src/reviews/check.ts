@@ -51,7 +51,7 @@ assert.equal(ok({ rating: 4, text: ' \n\t ' }).text, '', 'only white space is a 
 const decide = (o: Partial<Parameters<typeof S.decideStatus>[0]>) => S.decideStatus({ previous: null, previousText: '', text: '', filterReasons: [], trusted: false, ...o })
 assert.deepEqual(decide({}), { status: 'published', reasons: [] }, 'a rating alone is published at once, new reader or not')
 assert.deepEqual(decide({ text: 'Fine.', trusted: true }), { status: 'published', reasons: [] })
-assert.deepEqual(decide({ text: 'Fine.' }), { status: 'pending', reasons: ['new_reader'] }, 'a new reader’s words wait, as their comments do')
+assert.deepEqual(decide({ text: 'Fine.' }), { status: 'pending', reasons: ['new_reader'] }, 'with pre-moderation on, a new reader’s words wait (the caller passes trusted for everyone when it is off)')
 assert.deepEqual(decide({ text: 'See example.com', filterReasons: ['link'], trusted: true }), { status: 'pending', reasons: ['link'] })
 assert.deepEqual(decide({ previous: 'published', previousText: 'Fine.', text: 'Fine.' }), { status: 'published', reasons: [] }, 'changing only the stars keeps public words public')
 assert.equal(decide({ previous: 'published', previousText: 'Fine.', text: 'Finer.' }).status, 'pending', 'new words from a new reader wait again')

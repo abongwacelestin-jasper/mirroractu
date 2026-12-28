@@ -49,6 +49,8 @@ const TrendsPage = page(() => import('@/pages/TrendsPage'), 'TrendsPage')
 const SearchPage = page(() => import('@/pages/SearchPage'), 'SearchPage')
 // Other outlets' headlines, each on a page of its own (not our reporting).
 const NewsPage = page(() => import('@/pages/NewsPage'), 'NewsPage')
+// One club's season, opened from the league table on the sport desk.
+const ClubPage = page(() => import('@/pages/ClubPage'), 'ClubPage')
 // The dashboard is compiled in only for the admin build and for local development. In the
 // public site build this is `null`, the import is removed, and none of its code is shipped.
 const AdminApp = import.meta.env.VITE_APP_TARGET !== 'site' ? page(() => import('@/admin/AdminApp'), 'AdminApp') : null
@@ -77,6 +79,7 @@ function pageFor(path: string) {
   }
   if (fixed[first]) return fixed[first]
   if (first === 'newsletter' && second) return NewsletterPage
+  if (first === 'sport' && second === 'club') return ClubPage
   return second ? null : SectionPage
 }
 /** The headlines the arrival page draws first, asked for alongside the edition (see warm in live/headlines.ts). */
@@ -89,6 +92,7 @@ function warmFor(path: string): Promise<void>[] {
     return item ? [warm(item)] : []
   }
   if (first === 'search') return [warm(edition()), warm('/headlines/desks')]
+  if (first === 'sport' && second === 'club') return [warmSport()]
   if (!second && CATEGORIES.some((c) => c.id === first)) return [warm(headlinesPath(editionCode(), first, first === 'africa' ? 80 : 25)), ...(first === 'sport' ? [warmSport()] : [])]
   return []
 }
@@ -164,6 +168,7 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="beauty/ingredient/:slug" element={<IngredientPage />} />
           <Route path="beauty/product/:code" element={<ProductPage />} />
           <Route path=":sectionId/object/:objectId" element={<ObjectPage />} />
+          <Route path="sport/club/:comp/:team" element={<ClubPage />} />
           <Route path=":sectionId" element={<SectionPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

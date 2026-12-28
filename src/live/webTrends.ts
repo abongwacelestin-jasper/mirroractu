@@ -41,6 +41,8 @@ export type TrendDetail = {
   articles: TrendArticle[]
   /** Other outlets' headlines kept on MirrorActu that are about the trend. */
   onSite: { id: string; title: string; url?: string; source: { name: string | null; url: string | null }; publishedAt: string | null; description: string | null; lang: string | null; image?: string | null; country?: string | null }[]
+  /** A picture for the trend when no kept headline has one: the outlet's own, from one of the articles the source lists. Absent from an older API. */
+  picture?: { image: string; url: string; title: string; publisher: string } | null
   wiki: { title: string; extract: string; description: string | null; url: string; licence: { name: string; url: string } } | null
   views: { project: string; days: { date: string; views: number }[]; credit: { name: string; url: string } } | null
 }

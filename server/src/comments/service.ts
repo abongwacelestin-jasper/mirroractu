@@ -328,25 +328,46 @@ export async function discussions(sort: 'active' | 'most', limit: number, days =
 
 /** Null if the reader may post now, otherwise the reason, fit to show them. */
 export async function postingLimit(reader: Reader, body: string): Promise<string | null> {
-  const r = await one<{ s30: string; h1: string; d1: string; same: string }>(
+  const r = await one<{ s30: string; h1: string; d1: string; same: string; pub: string; bad: string }>(
     `SELECT count(*) FILTER (WHERE created_at > now() - interval '30 seconds') AS s30,
             count(*) FILTER (WHERE created_at > now() - interval '1 hour') AS h1,
             count(*) FILTER (WHERE created_at > now() - interval '1 day') AS d1,
-            count(*) FILTER (WHERE created_at > now() - interval '1 day' AND lower(body) = lower($2)) AS same
+            count(*) FILTER (WHERE created_at > now() - interval '1 day' AND lower(body) = lower($2)) AS same,
+            count(*) FILTER (WHERE status = 'published') AS pub,
+            count(*) FILTER (WHERE status IN ('rejected', 'removed') AND created_at > now() - interval '30 days') AS bad
      FROM comments WHERE reader_id = $1`,
     [reader.id, body]
   )
   if (Number(r?.same) > 0) return 'You have already posted this comment.'
   if (Number(r?.s30) >= 1) return 'Wait half a minute between comments.'
   if (Number(r?.h1) >= 10) return 'You have posted 10 comments in the last hour. Try again later.'
-  const daily = reader.trust === 'new' ? 5 : 40
+  const daily = dailyLimit(reader.trust, Number(r?.pub), Number(r?.bad))
   if (Number(r?.d1) >= daily) return `You have reached today’s limit of ${daily} comments. Try again tomorrow.`
   return null
 }
 
-/** Why a comment waits for a moderator, beyond the filter's own reasons. */
-export function holdReasons(reader: Pick<Reader, 'trust'>, target: Pick<Target, 'tier'>) {
+/**
+ * How many comments a reader may post in a day: 40 once they are established, 5 until then. With
+ * pre-moderation, "established" is the moderators' call (trust). Without it nobody approves
+ * comments, so a reader is established once enough of their comments stand published (the same
+ * number a moderator would have had to approve) and none was rejected or removed in the last month.
+ */
+export function dailyLimit(trust: string, published: number, recentlyRefused: number, premoderate = config.commentsPremoderation) {
+  if (trust !== 'new') return 40
+  if (premoderate) return 5
+  return recentlyRefused === 0 && published >= config.commentsTrustAfter ? 40 : 5
+}
+
+/**
+ * Why a comment waits for a moderator, beyond the filter's own reasons. By default: nothing. A
+ * comment the filter lets through is published at once, whoever wrote it and whatever the story;
+ * only what the filter flags waits for a person (and what it rejects is refused). With
+ * pre-moderation switched on (COMMENTS_PREMODERATION), new readers' comments and comments on
+ * high-risk stories wait as well.
+ */
+export function holdReasons(reader: Pick<Reader, 'trust'>, target: Pick<Target, 'tier'>, premoderate = config.commentsPremoderation) {
   const reasons: string[] = []
+  if (!premoderate) return reasons
   if (reader.trust !== 'trusted') reasons.push('new_reader')
   if (target.tier === 'high') reasons.push('high_tier')
   return reasons

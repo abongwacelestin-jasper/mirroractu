@@ -8,9 +8,11 @@ import assert from 'node:assert/strict'
 
 import { Result, computedTable, currentSeason, headToHead, leagueSummary, positionHistory, projection, snapshotHistory, teamStats } from './analytics'
 import { diffMatches } from './changes'
+import { bandSize, clubSeason } from './club'
+import { SQUAD_CAP, SquadDay, SquadIO, SquadRow, dailyPlan, failWaitS, nextSquad, runSquads, spendDay, squadCap } from './squads'
 import { partsDue } from './details'
 import { liveInterval, matchWindows, windowMinutes } from './engine'
-import { DayLimit, KeyRefused, Match, MinuteBudget, RateLimited, Standing, Unsupported, abGames, abStandings, afFixtures, afScorers, afStandings, apiSportsErrors, byWinRate, fdMatches, fdScorers, fdStandings, isLeagueRound, rankScorers, roundNumber, theSportsDbId, tsdbEvents, tsdbKickoff, tsdbLeague, tsdbLineup, tsdbProblem, tsdbSport, tsdbStats, tsdbStatus, tsdbTable, tsdbTimeline, within } from './providers'
+import { DayLimit, KeyRefused, Match, MinuteBudget, RateLimited, Standing, Unsupported, abGames, abStandings, afFixtures, afScorers, afStandings, apiSportsErrors, byWinRate, fdMatches, fdScorers, fdStandings, fdTeams, isLeagueRound, rankScorers, roundNumber, theSportsDbId, tsdbEvents, tsdbKickoff, tsdbLeague, tsdbLineup, tsdbProblem, tsdbSport, tsdbStats, tsdbStatus, tsdbPlayers, tsdbTable, tsdbTeams, tsdbTimeline, within } from './providers'
 
 /* API-Football v3 */
 const af = afStandings([
@@ -386,4 +388,207 @@ assert.deepEqual(fb.slice(0, 2).map((r) => [r.pos, r.team, r.pts, r.form]), [[1,
 // TheSportsDB's NBA times are UTC: 7pm in New York is midnight UTC, kept as given.
 assert.equal(tsdbKickoff({ strTimestamp: '2026-12-08T00:00:00', dateEvent: '2026-12-08', strTime: '00:00:00' }), '2026-12-08T00:00:00.000Z')
 
-console.log('sport parsers (API-Sports, football-data.org, TheSportsDB), polling, live diffing and analytics: all checks passed')
+/* Clubs: football-data.org /competitions/PL/teams and TheSportsDB search_all_teams, as their answers are shaped */
+const fdt = fdTeams({ competition: { name: 'Premier League' }, teams: [
+  { id: 57, name: 'Arsenal FC', shortName: 'Arsenal', tla: 'ARS', crest: 'https://crests.football-data.org/57.png', founded: 1886, clubColors: 'Red / White', venue: 'Emirates Stadium',
+    coach: { id: 1, name: 'Mikel Arteta', nationality: 'Spain' },
+    squad: [{ id: 1, name: 'David Raya', position: 'Goalkeeper', dateOfBirth: '1995-09-15', nationality: 'Spain' }, { id: 2, name: 'Bukayo Saka', position: 'Right Winger', dateOfBirth: '2001-09-05T00:00:00Z', nationality: 'England' }, { id: 3, name: '', position: 'Defence' }, { id: 4, name: 'A Trialist', position: null, dateOfBirth: null, nationality: null }] },
+  { id: 61, name: 'Chelsea FC', shortName: 'Chelsea', tla: 'CHE', founded: null, venue: null, coach: { name: null }, squad: null },
+  { id: 0, name: '', shortName: '' },
+] })
+assert.equal(fdt.items.length, 2)
+assert.deepEqual(fdt.items[0], { team: 'Arsenal', name: 'Arsenal FC', code: 'ARS', founded: 1886, venue: 'Emirates Stadium', colours: 'Red / White', coach: { name: 'Mikel Arteta', nationality: 'Spain' },
+  squad: [{ name: 'David Raya', position: 'Goalkeeper', nationality: 'Spain', born: '1995-09-15' }, { name: 'Bukayo Saka', position: 'Right Winger', nationality: 'England', born: '2001-09-05' }, { name: 'A Trialist', position: undefined, nationality: undefined, born: undefined }] })
+// Nothing given, nothing made up: no coach, no ground, an empty squad.
+assert.deepEqual(fdt.items[1], { team: 'Chelsea', name: 'Chelsea FC', code: 'CHE', founded: undefined, venue: undefined, colours: undefined, coach: undefined, squad: [] })
+const tst = tsdbTeams({ teams: [
+  { idTeam: '134860', strTeam: 'Boston Celtics', strTeamShort: 'BOS', intFormedYear: '1946', strLeague: 'NBA', idLeague: '4387', strStadium: 'TD Garden', strLocation: 'Boston, Massachusetts', strBadge: 'https://r2.thesportsdb.com/images/media/team/badge/x.png' },
+  { idTeam: '1', strTeam: 'Some Other Side', intFormedYear: '0', idLeague: '4396' },
+] }, '4387')
+assert.deepEqual(tst.items, [{ team: 'Boston Celtics', id: '134860', code: 'BOS', founded: 1946, venue: 'TD Garden', city: 'Boston, Massachusetts', squad: [] }])
+assert.deepEqual(tsdbTeams(null).items, [])
+
+/* Half-time scores (football-data.org): kept once both are known, absent otherwise */
+const fdh = fdMatches({ competition: { code: 'PL' }, matches: [
+  { id: 1, utcDate: '2026-08-16T14:00:00Z', status: 'FINISHED', matchday: 1, stage: 'REGULAR_SEASON', homeTeam: { shortName: 'Arsenal' }, awayTeam: { shortName: 'Wolves' }, score: { fullTime: { home: 2, away: 0 }, halfTime: { home: 1, away: 0 } } },
+  { id: 2, utcDate: '2026-08-16T16:30:00Z', status: 'IN_PLAY', matchday: 1, stage: 'REGULAR_SEASON', homeTeam: { shortName: 'Chelsea' }, awayTeam: { shortName: 'Leeds' }, score: { fullTime: { home: 1, away: 0 }, halfTime: { home: null, away: null } } },
+  { id: 3, utcDate: '2026-08-17T14:00:00Z', status: 'TIMED', matchday: 1, stage: 'REGULAR_SEASON', homeTeam: { shortName: 'Everton' }, awayTeam: { shortName: 'Fulham' }, score: { fullTime: { home: null, away: null }, halfTime: { home: null, away: null } } },
+] }).items
+assert.deepEqual(fdh.map((m) => [m.hh, m.ha, 'hh' in m]), [[1, 0, true], [undefined, undefined, false], [undefined, undefined, false]])
+
+/* One club's season: every game from its side, opponents by table place, goals by half */
+assert.deepEqual([20, 18, 16, 15, 12, 9, 8].map(bandSize), [6, 6, 6, 5, 4, 3, 0])
+// The small league above has six teams: too few to speak of a top and a bottom.
+const small = clubSeason(season, 'Arsenal', tbl, 'football')
+assert.equal(small.byRank, null)
+assert.equal(small.halves, null)
+assert.deepEqual(small.games.map((g) => [g.id, g.opp, g.venue, g.gf, g.ga, g.res, g.round, g.oppPos]), [['7', 'Chelsea', 'H', 1, 2, 'L', 3, 3], ['5', 'Leeds', 'A', 4, 0, 'W', 2, 5], ['1', 'Wolves', 'H', 2, 0, 'W', 1, 4]])
+// A league of twelve: places 1 to 4 are the top, 9 to 12 the bottom. "Us" stand 5th.
+const twelve = ['T1', 'T2', 'T3', 'T4', 'Us', 'M6', 'M7', 'M8', 'B9', 'B10', 'B11', 'B12'].map((t, i) => sRow(i + 1, t, 5, 0))
+const usGames: Result[] = [
+  R('a', '2026-08-16', 1, 'Us', 2, 1, 'T1'), R('b', '2026-08-23', 2, 'T2', 3, 0, 'Us'), R('c', '2026-08-30', 3, 'Us', 1, 1, 'M6'),
+  R('d', '2026-09-06', 4, 'B12', 0, 4, 'Us'), R('e', '2026-09-13', 5, 'Us', 2, 2, 'B9'), R('f', '2026-09-13', 5, 'T3', 1, 0, 'T4'),
+]
+const ht = new Map([['a', { home: 0, away: 1 }], ['b', { home: 1, away: 0 }], ['c', { home: 1, away: 1 }], ['d', { home: 0, away: 2 }], ['e', { home: 3, away: 0 }]])
+const us = clubSeason(usGames, 'Us', twelve, 'football', ht)
+assert.deepEqual(us.games.map((g) => g.id), ['e', 'd', 'c', 'b', 'a'])
+assert.deepEqual([us.byRank!.size, us.byRank!.band], [12, 4])
+assert.deepEqual(us.byRank!.bands.map((b) => [b.key, b.from, b.to, b.split]), [
+  ['top', 1, 4, { p: 2, w: 1, d: 0, l: 1, gf: 2, ga: 4, pts: 3 }],
+  ['middle', 5, 8, { p: 1, w: 0, d: 1, l: 0, gf: 1, ga: 1, pts: 1 }],
+  ['bottom', 9, 12, { p: 2, w: 1, d: 1, l: 0, gf: 6, ga: 2, pts: 4 }],
+])
+// Away at B12 the half-time score is read from the club's side (0–2 at home means 2–0 to "Us").
+assert.deepEqual(us.games.find((g) => g.id === 'd')!.ht, { gf: 2, ga: 0 })
+// 'e' says 3–0 at half time but ended 2–2: a fault in the data, left out, so four games carry a half-time score.
+assert.equal(us.games.find((g) => g.id === 'e')!.ht, undefined)
+assert.deepEqual(us.halves, { games: 4, of: 5, first: { gf: 3, ga: 3 }, second: { gf: 4, ga: 2 }, ahead: { p: 1, w: 1, d: 0, l: 0 }, level: { p: 1, w: 0, d: 1, l: 0 }, behind: { p: 2, w: 1, d: 0, l: 1 } })
+// Conferences each start again at 1: no "top six" across them, and no opponent places.
+const conf = clubSeason(usGames, 'Us', twelve.map((r, i) => ({ ...r, group: i % 2 ? 'East' : 'West' })), 'basketball')
+assert.equal(conf.byRank, null)
+assert.ok(conf.games.every((g) => g.oppPos === undefined))
+// A club with no results yet: empty, never invented.
+assert.deepEqual(clubSeason(usGames, 'Nobody', twelve, 'football'), { games: [], byRank: null, halves: null })
+
+/* Squads from TheSportsDB: the parser, the daily cap, the weekly rotation, and that a failure stays inside squads */
+// lookup_all_players as the test key answers it: players and staff in one list, far more fields than are read.
+const tp = (o: Record<string, unknown>) => ({ idPlayer: '34393628', idTeam: '134860', strTeam: 'Boston Celtics', strSport: 'Basketball', strStatus: 'Active', strNumber: '77', strWage: '$1,320,000', strHeight: '7 ft 0 in', strCutout: 'https://r2.thesportsdb.com/images/media/player/cutout/x.png', strDescriptionEN: 'A long description.', ...o })
+const squad = tsdbPlayers({ player: [
+  tp({ strPlayer: 'Amari Williams', strPosition: 'Center', strNationality: 'England', dateBorn: '2002-01-28' }),
+  tp({ strPlayer: 'Amile Jefferson', strPosition: 'Assistant Coach', strNationality: 'United States', dateBorn: '1993-05-07', strStatus: 'Coaching' }),
+  tp({ strPlayer: 'Brad Stevens', strPosition: 'President', strNationality: 'United States', dateBorn: '1976-10-22', strStatus: 'Coaching' }),
+  tp({ strPlayer: 'Derrick White', strPosition: 'Shooting Guard', strNationality: 'United States', dateBorn: '1994-07-02' }),
+  tp({ strPlayer: 'No Details', strPosition: '', strNationality: null, dateBorn: '0000-00-00' }),
+  tp({ strPlayer: 'Someone Else', idTeam: '134861', strPosition: 'Center' }),
+  tp({ strPlayer: '', strPosition: 'Center' }),
+] }, '134860')
+// Four fields and nothing else; staff, another team's player and a nameless row are left out; a missing detail stays missing.
+assert.deepEqual(squad, [
+  { name: 'Amari Williams', position: 'Center', nationality: 'England', born: '2002-01-28' },
+  { name: 'Derrick White', position: 'Shooting Guard', nationality: 'United States', born: '1994-07-02' },
+  { name: 'No Details', position: undefined, nationality: undefined, born: '0000-00-00' },
+])
+assert.deepEqual(squad.map((p) => Object.keys(p).sort().join()), Array(3).fill('born,name,nationality,position'))
+// Without a status the position decides: a coach is not a player.
+assert.deepEqual(tsdbPlayers({ player: [{ strPlayer: 'A Coach', strPosition: 'Head Coach' }, { strPlayer: 'A Guard', strPosition: 'Point Guard' }] }).map((p) => p.name), ['A Guard'])
+assert.deepEqual(tsdbPlayers(null), [])
+assert.deepEqual(tsdbPlayers({ player: null }), [])
+
+// The cap: the setting can lower it, never raise it; 0 is off; nonsense is the cap itself.
+assert.equal(SQUAD_CAP, 30)
+assert.deepEqual([30, 31, 500, 12, 0, -4, '8', '', 'lots', undefined, 7.9].map(squadCap), [30, 30, 30, 12, 0, 0, 8, 30, 30, 30, 7])
+// A day: thirty are counted, the thirty-first is refused, and a limit above the cap changes nothing.
+let dayState: SquadDay | null = null
+let granted = 0
+for (let i = 0; i < 40; i++) {
+  const r = spendDay(dayState, '2026-12-28', 500)
+  dayState = r.state
+  if (r.ok) granted++
+  if (i === 29) assert.ok(r.ok)
+  if (i === 30) assert.ok(!r.ok)
+}
+assert.equal(granted, 30)
+assert.deepEqual(dayState, { day: '2026-12-28', requests: 30, stopped: false })
+// A new UTC day starts again at nothing.
+assert.deepEqual(spendDay(dayState, '2026-12-29', 30), { ok: true, state: { day: '2026-12-29', requests: 1, stopped: false } })
+// A lower limit (the setting, or the day's plan) is the one that holds; a stopped day grants nothing; nor does a limit of 0.
+assert.ok(!spendDay({ day: 'd', requests: 5, stopped: false }, 'd', 5).ok && spendDay({ day: 'd', requests: 4, stopped: false }, 'd', 5).ok)
+assert.ok(!spendDay({ day: 'd', requests: 1, stopped: true }, 'd', 30).ok)
+assert.ok(!spendDay(null, 'd', 0).ok)
+// The plan: a seventh of the teams a day in normal running (5 for the NBA), 15 while squads are missing, never over the cap or the setting.
+assert.deepEqual([dailyPlan(30, 30, 0), dailyPlan(30, 30, 12), dailyPlan(30, 20, 0), dailyPlan(3, 30, 30), dailyPlan(500, 400, 0), dailyPlan(500, 400, 400), dailyPlan(0, 30, 30)], [5, 15, 3, 3, 30, 15, 0])
+
+// Who is next. `t` is now; a week is the refresh age.
+const tNow = Date.UTC(2026, 11, 28, 12)
+const dAgo = (n: number) => tNow - n * 86400000
+const sq = (team: string, o: Partial<SquadRow> = {}): SquadRow => ({ competition: '4387', team, teamId: `id-${team}`, fetchedAt: null, nextAt: 0, openedAt: null, ...o })
+// Fetched within the week: not due, whoever opens it. Backing off after a failure: not due.
+assert.equal(nextSquad([sq('Fresh', { fetchedAt: dAgo(6), openedAt: dAgo(0) }), sq('Backing off', { nextAt: tNow + 3600000 })], tNow), null)
+// A team a reader opened since its last fetch goes before one never fetched, which goes before the longest unrefreshed.
+const order = (list: SquadRow[]) => {
+  const out: string[] = []
+  let left = list
+  for (let pick = nextSquad(left, tNow); pick; pick = nextSquad(left, tNow)) {
+    out.push(pick.team)
+    left = left.filter((r) => r !== pick)
+  }
+  return out
+}
+assert.deepEqual(order([sq('Old', { fetchedAt: dAgo(9) }), sq('Older', { fetchedAt: dAgo(20) }), sq('Never'), sq('Opened, stale', { fetchedAt: dAgo(8), openedAt: dAgo(1) }), sq('Opened long ago', { fetchedAt: dAgo(8), openedAt: dAgo(30) }), sq('Never, opened', { openedAt: dAgo(0) }), sq('No id', { teamId: '' })]),
+  ['Never, opened', 'Opened, stale', 'Never', 'Older', 'Old', 'Opened long ago'])
+// Thirty teams all fetched over a week: with the plan of five a day each comes round once a week.
+assert.equal(Math.ceil(30 / dailyPlan(30, 30, 0)) <= 7, true)
+assert.deepEqual([1, 2, 3, 4, 9].map(failWaitS), [86400, 2 * 86400, 4 * 86400, 7 * 86400, 7 * 86400])
+
+// A pass, with everything it can touch written down. The engine's feeds are a separate thing it is never handed.
+const feedsBefore = JSON.stringify([{ provider: 'thesportsdb', kind: 'live', next_at: '2026-12-28T12:01:00Z', fails: 0 }, { provider: 'thesportsdb', kind: 'standings', next_at: '2026-12-28T12:40:00Z', fails: 0 }])
+const engineState = { feeds: JSON.parse(feedsBefore), providerPausedUntil: null as string | null }
+const world = (fetch: SquadIO['fetch'], o: Partial<SquadIO> = {}) => {
+  const did: string[] = []
+  let day: SquadDay | null = null
+  const io: SquadIO = {
+    cap: 30,
+    busy: () => false,
+    rows: async () => [sq('Boston Celtics'), sq('Miami Heat')],
+    spend: async (limit) => {
+      const r = spendDay(day, '2026-12-28', limit)
+      day = r.state
+      did.push(r.ok ? 'spend' : 'refused')
+      return r.ok
+    },
+    fetch: async (id) => {
+      did.push(`fetch ${id}`)
+      return fetch(id)
+    },
+    save: async (r, players) => void did.push(`save ${r.team} ${players.length}`),
+    fail: async (r) => void did.push(`fail ${r.team}`),
+    stopDay: async () => {
+      did.push('stopDay')
+      if (day) day = { ...day, stopped: true }
+    },
+    ...o,
+  }
+  return { io, did, day: () => day }
+}
+// A good answer: counted, fetched, saved.
+const good = world(async () => squad)
+assert.equal(await runSquads(good.io, tNow), 'fetched')
+assert.deepEqual(good.did, ['spend', 'fetch id-Boston Celtics', 'save Boston Celtics 3'])
+// "Too many requests" on a squad request: the attempt was counted, squads stop for the day, and that is all.
+// The pass does not throw to the engine, the team is not marked as failing, and the next pass that day sends nothing.
+const limited = world(async () => { throw new RateLimited('Too many requests', 60) })
+assert.equal(await runSquads(limited.io, tNow), 'stopped')
+assert.deepEqual(limited.did, ['spend', 'fetch id-Boston Celtics', 'stopDay'])
+assert.deepEqual(limited.day(), { day: '2026-12-28', requests: 1, stopped: true })
+assert.equal(await runSquads(limited.io, tNow + 300000), 'capped')
+assert.deepEqual(limited.did.slice(3), ['refused'])
+// A refused key (the plan does not cover it) is treated the same way.
+const keyRefused = world(async () => { throw new KeyRefused('Invalid Premium API key') })
+assert.equal(await runSquads(keyRefused.io, tNow), 'stopped')
+// Any other failure: counted, and only that team backs off.
+const brokenSquad = world(async () => { throw new Error('answered 500') })
+assert.equal(await runSquads(brokenSquad.io, tNow), 'failed')
+assert.deepEqual(brokenSquad.did, ['spend', 'fetch id-Boston Celtics', 'fail Boston Celtics'])
+// Even its own bookkeeping failing does not escape the pass.
+assert.equal(await runSquads(world(async () => squad, { rows: async () => { throw new Error('database away') } }).io, tNow), 'failed')
+// In none of these was the engine's schedule or the provider's pause within reach: both are as they were.
+assert.equal(JSON.stringify(engineState.feeds), feedsBefore)
+assert.equal(engineState.providerPausedUntil, null)
+// The scoreboard first: while the provider is busy nothing is counted or sent. Nothing due, or a cap of 0: the same.
+const busy = world(async () => squad, { busy: () => true })
+assert.equal(await runSquads(busy.io, tNow), 'busy')
+assert.deepEqual(busy.did, [])
+const idle = world(async () => squad, { rows: async () => [sq('Fresh', { fetchedAt: dAgo(2) })] })
+assert.deepEqual([await runSquads(idle.io, tNow), idle.did], ['idle', []])
+const off = world(async () => squad, { cap: 0 })
+assert.deepEqual([await runSquads(off.io, tNow), off.did], ['off', []])
+// A whole day of passes (one every five minutes) with every team missing: the plan's fifteen, not one more.
+const fill = world(async () => squad, { rows: async () => Array.from({ length: 30 }, (_, i) => sq(`Team ${i}`)) })
+for (let i = 0; i < 288; i++) await runSquads(fill.io, tNow + i * 300000)
+assert.equal(fill.did.filter((d) => d === 'spend').length, 15)
+// And with a setting far above the cap and every request failing all day: thirty attempts, never thirty-one.
+const worst = world(async () => { throw new Error('answered 500') }, { cap: 500, rows: async () => Array.from({ length: 400 }, (_, i) => sq(`Team ${i}`, { fetchedAt: dAgo(30) })) })
+for (let i = 0; i < 288; i++) await runSquads(worst.io, tNow + i * 300000)
+assert.equal(worst.did.filter((d) => d.startsWith('fetch')).length, 30)
+
+console.log('sport parsers (API-Sports, football-data.org, TheSportsDB), polling, live diffing, analytics, club pages and squads: all checks passed')

@@ -65,6 +65,8 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
   // its counts, figures and charts; otherwise the desk's headlines from other outlets lead, and our stories
   // follow under a dated heading without figures or charts.
   const deskFresh = isFresh(all[0])
+  // Topic filters and the order, in a bar that sticks under the masthead: only with current stories to filter.
+  const topicBar = deskFresh && all.length > 0
   // The desk's feed from other outlets: its own list (Africa: with every African edition's), newest first.
   // `settled`: the first answer is in (or will not come), so the page can tell loading from empty.
   const { list: web, settled } = useHeadlinesState(id, id === 'africa' ? 80 : 25)
@@ -117,7 +119,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         following={following}
         onFollow={() => {
           toggleFollow(id)
-          toast(following ? `Stopped following ${cat.name}` : `Following ${cat.name}. It now leads your front page.`)
+          toast(following ? `Stopped following ${cat.name}` : `Following ${cat.name}. Its newest headlines are now under Your desks on the front page, and move up in For you.`)
         }}
         lastStory={all.length > 0 && !deskFresh ? storyDate(all[0], true) : undefined}
         stats={all.length > 0 && deskFresh ? [['Stories', all.length], ['Confirmed', confirmed], ['Still open', unresolved], ['Latest', all[0] ? storyDate(all[0]) : '—']] : undefined}
@@ -152,7 +154,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       {id === 'sport' && <SportHub between={hasWeb ? <SportNews list={web!} /> : undefined} />}
 
       {/* Topic filters and order only when there are stories to filter. */}
-      {deskFresh && all.length > 0 && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] -mx-[18px] flex items-center justify-between gap-2 border-b border-rule bg-white px-[18px] py-2 sm:-mx-6 sm:px-6 lg:top-[58px] xl:top-[calc(58px+var(--head-x))] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
+      {topicBar && <div className="sticky top-[calc(90px+var(--safe-top))] z-[5] -mx-[18px] flex items-center justify-between gap-2 border-b border-rule bg-white px-[18px] py-2 sm:-mx-6 sm:px-6 lg:top-[58px] xl:top-[calc(58px+var(--head-x))] lg:mx-0 lg:flex-wrap lg:gap-5 lg:px-0 lg:py-[22px]">
         {/* Phones and tablets: the topics and the order are two menus side by side. */}
         <ChoiceMenu
           className="min-w-0 flex-1 sm:max-w-[320px] lg:hidden [&>span:first-child]:max-[389px]:hidden"
@@ -189,7 +191,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         </label>
       </div>}
 
-      <div className="grid gap-10 pb-12 pt-7 lg:grid-cols-12 lg:gap-x-8 lg:pt-11">
+      <div className="grid gap-8 pb-10 pt-6 lg:grid-cols-12 lg:gap-x-8 lg:pt-8">
         <div className="min-w-0 lg:col-span-8">
           {/* A living desk is fed by other outlets' headlines, not by our editors: between two refreshes with
               nothing fit to show it says so, and only once the answer is in (never while it loads). */}
@@ -226,7 +228,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
           {deskFresh && ours(true)}
           {/* What other outlets are reporting on this desk, newest first: each opens its own page here. */}
-          {hasWeb && id !== 'sport' && web!.items.length > 1 && <div id="desk-feed" className={twMerge('scroll-mt-28', deskFresh ? 'mt-16' : '')}><DeskFeed list={deskList!} deskName={cat.name} /></div>}
+          {hasWeb && id !== 'sport' && web!.items.length > 1 && <div id="desk-feed" className={twMerge('scroll-mt-28', deskFresh ? 'mt-16' : '')}><DeskFeed list={deskList!} deskName={cat.name} above={web!.items.slice(0, 1)} /></div>}
           {/* The live data that belongs to the desk (rates, weather), each with its source. */}
           {!all.length && <DeskLive desk={id} />}
           {!deskFresh && lead && (
@@ -242,8 +244,9 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
         </div>
 
         <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
-          <StickyRail>
-          {/* Stays in view beside the longer feed, so the column is never an empty strip. */}
+          {/* Stays in view beside the feed, which has no end, so the column is never an empty strip;
+              under the topic bar where the desk has one (it sticks too). */}
+          <StickyRail offset={topicBar ? 164 : undefined}>
           {agenda.length > 0 && (
             <SideBlock title={`Coming up in ${cat.name}`}>
               <ul>
@@ -283,18 +286,18 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           )}
 
           {id !== 'sport' && (
-            <div className="mb-10 empty:hidden">
+            <div className="mb-8 empty:hidden">
               <LiveWire cat={id} max={4} title={`${cat.name} wire`} />
             </div>
           )}
 
           {/* Other outlets' headlines for this desk are in the main column (DeskFeed). */}
 
-          <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-10" />
+          <AdSlot format="mpu" slot={1} placement={`the ${cat.name} section, right-hand column`} className="mb-8" />
 
           {id !== 'sport' && <TrendingList max={6} />}
 
-          {id !== 'sport' && <MostLiked max={5} className="mb-10" />}
+          {id !== 'sport' && <MostLiked max={5} className="mb-8" />}
 
           {mix.length > 0 && (
           <SideBlock title="How this desk publishes">
@@ -308,7 +311,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
               ))}
             </div>
             <p className="text-sm text-muted">
-              {mix.map(([t, n]) => `${n} ${t} risk`).join(', ')}. High-risk stories need a named editor before they publish.
+              {mix.map(([t, n]) => `${n} ${t} risk`).join(', ')}. The tier is the editor's label for how sensitive a story's subject is.
             </p>
           </SideBlock>
           )}
@@ -323,7 +326,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
           </StickyRail>
         </aside>
       </div>
-      <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-[72px]" />
+      <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-14" />
       </Container>
       <StyleDesk desk={id} slot="foot" />
       {/* An empty desk also shows what is trending on the web for the reader's country (labelled, not our reporting). */}

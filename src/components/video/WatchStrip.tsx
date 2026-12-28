@@ -5,7 +5,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { OtherMark } from '@/components/feed/Headlines'
 import { Container, TextLink } from '@/components/ui'
-import { useVideo } from '@/live/video'
+import { STRIP_MOST, useVideo } from '@/live/video'
 import { isVideoId } from '@/live/videoApi'
 import { ago } from '@/live/webTrends'
 import { Avatar, FromYouTube, Thumb } from '@/pages/VideoPage'
@@ -19,7 +19,7 @@ import { Avatar, FromYouTube, Thumb } from '@/pages/VideoPage'
  * A row that scrolls sideways, one card snapping at a time; arrows from 640px. Labelled as not our
  * reporting. With fewer than four videos, or no Video desk at all, the section is not there.
  */
-const MOST = 10
+const MOST = STRIP_MOST
 
 export function WatchStrip({ className }: { className?: string }) {
   const { status, answer } = useVideo()

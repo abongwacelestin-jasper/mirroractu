@@ -14,7 +14,7 @@ import { getCategory, resolveStory } from '@/data'
 import { getCountry } from '@/data/geo'
 import { storyMedia } from '@/data/media'
 import { OFFER_CATEGORIES, findOffer } from '@/data/offers'
-import { DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, clip, keywordList, withSite } from '@/data/seo'
+import { CLUB_PAGE, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, clip, keywordList, withSite } from '@/data/seo'
 
 const SITE = SITE_NAME
 
@@ -52,6 +52,7 @@ export function metaFor(pathname: string, search = ''): PageMeta {
     if (q) return page(`“${q}”: search results`, `MirrorActu stories, videos and dates matching “${q}”.`, DEFAULT_IMAGE, 'website', [], true)
   }
   if (first === 'newsletter' && second) return page(second === 'unsubscribe' ? 'Unsubscribe from the morning email' : 'Your morning email', 'Confirm or stop the MirrorActu morning email.', DEFAULT_IMAGE, 'website', [], true)
+  if (first === 'account' && second) return page('Your account', 'Sign in to MirrorActu or finish setting up your account.', DEFAULT_IMAGE, 'website', [], true)
   const fixed = STATIC_PAGES[`/${first}`]
   if (fixed && !second) return page(fixed.title, fixed.description, DEFAULT_IMAGE, 'website', fixed.keywords, fixed.noindex)
   // The style desks' record pages (src/pages/StylePages.tsx): each sets its own title once its record is in.
@@ -59,6 +60,8 @@ export function metaFor(pathname: string, search = ''): PageMeta {
   if (first === 'beauty' && second === 'ingredient' && third) return page('A cosmetic ingredient', 'What a cosmetic ingredient is and what it does in a product, with its registry numbers, from Open Beauty Facts and Wikipedia.')
   if (first === 'beauty' && second === 'product' && third) return page('A product’s label', 'A cosmetic product’s ingredient list, in the order its label prints it, as recorded in Open Beauty Facts.', DEFAULT_IMAGE, 'website', [], true)
   if (second === 'object' && third && ['fashion', 'lifestyle', 'beauty'].includes(first)) return page('From the archive', 'An object from The Met’s Open Access collection, as the museum records it.')
+  // A club's page (src/pages/ClubPage.tsx): it sets its own title, and allows indexing, once the scoreboard confirms the club.
+  if (first === 'sport' && second === 'club' && third && pathname.split('/')[4]) return page(CLUB_PAGE.title, CLUB_PAGE.description, DEFAULT_IMAGE, 'website', [], true)
   const section = getCategory(first)
   if (section && !second) {
     const seo = SECTION_SEO[section.id]

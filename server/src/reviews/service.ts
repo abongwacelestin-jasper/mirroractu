@@ -7,7 +7,9 @@
  *  - A rating without words is published at once. Words go through the same first look as comments
  *    (comments/filter.ts): refused outright for words the guidelines never allow; held for a
  *    moderator for links, addresses, phone numbers, shouting, insults and the newsroom's own terms,
- *    and, as with comments, whenever the reader is not yet trusted. A held review is 'pending': only
+ *    and, only when pre-moderation is switched on (COMMENTS_PREMODERATION, as with comments),
+ *    whenever the reader is not yet trusted. Otherwise words the filter lets through are published at
+ *    once. A held review is 'pending': only
  *    its author sees it, and its rating is not counted until a moderator publishes it.
  *  - Only published reviews are counted, listed or cached. Readers' emails and account ids never
  *    leave the server: a review carries its own id and the display name its author chose, or null.
@@ -76,7 +78,8 @@ export function cleanInput(body: unknown): { ok: true; value: CleanInput } | { o
  *   - No words: published. There is nothing to moderate in a rating.
  *   - Words already public and unchanged (only the stars moved): stays published.
  *   - Already waiting: keeps waiting, as an edited comment does.
- *   - Otherwise the filter's reasons, and 'new_reader' until the reader is trusted.
+ *   - Otherwise the filter's reasons, and 'new_reader' when `trusted` is false (the caller passes true
+ *     for every reader unless pre-moderation is switched on).
  */
 export function decideStatus(p: { previous: Status | null; previousText: string; previousReasons?: string[]; text: string; filterReasons: string[]; trusted: boolean }): { status: Status; reasons: string[] } {
   if (p.previous === 'hidden') return { status: 'pending', reasons: ['was_hidden'] }
@@ -221,7 +224,7 @@ export async function saveReview(reader: Pick<Reader, 'id' | 'trust'>, input: Cl
   const check = input.text ? await checkComment(input.text) : { verdict: 'publish' as const, reasons: [] as string[] }
   if (check.verdict === 'reject') return { error: 'This review cannot be posted: it contains words our community guidelines do not allow.', status: 400, code: 'rejected' }
   const prev = await one<{ status: Status; text: string; hold_reasons: string[] }>('SELECT status, text, hold_reasons FROM platform_reviews WHERE reader_id = $1', [reader.id])
-  const { status, reasons } = decideStatus({ previous: prev?.status ?? null, previousText: prev?.text ?? '', previousReasons: prev?.hold_reasons, text: input.text, filterReasons: check.reasons, trusted: reader.trust === 'trusted' })
+  const { status, reasons } = decideStatus({ previous: prev?.status ?? null, previousText: prev?.text ?? '', previousReasons: prev?.hold_reasons, text: input.text, filterReasons: check.reasons, trusted: reader.trust === 'trusted' || !config.commentsPremoderation })
   await q(
     `INSERT INTO platform_reviews (reader_id, rating, aspects, text, country, status, hold_reasons) VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)
      ON CONFLICT (reader_id) DO UPDATE SET rating = EXCLUDED.rating, aspects = EXCLUDED.aspects, text = EXCLUDED.text, country = coalesce(EXCLUDED.country, platform_reviews.country),

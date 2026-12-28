@@ -30,7 +30,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
   const still = useReducedMotion()
   const anim = (i: number) => (still ? {} : { variants: reveal, custom: i, initial: 'hidden', whileInView: 'shown', viewport: { once: true, margin: '-40px' } })
   return (
-    <footer className="relative overflow-hidden border-t border-rule-dark bg-ink text-mirror">
+    <footer id="site-info" tabIndex={-1} className="relative overflow-hidden border-t border-rule-dark bg-ink text-mirror outline-none">
       {/* The house axis, drawn in as the footer arrives. */}
       <motion.i
         aria-hidden="true"
@@ -41,7 +41,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
         transition={{ duration: 0.9, ease: [0.23, 1, 0.32, 1] }}
       />
       <Container>
-        <div className="grid items-center gap-6 border-b border-rule-dark py-7 lg:grid-cols-[1fr_auto] lg:gap-10">
+        <div className="grid items-center gap-6 border-b border-rule-dark py-6 lg:grid-cols-[1fr_auto] lg:gap-10">
           <motion.div {...anim(0)} className="flex min-w-0 flex-col gap-x-6 gap-y-2 sm:flex-row sm:items-center">
             <Link to="/" aria-label="MirrorActu home" className="group whitespace-nowrap text-[38px] font-extrabold leading-none tracking-[-0.04em] text-white">
               <span translate="no">Mirror<b className="inline-block font-extrabold text-signal transition-transform duration-300 ease-out group-hover:-translate-y-0.5">Actu</b></span>
@@ -63,7 +63,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
 
         {/* What readers rate MirrorActu, once the API has reviews (nothing is drawn before). */}
         <ReviewStrip tone="dark" />
-        <div className={`py-1 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-7 sm:py-7 ${SEARCH_TOPICS.length > 0 ? 'lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]' : 'lg:grid-cols-[2fr_1fr_1fr_1fr]'}`}>
+        <div className={`py-1 sm:grid sm:grid-cols-3 sm:gap-x-8 sm:gap-y-6 sm:py-6 ${SEARCH_TOPICS.length > 0 ? 'lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]' : 'lg:grid-cols-[2fr_1fr_1fr_1fr]'}`}>
           <motion.div {...anim(2)}>
             <Column title="Sections" defaultOpen wide>
               {CATEGORIES.map((c) => <li key={c.id}><FootLink to={sectionPath(c.id)}>{c.name}</FootLink></li>)}
@@ -100,7 +100,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
               <li><FootLink to="/how-we-work#sources">Sources and attribution</FootLink></li>
               <li><FootLink to="/how-we-work#corrections">Corrections</FootLink></li>
               <li><FootButton onClick={() => openCorrection()}>Report a correction</FootButton></li>
-              <li><FootLink to="/how-we-work#ai">How we use AI</FootLink></li>
+              <li><FootLink to="/how-we-work#ai">Do we use AI?</FootLink></li>
               <li><FootLink to="/how-we-work#advertising">Advertising</FootLink></li>
             </Column>
           </motion.div>

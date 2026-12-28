@@ -21,7 +21,19 @@
  * twenty-five; a wrong one kept costs the desk its credibility. Fewer and right, not more and wrong.
  * Plain word lists, no scores and no model: every refusal can be read off this file.
  *
- * Other desks and the editions are not guarded: unknown desk, every item stays.
+ * A section of the outlet's own site decides too (`sections`), where a desk has one: a headline
+ * whose address is filed by its outlet under /entertainment/ or /bollywood/ is not a Travel story,
+ * whatever word its title has ("…After Kabini Safari Incident", at /entertainment-news/bollywood/).
+ *
+ * Two news desks have a lighter guard of their own (NEWS_GUARDS): no crime-and-death exclusion,
+ * since deaths in a storm are that desk's news.
+ *   Climate   fed by a search in titles for six terms, one of which, "drought", is also how the
+ *             sports pages say a team has not won lately ("…Amid Super Bowl Drought"). A title
+ *             stays when it names the subject in words that mean nothing else (climate, emissions,
+ *             extreme weather…), or has "drought" and no word of the sports pages.
+ *   Sport     fed by the index's sports category: only the outlet's own section can refuse
+ *             (a celebrity engagement at /entertainment/celebrity/).
+ * Every other desk and the editions are not guarded: unknown desk, every item stays.
  */
 
 type Guard = {
@@ -31,6 +43,32 @@ type Guard = {
   friends?: RegExp
   /** The desk's own false subjects, in the title or the description. */
   exclude?: RegExp
+  /** Sections of an outlet's own site whose stories are not this desk's: one whole folder of the address, never its last part (the article's own name). */
+  sections?: RegExp
+}
+
+/** A news desk's guard: no DISTRESS, SPORT or PROMO exclusion over the whole text. */
+type NewsGuard = {
+  /** Words that name the subject and mean nothing else in a headline. In the title, after `friends` are removed. */
+  topic?: RegExp
+  /** Words that name the subject only when the title has none of `weakUnless`. */
+  weak?: RegExp
+  weakUnless?: RegExp
+  friends?: RegExp
+  sections?: RegExp
+}
+
+/** The outlet files it under entertainment or celebrity news. */
+const SHOW_SECTIONS = /^(?:entertainment(?:-news)?|bollywood|hollywood|tollywood|celebrity|celebrities|celebs?|showbiz|gossip)$/
+/** …or under entertainment, celebrity or sport. */
+const SHOW_AND_SPORT_SECTIONS = /^(?:entertainment(?:-news)?|bollywood|hollywood|tollywood|celebrity|celebrities|celebs?|showbiz|gossip|sports?(?:-news)?|other-sports|cricket|football|soccer|nfl|nba)$/
+
+/** The folder of the address that `sections` refuses, or null: every part of the path but the last (the article's own name). */
+function sectionOf(url: string | null | undefined, sections: RegExp): string | null {
+  if (!url) return null
+  const parts = url.replace(/^https?:\/\/[^/?#]*/i, '').split(/[?#]/)[0].toLowerCase().split('/').filter(Boolean)
+  for (let i = 0; i < parts.length - 1; i++) if (sections.test(parts[i])) return parts[i]
+  return null
 }
 
 /** Whole words or phrases, any case. */
@@ -75,6 +113,7 @@ export const DESK_GUARDS: Record<string, Guard> = {
     friends: everyWord('tom cruise|cruise missiles?|cruise control|cruis(?:e|es|ed|ing) (?:past|to|into|through)|time[- ]travel\\w*|visa (?:inc|card|cards|stock|shares|earnings)|flights? of (?:fancy|stairs)'),
     // Visas as immigration politics, and Visa the payments company, are not travel.
     exclude: words('mastercard|deport\\w*|asylum|h-?1b|green cards?|migrants?|immigration (?:raid|raids|crackdown)'),
+    sections: SHOW_AND_SPORT_SECTIONS,
   },
   hotels: {
     // The plural, the trade's own words and its groups name the subject. A single "hotel" in a
@@ -83,6 +122,7 @@ export const DESK_GUARDS: Record<string, Guard> = {
       "hotels|hoteliers?|resorts?|hospitality|airbnb|marriott|hilton|hyatt|accor|radisson|ihg|ritz-?carlton|sheraton|kempinski|guesthouses?|safari lodges?|eco-?lodges?|bed and breakfasts?|where to stay|room rates|(?:luxury|boutique|new|budget|five-star|5-star|four-star|4-star|beachfront|historic|eco|design|flagship|landmark|heritage|grand) hotel|hotel (?:group|groups|chain|chains|brand|brands|opens|opening|openings|reopens|reopening|review|reviews|deal|deals|rooms|rates|prices|occupancy|bookings?|industry|sector|market|operator|operators|guests|stays?|developer|development|portfolio|investment|awards?|expansion|giant|owner|owners|revenue|demand|suites?|spa)"
     ),
     friends: everyWord('paris hilton|perez hilton|last resort|resort(?:s|ed|ing)? to|hotel (?:california|rwanda|transylvania|quarantine)'),
+    sections: SHOW_AND_SPORT_SECTIONS,
   },
   lifestyle: {
     topic: words(
@@ -119,8 +159,28 @@ export const DESK_GUARDS: Record<string, Guard> = {
   },
 }
 
-/** The desks the guard covers. */
+/** The living desks: the desks the full guard covers. */
 export const GUARDED_DESKS = Object.keys(DESK_GUARDS)
+
+export const NEWS_GUARDS: Record<string, NewsGuard> = {
+  climate: {
+    topic: words(
+      "climate|global (?:warming|heating)|warming (?:planet|world|climate|oceans?|seas?)|emissions?|carbon|net[- ]zero|greenhouse|extreme weather|renewables?|renewable energy|clean energy|fossil fuels?|decarboni[sz]\\w*|heat ?waves?|sea[- ]levels?|cop\\d\\d"
+    ),
+    weak: words('droughts?|drought-\\w+'),
+    // Any word of the sports pages in the title: there a drought is a run without a win.
+    weakUnless: SPORT,
+    // …and the commonest such phrases, also outside sport ("box office drought", "IPO drought").
+    friends: everyWord(
+      '(?:super bowl|title|trophy|silverware|goal|goalscoring|scoring|play-?off|postseason|championship|win|winless|medal|touchdown|home run|wicket|cup|major|grand slam|oscar|emmy|grammy|box office|hit|sales|ipo|funding|deal|podium|victory)s? droughts?|droughts? (?:of|without) (?:goals|wins|titles|trophies|runs|hits|medals)|\\d+[- ](?:game|match|race|start|inning|fight|tournament)s?[- ]droughts?'
+    ),
+    sections: SHOW_AND_SPORT_SECTIONS,
+  },
+  sport: { sections: SHOW_SECTIONS },
+}
+
+/** Every desk with a guard of either kind: what is put through it when stored, served, and as the server starts. */
+export const ALL_GUARDED_DESKS = [...GUARDED_DESKS, ...Object.keys(NEWS_GUARDS)]
 
 const tidy = (s: string | null | undefined) =>
   String(s ?? '')
@@ -134,22 +194,38 @@ const tidy = (s: string | null | undefined) =>
 export type Verdict = { ok: boolean; why: 'unguarded' | 'on-topic' | 'excluded' | 'off-topic'; term?: string }
 
 /** May this headline be on this desk, and if not, why (the word that decided it). See the rule at the top. */
-export function deskVerdict(desk: string | null | undefined, item: { title: string; description?: string | null }): Verdict {
+export function deskVerdict(desk: string | null | undefined, item: GuardedItem): Verdict {
   const guard = desk ? DESK_GUARDS[desk] : undefined
-  if (!guard) return { ok: true, why: 'unguarded' }
+  if (!guard) return desk && NEWS_GUARDS[desk] ? newsVerdict(NEWS_GUARDS[desk], item) : { ok: true, why: 'unguarded' }
   const title = tidy(item.title)
   const text = `${title} . ${tidy(item.description)}`
   for (const rule of [DISTRESS, SPORT, PROMO, guard.exclude]) {
     const hit = rule?.exec(text)
     if (hit) return { ok: false, why: 'excluded', term: hit[0].toLowerCase() }
   }
+  const section = guard.sections ? sectionOf(item.url, guard.sections) : null
+  if (section) return { ok: false, why: 'excluded', term: `/${section}/` }
   const hit = guard.topic.exec(guard.friends ? title.replace(guard.friends, ' ') : title)
   return hit ? { ok: true, why: 'on-topic', term: hit[0].toLowerCase() } : { ok: false, why: 'off-topic' }
 }
 
-export const deskAccepts = (desk: string | null | undefined, item: { title: string; description?: string | null }) => deskVerdict(desk, item).ok
+/** A news desk's verdict (NEWS_GUARDS): the outlet's own section first, then the title's words. */
+function newsVerdict(guard: NewsGuard, item: GuardedItem): Verdict {
+  const section = guard.sections ? sectionOf(item.url, guard.sections) : null
+  if (section) return { ok: false, why: 'excluded', term: `/${section}/` }
+  if (!guard.topic && !guard.weak) return { ok: true, why: 'on-topic' }
+  const whole = tidy(item.title)
+  const title = guard.friends ? whole.replace(guard.friends, ' ') : whole
+  const hit = guard.topic?.exec(title) ?? (guard.weak && !guard.weakUnless?.test(whole) ? guard.weak.exec(title) : null)
+  return hit ? { ok: true, why: 'on-topic', term: hit[0].toLowerCase() } : { ok: false, why: 'off-topic' }
+}
+
+/** What the guard reads of a headline. `url`: the article's address, for the outlet's own section; without it that rule is skipped. */
+export type GuardedItem = { title: string; description?: string | null; url?: string | null }
+
+export const deskAccepts = (desk: string | null | undefined, item: GuardedItem) => deskVerdict(desk, item).ok
 
 /** A desk's items without those the guard refuses. Any other desk, or none: unchanged. */
-export function guardItems<T extends { title: string; description?: string | null }>(desk: string | null | undefined, items: T[]): T[] {
-  return desk && DESK_GUARDS[desk] ? items.filter((i) => deskAccepts(desk, i)) : items
+export function guardItems<T extends GuardedItem>(desk: string | null | undefined, items: T[]): T[] {
+  return desk && (DESK_GUARDS[desk] || NEWS_GUARDS[desk]) ? items.filter((i) => deskAccepts(desk, i)) : items
 }

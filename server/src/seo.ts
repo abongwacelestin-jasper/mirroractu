@@ -15,10 +15,11 @@ import { getCountry } from '../../src/data/geo'
 import { MEDIA_LIST } from '../../src/data/media.generated'
 import { ADVERTISERS, OFFER_CATEGORIES } from '../../src/data/offers'
 import { stylePage } from './style/seo'
+import { sportBoard } from './sport/board'
 import { MIN_FOR_STRUCTURED_DATA, type ReviewSummary, summary as reviewSummary } from './reviews/service'
 import { LIVING_DESKS } from '../../src/data/desks'
 import { videoListed } from './video/engine'
-import { DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
+import { clubSeo, clubSlug, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
 import { cached } from './cache'
 import { config } from './config'
 import { one, q } from './db'
@@ -187,7 +188,8 @@ async function describe(raw: string): Promise<Page> {
               publisher: { '@id': `${siteUrl()}/#organization` },
               potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${siteUrl()}/search?q={search_term_string}` }, 'query-input': 'required name=search_term_string' },
             },
-            { ...itemList(latest), name: 'Latest stories' },
+            // Only our own stories are listed, and only when there are some: an empty list says nothing.
+            ...(latest.length ? [{ ...itemList(latest), name: 'Latest stories' }] : []),
           ],
         },
       ],
@@ -305,6 +307,7 @@ async function describe(raw: string): Promise<Page> {
 
   /* Pages that are private to a reader or that repeat other pages */
   if (first === 'newsletter' && second) return { ...base, seo: { title: 'Your morning email', description: 'Confirm or stop the MirrorActu morning email.', keywords: [], noindex: true }, crumbs: [], jsonld: [], content: { h1: 'Your morning email' } }
+  if (first === 'account' && second) return { ...base, seo: { title: 'Your account', description: 'Sign in to MirrorActu or finish setting up your account.', keywords: [], noindex: true }, crumbs: [], jsonld: [], content: { h1: 'Your account' } }
   if (first === 'search' && !second) {
     const seo = { ...STATIC_PAGES['/search'], noindex: raw.includes('?') }
     return { ...base, seo, crumbs: [['Home', '/'], ['Search', '/search']], jsonld: [], content: { h1: seo.title, lead: seo.description, links: [['Sections', sectionLinks]] } }
@@ -323,6 +326,30 @@ async function describe(raw: string): Promise<Page> {
     return { ...base, seo: fixed, crumbs, jsonld: fixed.noindex ? [] : [webPage(fixed, path, latest.length ? { mainEntity: itemList(latest) } : first === 'how-we-work' ? { about: { '@id': `${siteUrl()}/#organization` } } : {}), breadcrumbs(crumbs), ...(rating ? [rating] : [])], content: { h1: fixed.title, lead: fixed.description, links: [...(latest.length ? ([['Stories we are following', storyLinks(latest)]] as [string, Link[]][]) : []), ['Sections', sectionLinks]] } }
   }
 
+  /* A club's page on the sport desk (/sport/club/<competition>/<club>): our own page, worked out from
+     league data, so indexable with itself as canonical, but only for a club the stored table lists.
+     Any other name at this address is "not found" and stays out of search results. Not in the sitemap. */
+  if (first === 'sport' && second === 'club') {
+    if (!third || !fourth || path.split('/').length !== 5) return notFound()
+    const board = await sportBoard().catch(() => null)
+    const comp = board?.competitions.find((c) => clubSlug(c.name) === third)
+    const row = comp?.table.rows.find((r) => clubSlug(r.team) === fourth)
+    if (!comp || !row) return notFound()
+    const seo = clubSeo(row.team, comp.name, comp.source)
+    const crumbs: Crumb[] = [['Home', '/'], ['Sport news', '/sport'], [row.team, path]]
+    const rate = comp.sport === 'basketball' || comp.sport === 'american-football' || comp.sport === 'baseball'
+    const group = row.group ? comp.table.rows.filter((r) => r.group === row.group) : comp.table.rows
+    const stands = `${row.team} stand ${row.pos} of ${group.length} in the ${comp.name}${row.group ? ` (${row.group})` : ''}${comp.table.computed ? ', in a table worked out from results' : ''}: ${rate ? `won ${row.w}, lost ${row.l}` : `${row.pts} points from ${row.p} games, won ${row.w}, drawn ${row.d}, lost ${row.l}, goals ${row.gf}–${row.ga}`}.`
+    const others: Link[] = group.filter((r) => r.team !== row.team).map((r) => ({ h: r.team, url: `/sport/club/${third}/${clubSlug(r.team)}` }))
+    return {
+      ...base,
+      seo,
+      crumbs,
+      jsonld: [{ ...webPage(seo, path), ...(comp.table.fetchedAt ? { dateModified: comp.table.fetchedAt } : {}), about: { '@type': 'SportsTeam', name: row.team } }, breadcrumbs(crumbs)],
+      content: { h1: seo.title, lead: seo.description, paras: [[`The ${comp.name} table`, `${stands} Data: ${comp.credit.name}${comp.table.fetchedAt ? `, table updated ${comp.table.fetchedAt.slice(0, 10)}` : ''}.`]], links: [[`Other ${comp.name} ${comp.sport === 'football' ? 'clubs' : 'teams'}`, others], ['Sections', sectionLinks]] },
+    }
+  }
+
   /* The style desks' record pages: an ingredient, the ingredient list, a product, a museum object (style/seo.ts) */
   const styled = await stylePage(first, second, third, fourth).catch(() => null)
   if (styled) return styled === 'none' ? notFound() : { ...base, ...styled, jsonld: styled.seo.noindex ? [] : [webPage(styled.seo, path), breadcrumbs(styled.crumbs)] }
@@ -339,7 +366,7 @@ async function describe(raw: string): Promise<Page> {
       seo: { ...seo, keywords: [...seo.keywords, ...topical] },
       image: rows[0] && storyImage(rows[0]) ? { url: abs(storyImage(rows[0])!.src), alt: storyImage(rows[0])!.alt } : defaultImage(),
       crumbs,
-      jsonld: [{ ...webPage(seo, path), '@type': 'CollectionPage', mainEntity: itemList(rows) }, breadcrumbs(crumbs)],
+      jsonld: [{ ...webPage(seo, path), '@type': 'CollectionPage', ...(rows.length ? { mainEntity: itemList(rows) } : {}) }, breadcrumbs(crumbs)],
       content: { h1: seo.title, lead: seo.description, links: [[`Latest ${section.name} stories`, storyLinks(rows)], [`${WEB_LABEL.replace('headlines', `${section.name} headlines`)}`, web.links], ['Other sections', sectionLinks.filter((l) => l.url !== path)]] },
     }
   }
@@ -460,6 +487,15 @@ export async function bodyHtml(raw: string): Promise<string> {
 
 /* ---------- robots.txt, sitemaps, feed ---------- */
 
+/**
+ * The API's read-only answers that a page needs to draw itself. Search engines that run scripts
+ * (Google, Bing) fetch them while rendering, and obey robots.txt when they do: with all of /api/
+ * closed the page they render has no edition and no headlines. Every /api/ response carries
+ * "X-Robots-Tag: noindex" (deploy/nginx.site.conf.template), so none of these turns up as a
+ * search result. Searches and anything a reader writes or owns stay closed.
+ */
+const RENDER_API = ['bootstrap', 'timeline', 'headlines', 'trends', 'web-trends', 'polls/current', 'sport', 'video', 'style', 'reviews/summary']
+
 export function robotsTxt() {
   return [
     '# MirrorActu. News pages are open to every search engine.',
@@ -467,7 +503,14 @@ export function robotsTxt() {
     'Allow: /',
     '# Not pages: the API, and pages private to one reader.',
     'Disallow: /api/',
+    '# Read-only data the pages are drawn from, so a search engine that runs scripts sees the page as readers do.',
+    ...RENDER_API.map((p) => `Allow: /api/v1/${p}`),
+    'Disallow: /api/v1/headlines/search',
+    // One headline's own data: its pages are not indexed, and reading one can make us fetch the outlet's page (a daily budget).
+    'Disallow: /api/v1/headlines/item/',
     'Disallow: /saved',
+    'Disallow: /account',
+    'Disallow: /admin',
     'Disallow: /newsletter/',
     'Disallow: /search?',
     '',

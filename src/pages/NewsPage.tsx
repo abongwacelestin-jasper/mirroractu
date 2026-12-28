@@ -2,17 +2,19 @@ import { headExtra } from '@/lib/head'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { safeHref } from '@/lib/url'
 import { ArrowUpRight, Lock, Play } from 'lucide-react'
+import { countOpen, openCounted, useAffinity } from '@/lib/affinity'
 import { Link, useParams } from 'react-router-dom'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { twMerge } from 'tailwind-merge'
 
-import { Credit, HeadlineImage, HeadlineRow, OtherMark, OutletIcon } from '@/components/feed/Headlines'
+import { Credit, HeadlineImage, OtherMark, OutletIcon } from '@/components/feed/Headlines'
+import { MoreToRead } from '@/components/feed/MoreToRead'
 import { TrendingList } from '@/components/feed/WebTrends'
 import { PulseList } from '@/components/live/Pulse'
 import { OursMark } from '@/components/story/StoryParts'
 import { StickyRail } from '@/components/layout/StickyRail'
-import { Container, Hl, MonoDate, TextLink } from '@/components/ui'
+import { Container, Hl, MonoDate } from '@/components/ui'
 import { CategoryId, getCategory, isFresh, newestFirst, sectionPath, STORIES, storyDate, storyPath } from '@/data'
 import { getCountry } from '@/data/geo'
 import { ago } from '@/live/webTrends'
@@ -23,7 +25,9 @@ import { MostDiscussed } from '@/components/comments/Discussions'
 import { CiteDialog, Coins } from '@/components/news/CiteDialog'
 import { NewsActionBar, ReportDialog, usePageListen } from '@/components/news/NewsActions'
 import { trackOf } from '@/live/listen'
-import { AtAGlance, BackgroundSection, CoverageTimeline, Fact, MostLiked, SectionHead, WhyNow } from '@/components/news/NewsSections'
+import { Insights } from '@/components/news/Insights'
+import { MostLiked } from '@/components/news/NewsSections'
+import { Suggestions } from '@/components/news/Suggestions'
 import { SITE_ORIGIN, ShareSheet, shareOrOpen } from '@/components/news/ShareSheet'
 import { Work, parseName } from '@/lib/cite'
 import { useTextSize } from '@/lib/store'
@@ -44,14 +48,8 @@ const shortTime = (iso: string) => {
     return iso
   }
 }
-const languageName = (code: string | null) => {
-  if (!code) return null
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code.split('-')[0]) ?? code
-  } catch {
-    return code
-  }
-}
+/** Some publishers list an author's page address beside the name ("/author/ians/"): that is not a name. */
+const named = (authors: string[] | undefined) => (authors ?? []).filter((a) => !/^(\/|https?:|www\.)/i.test(a.trim()))
 const domainOf = (url: string | null) => {
   try {
     return url ? new URL(url).hostname.replace(/^www\./, '') : null
@@ -69,22 +67,28 @@ const domainOf = (url: string | null) => {
  *     the opening of its report when the feed carries one (quoted, credited, capped by the API:
  *     server/src/headlines/lists.ts, excerptOf) and, directly under it, a clear button to the
  *     full story at the outlet, with a paywall notice when the outlet declares one;
- *   - At a glance: outlet, bylines, times, section, read time, language, country, desk, tags,
- *     when we found it and how many outlets report it (the publisher's own metadata, read from
- *     its page's <head> by the API: server/src/headlines/publisher.ts);
- *   - Why this is in the news: matching searches and Wikipedia reading, and the country's live
- *     figures when relevant; Coverage: the same story across outlets as a timeline;
- *   - Background: Wikipedia's summaries (CC BY-SA 4.0) of the country and names in the headline;
+ *   - Insights, one panel under the outlet's words (components/news/Insights): the story across
+ *     outlets (how many, who was first and newest, on a time line, their languages and countries);
+ *     whether it is trending (matching searches and Wikipedia reading, where, and the article's
+ *     daily readers; the country's live figures when relevant); the article itself, from the
+ *     publisher's own metadata (byline, section, times, length, access, tags: read from its
+ *     page's <head> by the API, server/src/headlines/publisher.ts); readers' response here; and
+ *     background from Wikipedia (CC BY-SA 4.0). Counts, times and sources only: nothing is
+ *     written about the story that the outlet or the source did not publish;
  *   - actions: like/dislike (counted), save, share (with a QR code), listen, cite (the original
  *     article), follow, hide the outlet, report a problem;
  *   - Discussion: MirrorActu readers' threaded comments on the outlet's report, moderated like
- *     comments on our stories (components/comments). Never in the server-rendered copy.
+ *     comments on our stories (components/comments). Never in the server-rendered copy;
+ *   - You may also be interested in (components/news/Suggestions): the same story at other
+ *     outlets, then the same desk, the same country and the desk this reader reads most, as
+ *     picture cards, each group with its reason; then the endless feed, without any of those.
  * Labelled as not our reporting; search engines are told not to index it and that the outlet's
  * page is the original (server/src/seo.ts writes the same for the first load).
  */
 export function NewsPage() {
   const { itemId } = useParams()
   const data = useHeadlineItem(itemId)
+  const affinity = useAffinity()
   const details = useHeadlineDetails(itemId)
   const [size] = useTextSize()
   const [shareOpen, setShareOpen] = useState(false)
@@ -94,6 +98,8 @@ export function NewsPage() {
   const [discussion, setDiscussion] = useState<number | null>(null)
   const sentinel = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
+  /** The headlines the suggestions show, so the endless feed at the foot leaves them out. */
+  const [suggested, setSuggested] = useState<string[]>([])
   const meta = details?.publisher.status === 'ok' ? details.publisher : null
   const summary = details?.publisher.description ?? data?.item.description ?? null
   // What Listen reads: the headline, the outlet, then the article in full where the outlet allows it, otherwise the summary and excerpt.
@@ -105,7 +111,7 @@ export function NewsPage() {
     return {
       id: `news-${data.item.id}`,
       title: data.item.title,
-      authors: meta?.authors.length ? meta.authors.map(parseName) : [{ literal: outlet }],
+      authors: named(meta?.authors).length ? named(meta?.authors).map(parseName) : [{ literal: outlet }],
       site: meta?.siteName ?? outlet,
       publisher: outlet,
       published: data.item.publishedAt ?? meta?.publishedAt ?? null,
@@ -121,7 +127,14 @@ export function NewsPage() {
   // The masthead's desks: this headline is no longer new on its desks, and they count as a little more used (kept in this browser only).
   const openedId = data?.item.id
   useEffect(() => {
-    if (data) noteHeadlineOpened(data.item.id, data.desks)
+    if (!data) return
+    noteHeadlineOpened(data.item.id, data.desks)
+    // Reading a headline teaches the reader's interests (its desks, its outlet) wherever they came from,
+    // so "Because you often read…" and For you work for readers who never open For you. Once per headline per visit.
+    if (!openCounted(data.item.id)) {
+      countOpen(data.item.id)
+      affinity.note('open', data.desks, data.item.source.name)
+    }
   }, [openedId])
 
   // The outlet's article is the original: say so to search engines that run scripts, while this page is open.
@@ -176,27 +189,11 @@ export function NewsPage() {
   const liveKinds: ('fx' | 'weather' | 'sport' | 'trend')[] =
     deskId === 'business' ? ['fx'] : deskId === 'sport' ? ['sport'] : deskId === 'climate' ? ['weather'] : deskId === 'africa' ? ['fx', 'weather'] : ['weather', 'fx']
   const published = item.publishedAt ? fullTime(item.publishedAt) : null
-  const byline = meta?.authors.length ? meta.authors.join(', ').replace(/, ([^,]*)$/, ' and $1') : null
-  const outlets = new Set([item, ...coverage].map((h) => h.source.name ?? h.url)).size
-  const updated = meta?.modifiedAt && item.publishedAt && new Date(meta.modifiedAt).getTime() - new Date(item.publishedAt).getTime() > 10 * 60000 ? meta.modifiedAt : null
+  const authors = named(meta?.authors)
+  const byline = authors.length ? authors.join(', ').replace(/, ([^,]*)$/, ' and $1') : null
   // Some publishers put their publishing system's own fields in the keywords ("content-type: Default",
   // "contentId: 69be…"): those are not tags a reader can use, so they are left out, as are very long ones.
   const tags = (meta?.keywords ?? []).filter((k) => k.length <= 40 && !/^[\w-]+\s*:/.test(k) && !/[0-9a-f]{8}-[0-9a-f]{4}/i.test(k) && !/(…|\.\.\.)$/.test(k))
-  const facts: Fact[] = [
-    { term: 'Outlet', value: <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5"><OutletIcon h={item} size={14} /><span translate="no">{meta?.siteName ?? outlet}</span>{domain && <a href={safeHref(item.source.url) ?? item.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 break-all font-normal text-muted underline-offset-2 hover:underline" translate="no">{domain}</a>}</span> },
-    { term: 'Byline', value: byline ? <span translate="no">{byline}</span> : <span className="font-normal text-muted">{details === undefined ? 'Looking…' : 'Not given'}</span> },
-    ...(item.publishedAt ? [{ term: 'Published', value: <time dateTime={item.publishedAt} title={published ?? undefined}>{shortTime(item.publishedAt)}</time> }] : []),
-    ...(updated ? [{ term: 'Updated', value: <time dateTime={updated} title={fullTime(updated)}>{shortTime(updated)}</time> }] : []),
-    ...(meta?.section ? [{ term: 'Section', value: <span translate="no">{meta.section}</span> }] : []),
-    ...(meta?.readMinutes ? [{ term: 'Read time', value: `About ${meta.readMinutes} min at ${outlet}` }] : []),
-    ...(item.lang ? [{ term: 'Language', value: languageName(meta?.lang ?? item.lang) }] : []),
-    ...(place ? [{ term: 'Country', value: place.name }] : []),
-    ...(desks.length ? [{ term: 'Desk', value: <span className="flex flex-wrap gap-x-3">{desks.map((c) => <Link key={c.id} to={sectionPath(c.id as CategoryId)} className="underline decoration-signal decoration-2 underline-offset-[3px]">{c.name}</Link>)}</span> }] : []),
-    ...(meta?.paywalled ? [{ term: 'Access', value: `Paywalled at ${outlet}`, tone: 'signal' as const }] : []),
-    ...(tags.length ? [{ term: 'Tags', value: <span className="font-normal" translate="no">{tags.slice(0, 6).join(', ')}</span> }] : []),
-    { term: 'Found on MirrorActu', value: <span>Via {data.credit.name}, <time dateTime={item.firstSeen}>{ago(item.firstSeen)}</time></span> },
-    { term: 'Coverage', value: outlets > 1 ? `${outlets} outlets reporting this` : 'Only this outlet so far' },
-  ]
   const share = () => shareOrOpen(item.title, `/news/${item.id}`, () => setShareOpen(true))
   // The opening of the outlet's report, cut short by the API. When it opens with the summary's own
   // words (many outlets' summary is their first sentence), the summary is not shown twice.
@@ -207,10 +204,11 @@ export function NewsPage() {
   const excerpt = body ? null : data.item.excerpt?.trim() || null
   const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const excerptCovers = !!(body ?? excerpt) && !!summary && flat(body ?? excerpt ?? '').includes(flat(summary.replace(/…$/, '')).slice(0, 90))
-  const glanceNote = `From ${outlet}’s page`
-  const glanceFooter = <button type="button" onClick={() => setCiteOpen(true)} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[3px]">Cite the original article</button>
+  // What this page already lists (the headline itself, the outlets on the coverage line, the suggestions): left out of the endless feed at its foot.
+  const shownIds = [...new Set([item.id, ...coverage.map((h) => h.id), ...suggested])]
 
   return (
+    <>
     <article>
       {/* The outlet's headline, set as ours would be, with who published it and when, on the stage. */}
       <header className="bg-ink text-white">
@@ -324,8 +322,8 @@ export function NewsPage() {
         </Container>
       </div>
 
-      <Container className="pb-12 pt-6 lg:pb-16 lg:pt-7">
-        <div className="grid gap-9 lg:grid-cols-12 lg:gap-x-10">
+      <Container className="pb-8 pt-5 lg:pb-10 lg:pt-6">
+        <div className="grid gap-7 lg:grid-cols-12 lg:gap-x-10">
           <div className="min-w-0 lg:col-span-8">
             {/* Not ours, and what the outlet says: one block, the disclosure first. */}
             <section aria-labelledby="outlet-says" className="overflow-hidden rounded-[var(--radius-media)] border border-rule">
@@ -417,53 +415,46 @@ export function NewsPage() {
               </div>
             </section>
 
-            {/* Phones and tablets: the facts come straight after the summary. */}
-            <AtAGlance id="glance-inline" facts={facts} note={glanceNote} footer={glanceFooter} className="mt-6 lg:hidden" />
-            {details === undefined && <p className="mt-3 flex items-center gap-2 text-[12.5px] text-muted"><span className="size-2 animate-pulse rounded-full bg-signal" aria-hidden="true" /> Reading {outlet}’s page for its byline and details…</p>}
-
-            {details && (
-              <div className="mt-8 empty:hidden">
-                <WhyNow signals={details.signals} title={item.title} country={item.country ?? data.from.country} desk={desk?.id ?? null} />
-              </div>
-            )}
-
-            {coverage.length > 0 && (
-              <div data-reveal className="mt-8">
-                <CoverageTimeline current={item} others={coverage} />
-              </div>
-            )}
-
-            {details && details.background.length > 0 && (
-              <div data-reveal className="mt-8">
-                <BackgroundSection items={details.background} />
-              </div>
-            )}
+            {/* What the data says about this report: across outlets, trending, the article, readers, background. */}
+            <Insights
+              className="mt-5"
+              item={item}
+              outlet={outlet}
+              domain={domain}
+              coverage={coverage}
+              details={details}
+              byline={byline}
+              tags={tags}
+              desks={desks.map((c) => ({ id: c.id, name: c.name }))}
+              place={place ? { code: place.code, name: place.name } : null}
+              listCountry={data.from.country}
+              credit={data.credit}
+              comments={discussion}
+              onCite={() => setCiteOpen(true)}
+            />
 
             {/* MirrorActu readers' discussion of the outlet's report (components/comments). */}
             <Comments key={item.id} target={{ kind: 'headline', id: item.id, outlet }} onTotal={setDiscussion} />
 
-            {related.length > 0 && (
-              <section aria-labelledby="related" data-reveal className="mt-8">
-                <SectionHead id="related" title={`More from ${desk ? desk.name : from.name}`} action={desk && <TextLink to={sectionPath(desk.id as CategoryId)} className="text-[13.5px]">All {desk.name}</TextLink>} />
-                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8">{related.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
-              </section>
-            )}
-
-            {fromCountry.length > 0 && place && (
-              <section aria-labelledby="country" data-reveal className="mt-8">
-                <SectionHead id="country" title={`More from ${place.name}`} />
-                <ul className="mt-2 grid md:grid-cols-2 md:gap-x-8">{fromCountry.map((h) => <HeadlineRow key={h.id} h={h} thumb dense />)}</ul>
-              </section>
-            )}
+            {/* What to read next, chosen from this article and this reader: each group says why it is there. */}
+            <Suggestions
+              key={`s-${item.id}`}
+              className="mt-8"
+              current={item}
+              desk={desk ? { id: desk.id, name: desk.name } : null}
+              place={place ? { code: place.code, name: place.name } : null}
+              coverage={coverage}
+              related={related}
+              country={fromCountry}
+              onShown={setSuggested}
+            />
 
             <Credit list={{ credit: data.credit, fetchedAt: null, stale: false }} className="mt-6" />
           </div>
 
           <aside className="min-w-0 lg:col-span-4 lg:border-l lg:border-rule lg:pl-8">
             {/* Follows the scroll: sticks under the masthead and the action bar, or scrolls until its foot shows. */}
-            <StickyRail offset={124} className="[&>*]:mb-8">
-              <AtAGlance facts={facts} note={glanceNote} footer={glanceFooter} className="max-lg:hidden" />
-
+            <StickyRail offset={124} className="[&>*]:mb-6">
               <MostLiked exclude={item.id} />
               <MostDiscussed exclude={item.id} />
 
@@ -496,6 +487,9 @@ export function NewsPage() {
       {work && <CiteDialog open={citeOpen} onClose={() => setCiteOpen(false)} work={work} origin={{ outlet, viaUrl: `${SITE_ORIGIN}/news/${item.id}` }} />}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={item.id} title={item.title} />
     </article>
+    {/* The foot of the page does not end: the newest headlines, without the ones this page already lists. Asked for only as the reader nears it. */}
+    <MoreToRead key={item.id} id={`news-${item.id}`} exclude={shownIds} />
+    </>
   )
 }
 

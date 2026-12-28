@@ -4,17 +4,20 @@
  * today and next across every competition; and the sport news as a magazine grid. Everything is
  * live from the board (pushed as it changes) and from the desk's headlines; nothing new is fetched.
  */
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { FormChips, LiveDot, Score, justChanged, kickoffLabel, matchLabel } from './live'
 import { TeamBadge, crestOf, teamShort } from './TeamBadge'
-import { Credit, HeadlineCard, HeadlineRow, NotOurs } from '@/components/feed/Headlines'
+import { Credit, HeadlineCard, HeadlineDays, LoadMore, NotOurs } from '@/components/feed/Headlines'
 import { TopHeadline } from '@/components/layout/DeskHeader'
 import { SportCredit, SportFreshness } from '@/components/live/LiveHub'
 import { Container } from '@/components/ui'
-import { Headline, HeadlineList } from '@/live/headlines'
+import { Headline, HeadlineList, withoutHidden } from '@/live/headlines'
+import { useDeskMore } from '@/live/timeline'
+import { useEdition } from '@/lib/edition'
+import { useHiddenOutlets } from '@/lib/store'
 import { Competition, Match, byWinRate, hasScore, inPlay, useSport, useTick, startWord } from '@/live/sport'
 import { Outcome, useSportAnalytics } from '@/live/sportStats'
 import { ago } from '@/live/webTrends'
@@ -329,48 +332,54 @@ export function MatchStrip() {
  * Other outlets' sport headlines as a magazine: a feature, four cards, then a dense list. The
  * newest is in the hero above, so this starts from the second. Labelled as not our reporting.
  */
+const SPORT_COLS = 'md:grid-cols-2 md:gap-x-8 xl:grid-cols-3'
+
 export function SportNews({ list, skip = 1 }: { list: HeadlineList; skip?: number }) {
-  const [shown, setShown] = useState(16)
-  const items = list.items.slice(skip)
+  const [edition] = useEdition()
+  const [hidden] = useHiddenOutlets()
+  // Past the list the page opened with, the desk's older headlines, a page at a time (as on the other desks).
+  const further = useDeskMore('sport', edition.code, list.items)
+  const hiddenKey = hidden.join('|')
+  const items = useMemo(() => [...list.items.slice(skip), ...withoutHidden(further.items, hidden)], [list.items, skip, further.items, hiddenKey])
+  // The tables and fixtures follow this block, so it fills by itself only twice; after that the reader asks.
+  const asked = useRef(0)
+  const more = useCallback(() => {
+    asked.current++
+    further.load()
+  }, [further.load])
   if (!items.length) return null
   const [feature, ...rest] = items
   const cards = rest.slice(0, 4)
-  const rows = rest.slice(4, shown)
+  const rows = rest.slice(4)
   return (
-    <section id="desk-feed" aria-labelledby="sport-news" className="-mx-[18px] my-8 bg-white px-[18px] py-9 sm:-mx-6 sm:px-6 lg:-mx-10 lg:my-10 lg:px-10 lg:py-12">
+    <section id="desk-feed" aria-labelledby="sport-news" className="-mx-[18px] my-6 bg-white px-[18px] py-7 sm:-mx-6 sm:px-6 lg:-mx-10 lg:my-8 lg:px-10 lg:py-9">
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <div>
           <span aria-hidden="true" className="mb-3 block h-[3px] w-10 bg-ink" />
           <h2 id="sport-news" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Sport news</h2>
           <p className="mt-1.5 text-[12.5px] text-muted tabular-nums">
-            {list.items.length} headlines, newest first{list.fetchedAt ? `. Updated ${ago(list.fetchedAt)}` : ''}
+            {items.length + skip} headlines, newest first{list.fetchedAt ? `. Updated ${ago(list.fetchedAt)}` : ''}
             {list.stale && <b className="ml-1 text-ink">May be out of date</b>}
           </p>
         </div>
         <NotOurs small className="max-w-[52ch]" />
       </div>
 
-      <div className="mt-7 grid gap-x-7 gap-y-9 lg:grid-cols-12">
+      <div className="mt-6 grid gap-x-7 gap-y-7 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-6">
           <HeadlineCard h={feature} size="feature" />
         </div>
         {cards.length > 0 && (
-          <div className="grid min-w-0 gap-x-6 gap-y-8 sm:grid-cols-2 lg:col-span-6">
+          <div className="grid min-w-0 gap-x-6 gap-y-6 sm:grid-cols-2 lg:col-span-6">
             {cards.map((h) => <HeadlineCard key={h.id} h={h} />)}
           </div>
         )}
       </div>
 
-      {rows.length > 0 && (
-        <ul className="mt-10 grid border-t border-ink md:grid-cols-2 md:gap-x-8 xl:grid-cols-3">
-          {rows.map((h) => <HeadlineRow key={h.id} h={h} thumb />)}
-        </ul>
-      )}
-      {rest.length > shown && (
-        <button type="button" onClick={() => setShown(shown + 12)} className="mt-6 rounded-full border border-rule-strong px-5 py-2.5 text-[15px] font-semibold transition-colors hover:border-ink hover:bg-ink hover:text-white">
-          Show more sport headlines
-        </button>
-      )}
+      <HeadlineDays items={rows} cols={SPORT_COLS} className="mt-2" />
+      <LoadMore more={further.more} loading={further.loading} auto={asked.current < 2 && !further.failed} onMore={more} cols={SPORT_COLS} label={further.failed ? 'Try again' : 'Show more sport headlines'}>
+        {rows.length > 0 && <p className="mt-5 border-t-2 border-ink pt-3 text-[15px] font-semibold text-ink">That is every Sport headline we hold, back to the oldest.</p>}
+      </LoadMore>
       <Credit list={list} />
     </section>
   )

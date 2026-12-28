@@ -93,7 +93,7 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: () => 
       <h2 className="mt-5 font-serif text-[40px] font-normal leading-none sm:text-[46px]">
         Make MirrorActu <span className="text-mirror">yours.</span>
       </h2>
-      <p className="mt-3 text-mirror-light">Pick the desks you care about. Their stories lead your feed, and you can change them any time.</p>
+      <p className="mt-3 text-mirror-light">Pick the desks you care about. Their newest headlines get a block of their own on your front page and move up in For you. You can change them any time.</p>
       <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {CATEGORIES.map((c) => {
           const on = follows.includes(c.id)

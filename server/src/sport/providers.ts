@@ -26,9 +26,16 @@ export type MatchStatus = 'scheduled' | 'live' | 'ht' | 'ft' | 'postponed' | 'ca
  * `minute` is display text: "67'", "90+3'", "Q3 8'", "OT". `hs`/`as` are home and away scores, absent before kickoff.
  * `round` is the matchday (football-data `matchday`, TheSportsDB `intRound`, API-Football "Regular Season - 14"), when given.
  */
-export type Match = { id: string; comp: string; kickoff: string; status: MatchStatus; minute?: string; home: string; away: string; homeLogo?: string; awayLogo?: string; hs?: number; as?: number; round?: number }
+export type Match = { id: string; comp: string; kickoff: string; status: MatchStatus; minute?: string; home: string; away: string; homeLogo?: string; awayLogo?: string; hs?: number; as?: number; round?: number; /** The score at half time, home then away, where the provider gives it (football-data.org). */ hh?: number; ha?: number }
 /** One row of a competition's top scorers. */
 export type Scorer = { rank: number; player: string; team: string; goals: number; assists?: number; penalties?: number; played?: number }
+/** One squad member, as the provider lists them. `born` is a date (YYYY-MM-DD). Nothing is filled in. */
+export type Player = { name: string; position?: string; nationality?: string; born?: string }
+/**
+ * A club as its provider describes it, for the club page. `team` is the same name the table and the
+ * matches use, so the three can be joined. Every other field is present only when the provider gave it.
+ */
+export type ClubInfo = { team: string; /** The provider's own id for the team, where a squad is asked for by it (TheSportsDB). Never sent to the site. */ id?: string; name?: string; code?: string; founded?: number; venue?: string; city?: string; colours?: string; coach?: { name: string; nationality?: string }; squad: Player[] }
 
 /**
  * Team sports the board can show. Basketball, American football and baseball tables rank by win
@@ -39,9 +46,10 @@ export type ProviderId = 'apisports-football' | 'apisports-basketball' | 'footba
 /**
  * standings, fixtures (the days around today) and live are the scoreboard. season (every match of the
  * season, for results history) and scorers feed the analytics; only providers that can afford them
- * within their allowance have them.
+ * within their allowance have them. teams (every club of the competition: ground, founded, coach and
+ * squad where the provider lists them) feeds the club pages: one request a day.
  */
-export type Kind = 'standings' | 'fixtures' | 'live' | 'season' | 'scorers'
+export type Kind = 'standings' | 'fixtures' | 'live' | 'season' | 'scorers' | 'teams'
 /**
  * One answer: the competition's name and sport if the provider gave them, and the items. `all` is a
  * wider list than `items` that came in the same request (TheSportsDB's whole season, trimmed to the
@@ -83,6 +91,8 @@ export type Provider = {
   season?(comp: string): Promise<Got<Match>>
   /** The competition's top scorers, in one request. Only where the plan and allowance afford it. */
   scorers?(comp: string): Promise<Got<Scorer>>
+  /** Every club of the competition, in one request: what the provider says about each, and its squad if listed. */
+  teams?(comp: string): Promise<Got<ClubInfo>>
 }
 
 /** The provider's reported requests left today, from the last answer. The engine records it. */
@@ -358,7 +368,7 @@ const FD_STATUS: Record<string, MatchStatus> = {
 /**
  * /competitions/PL/matches → { competition: { name, code }, matches: [{ id, utcDate, status,
  * minute?, injuryTime?, homeTeam: { name, shortName, crest }, awayTeam, score: { fullTime: { home,
- * away } } }] }. During a match `score.fullTime` holds the score so far. `minute` and
+ * away }, halfTime: { home, away } } }] }. During a match `score.fullTime` holds the score so far. `minute` and
  * `injuryTime` are given on some plans only; without them a live match shows no minute. On the
  * free plan live scores may arrive late.
  */
@@ -369,6 +379,8 @@ export function fdMatches(body: any): Got<Match> {
     const minute = optNum(r.minute)
     const injury = optNum(r.injuryTime)
     const started = status === 'live' || status === 'ht' || status === 'ft'
+    const hh = optNum(r.score?.halfTime?.home)
+    const ha = optNum(r.score?.halfTime?.away)
     return {
       id: str(r.id),
       comp: str(r.competition?.code) || code,
@@ -382,6 +394,8 @@ export function fdMatches(body: any): Got<Match> {
       hs: started ? optNum(r.score?.fullTime?.home) : undefined,
       as: started ? optNum(r.score?.fullTime?.away) : undefined,
       round: str(r.stage) && !/REGULAR_SEASON/i.test(str(r.stage)) ? undefined : roundNumber(r.matchday),
+      // score.halfTime: { home, away }, null until the interval. Kept only once both are known.
+      ...(started && hh !== undefined && ha !== undefined ? { hh, ha } : {}),
     }
   })
   return { name: str(body?.competition?.name) || undefined, items: items.filter((m: Match) => m.id && m.kickoff && m.home && m.away).sort(byKickoff) }
@@ -401,6 +415,35 @@ export function fdScorers(body: any): Got<Scorer> {
     played: optNum(r?.playedMatches),
   }))
   return { name: str(body?.competition?.name) || undefined, items: rankScorers(rows.filter((r: Omit<Scorer, 'rank'>) => r.player && r.goals > 0)) }
+}
+
+const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined)
+const year = (v: unknown) => {
+  const n = optNum(v)
+  return n !== undefined && n > 1800 && n < 2100 ? n : undefined
+}
+
+/**
+ * /competitions/PL/teams → { teams: [{ name, shortName, tla, founded, clubColors, venue, coach: { name,
+ * nationality }, squad: [{ name, position, dateOfBirth, nationality }] }] }. `team` is the short name,
+ * as in the table and the matches. A club with no squad listed has an empty one.
+ */
+export function fdTeams(body: any): Got<ClubInfo> {
+  const items = (Array.isArray(body?.teams) ? body.teams : []).map((t: any): ClubInfo => {
+    const coach = str(t?.coach?.name)
+    const squad = (Array.isArray(t?.squad) ? t.squad : []).map((p: any): Player => ({ name: str(p?.name), position: str(p?.position) || undefined, nationality: str(p?.nationality) || undefined, born: day(p?.dateOfBirth) }))
+    return {
+      team: str(t?.shortName) || str(t?.name),
+      name: str(t?.name) || undefined,
+      code: str(t?.tla) || undefined,
+      founded: year(t?.founded),
+      venue: str(t?.venue) || undefined,
+      colours: str(t?.clubColors) || undefined,
+      coach: coach ? { name: coach, nationality: str(t?.coach?.nationality) || undefined } : undefined,
+      squad: squad.filter((p: Player) => p.name),
+    }
+  })
+  return { name: str(body?.competition?.name) || undefined, items: items.filter((t: ClubInfo) => t.team) }
 }
 
 /**
@@ -584,6 +627,34 @@ export function tsdbLeague(body: any) {
 }
 
 /**
+ * v1 search_all_teams.php?l=NBA → { teams: [{ strTeam, strTeamShort, intFormedYear, strStadium,
+ * strLocation, idLeague, idTeam }] }. No squad comes with it (a squad is one request per team: see
+ * tsdbPlayers and sport/squads.ts), and no artwork is taken. Kept to the league asked for when the answer says which league each team is in.
+ */
+export function tsdbTeams(body: any, comp?: string): Got<ClubInfo> {
+  const list: any[] = Array.isArray(body?.teams) ? body.teams : []
+  const items = list
+    .filter((t) => !comp || !str(t?.idLeague) || str(t?.idLeague) === comp)
+    .map((t): ClubInfo => ({ team: str(t?.strTeam), ...(str(t?.idTeam) ? { id: str(t?.idTeam) } : {}), code: str(t?.strTeamShort) || undefined, founded: year(t?.intFormedYear), venue: str(t?.strStadium) || undefined, city: str(t?.strLocation) || undefined, squad: [] }))
+  return { name: str(list[0]?.strLeague) || undefined, items: items.filter((t) => t.team) }
+}
+
+/**
+ * v1 lookup_all_players.php?id=<team> → { player: [{ strPlayer, strPosition, strNationality, dateBorn,
+ * strStatus, idTeam }] } (seen on the test key, December 2026). The list also holds the coaching
+ * staff and front office (strStatus "Coaching": "Assistant Coach", "President"): only players are
+ * kept. Four fields are read and nothing else: no photographs, wages, descriptions or numbers.
+ */
+export function tsdbPlayers(body: any, teamId?: string): Player[] {
+  const list: any[] = Array.isArray(body?.player) ? body.player : []
+  return list
+    .filter((p) => !teamId || !str(p?.idTeam) || str(p?.idTeam) === teamId)
+    .filter((p) => (str(p?.strStatus) ? /^active$/i.test(str(p?.strStatus)) : !/coach|manager|president|director|owner|scout|trainer/i.test(str(p?.strPosition))))
+    .map((p): Player => ({ name: str(p?.strPlayer), position: str(p?.strPosition) || undefined, nationality: str(p?.strNationality) || undefined, born: day(p?.dateBorn) }))
+    .filter((p) => p.name)
+}
+
+/**
  * What an answer means. 429: over the per-minute limit, wait a minute. 400/401/403 naming the
  * key ("Invalid Premium API key: Signup here…"): refused. An empty body is an empty answer.
  */
@@ -761,7 +832,22 @@ export async function tsdbDetail(part: 'stats' | 'timeline' | 'lineup', eventId:
   return part === 'stats' ? tsdbStats(body) : part === 'timeline' ? tsdbTimeline(body) : tsdbLineup(body)
 }
 
+/**
+ * One team's squad from v1: one request, inside the per-minute allowance kept above. It throws what
+ * any request throws (RateLimited, KeyRefused, a plain error) and touches nothing else: the caller
+ * (sport/squads.ts) keeps its own count, cap and back-off, apart from the engine's.
+ */
+export async function tsdbSquad(teamId: string): Promise<Player[]> {
+  return tsdbPlayers(await theSportsDb('v1', `/lookup_all_players.php?id=${encodeURIComponent(teamId)}`), teamId)
+}
+
 /* ---------- The providers ---------- */
+
+/** An answer with no clubs in it is a fault, not news: the last good list is kept and it is asked again later. */
+const someTeams = (got: Got<ClubInfo>) => {
+  if (!got.items.length) throw new Error('no teams in the answer')
+  return got
+}
 
 const AF ='https://v3.football.api-sports.io'
 const AB = 'https://v1.basketball.api-sports.io'
@@ -822,7 +908,18 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     live: async (comps) => fdMatches(await footballData(`/competitions/${footballDataCode(comps[0])}/matches?dateFrom=${utcDay(0)}&dateTo=${utcDay(0)}`)),
     // With no dates, the whole current season: every result so far, for the analytics.
     season: async (comp) => fdMatches(await footballData(`/competitions/${footballDataCode(comp)}/matches`)),
-    scorers: async (comp) => fdScorers(await footballData(`/competitions/${footballDataCode(comp)}/scorers?limit=20`)),
+    // The league's leading hundred, so a club page can show its own scorers; the league list shows the first twenty.
+    // If the plan refuses the longer list, the twenty are asked for as before.
+    scorers: async (comp) => {
+      try {
+        return fdScorers(await footballData(`/competitions/${footballDataCode(comp)}/scorers?limit=100`))
+      } catch (e) {
+        if (e instanceof RateLimited) throw e
+        return fdScorers(await footballData(`/competitions/${footballDataCode(comp)}/scorers?limit=20`))
+      }
+    },
+    // Every club with its ground, coach and squad, in one request a day.
+    teams: async (comp) => someTeams(fdTeams(await footballData(`/competitions/${footballDataCode(comp)}/teams`))),
   },
   thesportsdb: {
     id: 'thesportsdb',
@@ -871,6 +968,12 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
       const got = tsdbEvents(body)
       return { name: undefined, items: got.items.filter((m) => comps.includes(m.comp)) }
     },
+    // The league's teams by its name (v1 has no lookup by league id on every plan): ground and year founded.
+    teams: async (comp) => {
+      const info = await tsdbLeagueInfo(comp)
+      if (!info.name) throw new Unsupported('the league’s name is not known yet, so its teams cannot be listed')
+      return someTeams(tsdbTeams(await theSportsDb('v1', `/search_all_teams.php?l=${encodeURIComponent(info.name)}`), comp))
+    },
   },
 }
 
@@ -893,13 +996,15 @@ export function wantedFeeds(): FeedDef[] {
   if (s.footballProvider === 'football-data') {
     per('football-data', s.footballLeagues, false)
     // The whole season (results history) and top scorers: a few requests a day each.
-    if (s.analytics) for (const c of s.footballLeagues) out.push({ provider: 'football-data', kind: 'season', competition: c, covers: [c] }, { provider: 'football-data', kind: 'scorers', competition: c, covers: [c] })
+    if (s.analytics) for (const c of s.footballLeagues) out.push({ provider: 'football-data', kind: 'season', competition: c, covers: [c] }, { provider: 'football-data', kind: 'scorers', competition: c, covers: [c] }, { provider: 'football-data', kind: 'teams', competition: c, covers: [c] })
   }
   if (s.footballProvider === 'apisports' && s.analytics) for (const c of s.footballLeagues) out.push({ provider: 'apisports-football', kind: 'scorers', competition: c, covers: [c] })
   if (s.basketballLeagues.length) per('apisports-basketball', s.basketballLeagues, false)
   // TheSportsDB: the football leagues if it is the football provider, then its own list (any sport).
   const tsdb = [...new Set([...(s.footballProvider === 'thesportsdb' ? s.footballLeagues.map(theSportsDbId) : []), ...s.thesportsdbLeagues])]
   if (tsdb.length) per('thesportsdb', tsdb, true, s.thesportsdbLive)
+  // The clubs of each league, for the club pages: one request a day each.
+  if (s.analytics) for (const c of tsdb) out.push({ provider: 'thesportsdb', kind: 'teams', competition: c, covers: [c] })
   return out
 }
 

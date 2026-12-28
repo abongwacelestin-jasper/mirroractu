@@ -14,7 +14,8 @@ import { TeamBadge } from '@/components/sport/TeamBadge'
 import { MatchState } from '@/components/sport/live'
 import { Container, LiveDot } from '@/components/ui'
 import { CATEGORIES, STORIES, Story, categoryName, getCategory, isFresh, newestFirst, type CategoryId } from '@/data'
-import { rankPage, useAffinity, useSeen, useStreak, type SignalKind } from '@/lib/affinity'
+import { countOpen, rankPage, useAffinity, useSeen, useStreak, type SignalKind } from '@/lib/affinity'
+import { useFollowedSections } from '@/lib/store'
 import { useEdition } from '@/lib/edition'
 import { Match, hasScore, inPlay, useSport } from '@/live/sport'
 import { Poll, TimelineHeadline, usePolls, useTimeline, votePoll } from '@/live/timeline'
@@ -67,6 +68,12 @@ export function ForYouPage() {
   const since = useRef(seen)
   useEffect(() => visit(), [])
 
+  // A desk the reader follows is a standing interest: it counts in the order like a desk set to
+  // "more", a little stronger, on top of what their reading has taught (a desk set to "less" and
+  // followed comes out about even). Kept out of the stored scores: unfollowing takes it away at once.
+  const [follows] = useFollowedSections()
+  const followed = MODES.filter((m) => (follows as string[]).includes(m.id)).map((m) => m.label)
+  const scores = () => (follows.length ? { ...aff.scores, desk: { ...aff.scores.desk, ...Object.fromEntries(follows.map((d) => [d, Math.min(20, (aff.scores.desk[d] ?? 0) + FOLLOW_BOOST)])) } } : aff.scores)
   // Rank each page once, with the scores as they were when it arrived: nothing reorders under the reader.
   const ranked = useRef(new Map<TimelineHeadline[], TimelineHeadline[]>())
   const headlines = useMemo(() => {
@@ -74,7 +81,7 @@ export function ForYouPage() {
     if (mode !== 'for-you') return tl.pages.flat().filter((h) => h.desks.includes(mode))
     return tl.pages.flatMap((page) => {
       let r = ranked.current.get(page)
-      if (!r) ranked.current.set(page, (r = rankPage(page, aff.scores, (h) => h.desks, (h) => h.source.name)))
+      if (!r) ranked.current.set(page, (r = rankPage(page, scores(), (h) => h.desks, (h) => h.source.name)))
       return r
     })
   }, [tl.pages, mode])
@@ -132,7 +139,11 @@ export function ForYouPage() {
     return out
   }, [headlines, polls, ours, sportNow.length, !!trend, talk?.length, mode])
 
-  const note = (kind: SignalKind, h: TimelineHeadline) => aff.note(kind, h.desks, h.source.name)
+  const note = (kind: SignalKind, h: TimelineHeadline) => {
+    // Counted here: the headline's own page will not count the same open again.
+    if (kind === 'open') countOpen(h.id)
+    aff.note(kind, h.desks, h.source.name)
+  }
   // The pulse line: how much has come in over the last hour, from how many outlets. Real counts only.
   const all = useMemo(() => tl.pages.flat(), [tl.pages])
   const reduce = useReducedMotion()
@@ -167,6 +178,12 @@ export function ForYouPage() {
               )}
             </div>
             <p className="mt-1.5 text-[14px] leading-snug text-muted md:text-[12.5px]">{line}</p>
+            {/* Why this order: said only when it is so (the For you mix, with at least one followed desk). */}
+            {mode === 'for-you' && followed.length > 0 && (
+              <p className="mt-1 text-[14px] leading-snug text-muted md:text-[12.5px]">
+                {`Desks you follow move up: ${followed.slice(0, 3).join(', ')}${followed.length > 3 ? ` and ${followed.length - 3} more` : ''}.`}
+              </p>
+            )}
           </header>
           <ShowList mode={mode} choose={choose} aff={aff} lastHour={lastHour} />
         </div>
@@ -238,6 +255,7 @@ export function ForYouPage() {
                         desk={desk ? undefined : deskOf(p.h)}
                         onSignal={(k) => note(k, p.h)}
                         lessOfThis
+                        inPlace
                         track="foryou"
                       />
                     )}
@@ -272,6 +290,8 @@ export function ForYouPage() {
 }
 
 const NONE: TimelineHeadline[] = []
+/** What following a desk is worth in the For you order (pressing + on a desk sets 6; scores run from -20 to 20). */
+const FOLLOW_BOOST = 8
 const deskOf = (h: TimelineHeadline) => {
   const c = h.desks.map((d) => getCategory(d)).find(Boolean)
   return c ? { id: c.id, name: c.name } : undefined
@@ -570,7 +590,7 @@ function More({ more, loading, onMore, short }: { more: boolean; loading: boolea
         loading || short ? <Skeleton rows={1} /> : <button type="button" onClick={onMore} className="rounded-full border border-rule-strong px-5 py-2.5 text-[15px] font-semibold text-ink hover:border-ink">Show more</button>
       ) : (
         <div className="border-t-2 border-ink pt-4">
-          <p className="text-[17px] font-bold text-ink">That’s the last three days.</p>
+          <p className="text-[17px] font-bold text-ink">You’ve reached the oldest headline we hold.</p>
           <p className="mt-1 text-[15px] text-muted">Each desk keeps going further back.</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {CATEGORIES.map((c) => <Link key={c.id} to={`/${c.id}`} className="rounded-full bg-paper-2 px-3 py-1.5 text-[14px] font-semibold text-ink hover:bg-ink hover:text-white">{c.name}</Link>)}

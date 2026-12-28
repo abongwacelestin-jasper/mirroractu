@@ -69,6 +69,9 @@
  *   SPORT_ANALYTICS       "off" skips the extra analytics requests: football-data.org's whole season and
  *                         top scorers (4 + 4 a day per league), API-Football's top scorers (1 a day)   (on)
  *   SPORT_THESPORTSDB_DETAILS  "off" fetches no match stats, timelines or line-ups from TheSportsDB v2 (on)
+ *   SPORT_BUDGET_THESPORTSDB_SQUADS_PER_DAY   most squad requests to TheSportsDB per UTC day, for the club
+ *                         pages (one request per team, each team about once a week). 0 fetches none.
+ *                         Never more than 30, whatever is set here                                  (30)
  *
  * Weather (server/src/weather): MET Norway's Locationforecast, for the city of each country edition.
  * Readers never cause a request to MET; the site reads only what the engine stored.
@@ -310,6 +313,8 @@ export const config = {
       seasonBasketball: (env.SPORT_SEASON_BASKETBALL ?? '').trim(),
       analytics: !/^(off|false|0|no)$/i.test(env.SPORT_ANALYTICS ?? ''),
       thesportsdbDetails: !/^(off|false|0|no)$/i.test(env.SPORT_THESPORTSDB_DETAILS ?? ''),
+      /** As set; sport/squads.ts holds it between 0 and 30 whatever is written here. */
+      squadsPerDay: int('SPORT_BUDGET_THESPORTSDB_SQUADS_PER_DAY', 30, 0),
     }
   })(),
   /** Weather from MET Norway. `ready` is false when off, or in production without a User-Agent. */
@@ -415,6 +420,13 @@ export const config = {
   // Reader accounts and comments.
   comments: !/^(off|false|0|no)$/i.test(env.COMMENTS ?? ''),
   commentsPosting: (env.COMMENTS_POSTING === 'subscribers' ? 'subscribers' : 'readers') as 'readers' | 'subscribers',
+  /**
+   * Off (the default): a comment is published at once unless the automatic filter flags it (a word
+   * list, links, addresses, shouting, threats, spam), and only flagged comments wait for a person.
+   * COMMENTS_PREMODERATION=on brings back the earlier rule on top: every comment from a reader who is
+   * not yet trusted, and every comment on a high-risk story, waits for a moderator.
+   */
+  commentsPremoderation: /^(on|true|1|yes)$/i.test((env.COMMENTS_PREMODERATION ?? '').trim()),
   commentsTrustAfter: int('COMMENTS_TRUST_AFTER', 3),
   commentsTrustAfterSubscriber: int('COMMENTS_TRUST_AFTER_SUBSCRIBER', 1),
   commentsReportsToHide: int('COMMENTS_REPORTS_TO_HIDE', 3),

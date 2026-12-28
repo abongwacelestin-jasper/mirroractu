@@ -311,11 +311,54 @@ body {
       opacity 0.55s var(--ease-out-strong) var(--reveal-delay, 0ms),
       scale 0.55s var(--ease-out-strong) var(--reveal-delay, 0ms);
   }
+  /* Shown: no transform is left on it (none, not 0 0), so a revealed block is an ordinary box
+     again: fixed children stay fixed to the window and it costs no layer of its own, however many
+     cards an endless feed has revealed. */
   html.reveal-on [data-reveal][data-revealed] {
     opacity: 1;
-    translate: 0 0;
-    scale: 1;
+    translate: none;
+    scale: none;
   }
+}
+
+/* ---------- Endless feeds ----------
+   The front page's "Keep reading" and the feeds like it keep loading for as long as the reader
+   scrolls: hundreds of picture cards on one page. A card far from the screen is not laid out or
+   painted (content-visibility); it holds the room it took the last time it was drawn (`auto`), or
+   the estimate here before it has ever been drawn (measured: about 420px two to a row, 468px on phones), so the
+   scrollbar and the way back to a card (home/restore.tsx) stay true.
+
+   Skipping a card also clips it to its own box, which would cut a focus ring or the hover ground
+   of the action buttons at the card's edge: a card under the pointer or holding the keyboard is
+   drawn in full, and so is one opened in place (data-open).
+
+   For picture cards only. Measured on a desk's 800 dense rows it cost more than it saved (each
+   row is some twenty nodes; sizing them again as they near the screen tripled the layout work),
+   so headline rows are left as ordinary boxes.
+
+   `feed-item` is the class for any other endless list of cards; the lists that keep a card for
+   the way back (data-card) are matched as they are. */
+@utility feed-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+  &:hover,
+  &:focus-within {
+    content-visibility: visible;
+  }
+}
+main li[data-card] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+/* One card to a row on phones: the picture is the width of the screen, so the card is taller. */
+@media (width < 40rem) {
+  main li[data-card],
+  .feed-item {
+    contain-intrinsic-size: auto 468px;
+  }
+}
+main li[data-card]:is(:hover, :focus-within, :has([data-open])) {
+  content-visibility: visible;
 }
 
 /* Each page fades in as it opens (Layout.tsx). Opacity only, and nothing is left set once it has

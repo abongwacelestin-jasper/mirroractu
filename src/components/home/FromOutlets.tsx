@@ -49,12 +49,12 @@ export function FromOutlets() {
   if (outlets.length < 2) return null
 
   return (
-    <section aria-labelledby="from-outlets" className="border-t border-rule py-9 lg:py-12">
+    <section aria-labelledby="from-outlets" className="border-t border-rule py-7 lg:py-9">
       <Container>
         <DeskHeading id="from-outlets" title="From the outlets" to="/for-you" linkLabel="See the whole timeline" note={`The outlets with the most among the newest ${items.length} headlines here, and the newest two from each.`} />
         <ul className="grid border-t-2 border-ink sm:grid-cols-2 lg:grid-cols-4">
           {outlets.map((o, i) => (
-            <li key={o.name} className={`min-w-0 border-rule py-5 max-sm:border-b sm:px-6 sm:[&:nth-child(2n+1)]:pl-0 sm:[&:nth-child(2n)]:border-l lg:border-b-0 lg:px-7 lg:[&:not(:first-child)]:border-l lg:[&:nth-child(2n+1)]:pl-7 lg:first:pl-0 ${i < 2 && outlets.length > 2 ? 'sm:max-lg:border-b' : ''}`}>
+            <li key={o.name} className={`min-w-0 border-rule py-5 max-sm:border-b sm:px-6 sm:[&:nth-child(2n+1)]:pl-0 sm:[&:nth-child(2n)]:border-l lg:border-b-0 lg:px-7 lg:[&:not(:first-child)]:border-l lg:[&:nth-child(2n+1):not(:first-child)]:pl-7 ${i < 2 && outlets.length > 2 ? 'sm:max-lg:border-b' : ''}`}>
               <div className="flex items-center gap-3">
                 <OutletIcon h={o.top[0]} size={32} />
                 <div className="min-w-0">

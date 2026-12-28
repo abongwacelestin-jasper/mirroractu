@@ -143,6 +143,16 @@ export default defineConfig(({ command, mode }) => {
           changeOrigin: !!process.env.API_PROXY_READONLY,
           ws: true,
           headers: gatewayKey ? { 'X-Admin-Gateway-Key': gatewayKey } : undefined,
+          // The read-only preview of another deployment: that site's live channel (a WebSocket) only
+          // accepts connections that say they come from the site itself, so the upgrade request is
+          // sent on with the target's own address as its origin. Only the WebSocket, only in this
+          // mode; pages then get headlines and comments pushed to them as readers of the site do.
+          configure: process.env.API_PROXY_READONLY
+            ? (proxy) => {
+                const origin = new URL(process.env.API_PROXY_TARGET || 'http://localhost:4000').origin
+                proxy.on('proxyReqWs', (proxyReq) => proxyReq.setHeader('origin', origin))
+              }
+            : undefined,
           bypass: process.env.API_PROXY_READONLY
             ? (req, res) => {
                 if (req.method === 'GET' || req.method === 'HEAD' || !res) return undefined
