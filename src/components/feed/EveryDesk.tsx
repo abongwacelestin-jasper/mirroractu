@@ -23,8 +23,7 @@ const HOUR = 3600_000
 
 /**
  * Every desk, on the front page: the desks listed in a box on the left (a dropdown on phones),
- * and the chosen desk's newest reporting as a feed of cards on the right, two to a row wherever
- * the feed's column is wide enough for two (a container query, as in Keep reading). The feed keeps
+ * and the chosen desk's newest reporting as a feed of cards on the right, in one column. The feed keeps
  * going: the chosen desk's older headlines load by themselves as the reader nears the end, as far
  * back as a month. A card opens its summary ("More") and its discussion in place. One desk at a time;
  * the choice is kept in the address (?desk=) so it survives a reload and can be shared.
@@ -176,26 +175,26 @@ function DeskPanel({ cat, ours, tops, fetchedAt, stale, fresh }: { cat: Category
       </div>
 
       <div className="@container min-w-0 xl:col-start-1 xl:row-start-1">
-        {/* Two to a row where the column allows (a card's row of actions then closes its gaps, so counts fit); our own story, when there is one, leads across both. */}
-        <ol className="grid gap-x-8 @[44rem]:grid-cols-2 @[44rem]:[&_[data-actions]]:gap-x-0 @[44rem]:[&>li:has([data-open])]:col-span-2 xl:-mt-[18px]">
-          {ours && <li className="@[44rem]:col-span-2 xl:mt-[18px]"><OurCard story={ours} comments={counts.comments[ours.id] ?? 0} inPlace /></li>}
+        {/* One column, one card after another, as the owner asked: a single scroll down the desk. */}
+        <ol>
+          {ours && <li><OurCard story={ours} comments={counts.comments[ours.id] ?? 0} inPlace /></li>}
           {items.map((h, i) => (
             <React.Fragment key={h.id}>
-              <li><HeadlineCard h={h} dense inPlace likes={counts.likes[h.id]} comments={counts.comments[h.id] ?? 0} /></li>
-              <FeedVideoItem slots={videos} after={i} dense track="everydesk-video" />
+              <li><HeadlineCard h={h} first={i === 0 && !ours} inPlace likes={counts.likes[h.id]} comments={counts.comments[h.id] ?? 0} /></li>
+              <FeedVideoItem slots={videos} after={i} track="everydesk-video" />
             </React.Fragment>
           ))}
           {older.map((h, i) => (
             <React.Fragment key={h.id}>
               {/* Every twenty cards, the footer's destinations on one quiet line: the feed never ends, so the footer never arrives. */}
               {i > 0 && i % 20 === 0 && <li className="col-span-full border-b border-rule py-3"><FootLinks /></li>}
-              <li><HeadlineCard h={h} dense inPlace likes={h.reactions.up} comments={h.comments} folded={foldedOf(h, hidden)} /></li>
-              <FeedVideoItem slots={videos} after={items.length + i} dense track="everydesk-video" />
+              <li><HeadlineCard h={h} inPlace likes={h.reactions.up} comments={h.comments} folded={foldedOf(h, hidden)} /></li>
+              <FeedVideoItem slots={videos} after={items.length + i} track="everydesk-video" />
             </React.Fragment>
           ))}
         </ol>
         {items.length > 0 && (
-          <LoadMore more={further.more} loading={further.loading} auto={!further.failed} onMore={further.load} label={further.failed ? `Show more ${cat.name} headlines` : undefined} cols="@[44rem]:grid-cols-2 gap-x-8">
+          <LoadMore more={further.more} loading={further.loading} auto={!further.failed} onMore={further.load} label={further.failed ? `Show more ${cat.name} headlines` : undefined} cols="">
             <p className="border-t-2 border-ink pt-3 text-[15px] font-semibold text-ink">{`That is every ${cat.name} headline we hold, back to the oldest.`}</p>
           </LoadMore>
         )}
