@@ -28,6 +28,7 @@ import { type ItemRow, headlinesOn, imagesOn, rowItem } from '../headlines/engin
 import { type HeadlineItem, cleanItems } from '../headlines/lists'
 import { spend } from '../headlines/publisher'
 import { blockedTerms, clean, trendKey } from './engine'
+import { storedPictures, wantPicture } from './picture'
 import { type TrendArticle, type WebTrend, TREND_ARTICLES, sameStory, sourceById } from './sources'
 
 export type TrendPlace = { code: string; name: string; note: string; weight: number; rank?: number; fetchedAt: string | null }
@@ -47,6 +48,12 @@ export type TrendDetail = {
   places: TrendPlace[]
   articles: TrendArticle[]
   onSite: HeadlineItem[]
+  /**
+   * A picture for the trend when no kept headline has one: the picture the outlet's own article
+   * declares, for one of the articles the source lists (picture.ts). The address is the outlet's;
+   * `url`, `title` and `publisher` are that article's, for the credit. Null until it has been read.
+   */
+  picture?: { image: string; url: string; title: string; publisher: string } | null
   wiki: { title: string; extract: string; description: string | null; url: string; licence: { name: string; url: string } } | null
   views: { project: string; days: { date: string; views: number }[]; credit: { name: string; url: string } } | null
 }
@@ -190,6 +197,18 @@ async function onSite(title: string): Promise<HeadlineItem[]> {
 }
 
 export async function trendDetail(sourceId: string, title: string): Promise<TrendDetail | null> {
+  const detail = await trendDetailBase(sourceId, title)
+  if (!detail || !imagesOn()) return detail
+  // Outside the cached part, so a picture read a moment ago is on the very next answer.
+  const articles = detail.articles.filter((a) => /^https?:\/\//i.test(a.url)).slice(0, 2)
+  const known = await storedPictures(articles.map((a) => a.url)).catch(() => new Map<string, string>())
+  const pictured = articles.find((a) => known.has(a.url))
+  // Nothing yet, and no kept headline brings a picture either: read the first article's, in the background.
+  if (!pictured && articles[0] && !detail.onSite.some((h) => h.image)) wantPicture(articles[0].url)
+  return { ...detail, picture: pictured ? { image: known.get(pictured.url)!, url: pictured.url, title: pictured.title, publisher: pictured.publisher } : null }
+}
+
+async function trendDetailBase(sourceId: string, title: string): Promise<TrendDetail | null> {
   const source = sourceById(sourceId)
   if (!source || !config.webTrendsSources.includes(source.id)) return null
   return cached('webtrends', `detail:${source.id}:${trendKey(title).slice(0, 200)}`, 300, async () => {

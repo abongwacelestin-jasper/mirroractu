@@ -71,9 +71,9 @@ export const CATEGORIES: Category[] = [
   ...LIVING_DESKS,
 ]
 export const TIERS: Record<Tier, [string, string]> = {
-  low: ['Low', 'Routine data. May publish automatically after checks.'],
-  medium: ['Medium', 'General news. An editor approves before publishing.'],
-  high: ['High', 'Sensitive subject. A named editor must sign off.'],
+  low: ['Low', 'Routine data.'],
+  medium: ['Medium', 'General news.'],
+  high: ['High', 'A sensitive subject.'],
 }
 
 /* The edition. Empty until hydrate() fills it. */

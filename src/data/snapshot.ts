@@ -9,7 +9,7 @@ const CATS = [
   {id:'culture', name:'Culture',  blurb:'Film, screens and what audiences are choosing.'},
   {id:'sport',   name:'Sport',    blurb:'Tables, results and the week ahead.'}
 ];
-const TIER = {low:['Low','Routine data. May publish automatically after checks.'],medium:['Medium','General news. An editor approves before publishing.'],high:['High','Sensitive subject. A named editor must sign off.']};
+const TIER = {low:['Low','Routine data.'],medium:['Medium','General news.'],high:['High','A sensitive subject.']};
 const S = [
  {id:'s-cop31', cats:['climate','world'], tier:'high', d:'2026-11-09', desk:'Climate desk',
   h:'COP31 opens in Antalya as scientists warn of a 1.5°C overshoot',

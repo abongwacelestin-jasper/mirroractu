@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Trophy } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { Fixtures } from './Fixtures'
@@ -9,7 +9,6 @@ import { LiveConnection, LiveDot } from './live'
 import { ScoreInsights } from './ScoreInsights'
 import { MatchCentre } from './MatchCentre'
 import { SportAnalytics } from './SportAnalytics'
-import { TeamView } from './TeamView'
 import { LiveBadge } from '@/components/live/LiveFeed'
 import { Freshness, SportCredit, SportFreshness } from '@/components/live/LiveHub'
 import { TextLink } from '@/components/ui'
@@ -17,6 +16,7 @@ import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { storyPath } from '@/data'
 import { useWire } from '@/live/feed'
 import { Competition, SportState, inPlay, useSport, useTick } from '@/live/sport'
+import { SportPlace, clubPath, forgetSportPlace, rememberSportPlace, sportPlace } from '@/live/sportClub'
 import { useSportAnalytics } from '@/live/sportStats'
 import { ago } from '@/live/webTrends'
 
@@ -35,8 +35,9 @@ function BoardFreshness({ sport }: { sport: SportState }) {
 
 /**
  * The sport desk's live hub: what is in play (pushed live), the league table with home and away
- * splits and form, results and fixtures, the analytics behind them, a match centre and a team view,
- * and the sport wire. Every block names its source and age. With no provider connected it says so
+ * splits and form, results and fixtures, the analytics behind them, a match centre, and the sport
+ * wire. A team opens its club's own page (/sport/club/…); coming Back, the desk is where it was left:
+ * the same competition, the table as open as it was, the same place on the page. Every block names its source and age. With no provider connected it says so
  * and shows no figures.
  */
 export function SportHub({ between }: { between?: React.ReactNode }) {
@@ -44,9 +45,12 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
   useTick(15000)
   const comps = sport.status === 'ready' ? sport.board!.competitions : []
   const sample = !!sport.board?.sample
-  const [chosen, setChosen] = useState<string | null>(null)
+  // Back from a club's page: the place noted on the way out (read once, as the desk is drawn again).
+  const arrived = useNavigationType()
+  const [place] = useState<SportPlace | null>(() => (arrived === 'POP' ? sportPlace() : null))
+  const [chosen, setChosen] = useState<string | null>(place?.comp ?? null)
   // The competition whose whole table is open; the findings beside it open in full with it.
-  const [fullTable, setFullTable] = useState<string | null>(null)
+  const [fullTable, setFullTable] = useState<string | null>(place?.full ? place.comp : null)
   const comp = comps.find((c) => c.id === chosen) ?? comps[0]
   const analytics = useSportAnalytics(comp && !sample ? comp.id : undefined)
   const { items: wire } = useWire({ cat: 'sport', max: 4 })
@@ -54,12 +58,13 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
   const grouped = !!comp?.table.rows.some((r) => r.group)
   const playing = comps.some((c) => c.matches.rows.some(inPlay))
 
-  // The match centre and team view live in the address (?match=, ?team=), so they can be shared and Back closes them.
+  // The match centre lives in the address (?match=), so it can be shared and Back closes it.
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const [matchComp, matchId] = (params.get('match') ?? '').split('~')
   const [teamComp, team] = (params.get('team') ?? '').split('~')
   const open = useCallback(
-    (key: 'match' | 'team', value: string | null) => {
+    (key: 'match', value: string | null) => {
       setParams(
         (p) => {
           const next = new URLSearchParams(p)
@@ -74,10 +79,55 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
     [setParams]
   )
   const openMatch = (c: Competition, id: string) => open('match', `${c.id}~${id}`)
-  const openTeam = (c: Competition, t: string) => open('team', `${c.id}~${t}`)
+  // A club has a page of its own. The reader's place here is noted first, for the way back.
+  const openTeam = (c: Competition, t: string) => {
+    rememberSportPlace(comp?.id ?? c.id, fullTable === (comp?.id ?? c.id))
+    navigate(clubPath(c, t), { state: { fromSport: true } })
+  }
   const centreComp = comps.find((c) => c.id === matchComp) ?? null
-  const teamCompObj = comps.find((c) => c.id === teamComp) ?? null
-  const teamAnalytics = useSportAnalytics(teamCompObj && teamCompObj.id !== comp?.id && !sample ? teamCompObj.id : undefined)
+  // Team views used to open over this page (?team=comp~Team): such an address now goes to the club's page.
+  const oldTeam = comps.find((c) => c.id === teamComp)
+  useEffect(() => {
+    if (oldTeam && team && !sample) navigate(clubPath(oldTeam, team), { replace: true })
+  }, [oldTeam?.id, team, sample])
+
+  // Back where the reader was: once the table is drawn the page is long enough to return to the spot.
+  // Given up after a few seconds, or as soon as the reader moves the page themselves.
+  const ready = sport.status === 'ready'
+  // Arriving any other way than Back, the desk opens at its top and the note is dropped. Coming Back, it
+  // is dropped once used (below), not on arrival: the layout draws the desk, a skeleton, then the desk again.
+  useEffect(() => {
+    if (arrived !== 'POP') forgetSportPlace()
+  }, [])
+  useEffect(() => {
+    if (!place || !ready) return
+    let tries = 0
+    let stopped = false
+    const stop = () => {
+      stopped = true
+    }
+    window.addEventListener('wheel', stop, { passive: true, once: true })
+    window.addEventListener('touchstart', stop, { passive: true, once: true })
+    window.addEventListener('keydown', stop, { once: true })
+    const done = () => {
+      window.clearInterval(timer)
+      forgetSportPlace()
+    }
+    const timer = window.setInterval(() => {
+      const room = document.documentElement.scrollHeight - window.innerHeight
+      if (stopped || ++tries > 50) return done()
+      if (room < place.y) return
+      // Still in the same spot a moment later: the page has settled.
+      if (Math.abs(window.scrollY - place.y) < 2 && tries > 8) return done()
+      window.scrollTo(0, place.y)
+    }, 100)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('wheel', stop)
+      window.removeEventListener('touchstart', stop)
+      window.removeEventListener('keydown', stop)
+    }
+  }, [place, ready])
 
   return (
     <section aria-label="Scoreboard" className="-mx-[18px] border-b border-rule bg-paper px-[18px] py-6 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:py-8">
@@ -127,7 +177,7 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
                 <SportFreshness comp={comp} sample={sample} />
               </div>
               {hasTable ? (
-                <LeagueTable key={comp.id} comp={comp} analytics={analytics.data} onTeam={sample ? undefined : (t) => openTeam(comp, t)} limit={grouped ? 6 : 12} all={fullTable === comp.id} onAll={() => setFullTable(comp.id)} />
+                <LeagueTable key={comp.id} comp={comp} analytics={analytics.data} onTeam={sample ? undefined : (t) => openTeam(comp, t)} teamHref={(t) => clubPath(comp, t)} limit={grouped ? 6 : 12} all={fullTable === comp.id} onAll={() => setFullTable(comp.id)} />
               ) : (
                 <p className="py-3 text-[14.5px] text-muted">{comp.status === 'unsupported' ? 'This competition is not covered by the current data plan.' : 'The table appears here after the first update.'}</p>
               )}
@@ -138,7 +188,7 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
               </p>
             </div>
 
-            {hasTable && !sample && <ScoreInsights key={comp.id} comp={comp} analytics={analytics.data} onTeam={(t) => openTeam(comp, t)} all={fullTable === comp.id} className="xl:col-span-4" />}
+            {hasTable && !sample && <ScoreInsights key={comp.id} comp={comp} analytics={analytics.data} onTeam={(t) => openTeam(comp, t)} teamHref={(t) => clubPath(comp, t)} all={fullTable === comp.id} className="xl:col-span-4" />}
 
             <div data-reveal className="min-w-0 bg-white p-3.5 sm:p-4 xl:col-span-12">
               <Fixtures key={comp.id} comp={comp} analytics={analytics.data} onMatch={(id) => openMatch(comp, id)} />
@@ -183,13 +233,6 @@ export function SportHub({ between }: { between?: React.ReactNode }) {
       </div>}
 
       <MatchCentre comp={centreComp} matchId={centreComp ? matchId : null} sample={sample} onClose={() => open('match', null)} onTeam={sample || !centreComp ? undefined : (t) => openTeam(centreComp, t)} />
-      <TeamView
-        comp={teamCompObj}
-        team={teamCompObj ? team : null}
-        analytics={teamCompObj?.id === comp?.id ? analytics.data : teamAnalytics.data}
-        onClose={() => open('team', null)}
-        onMatch={teamCompObj ? (id) => openMatch(teamCompObj, id) : undefined}
-      />
     </section>
   )
 }

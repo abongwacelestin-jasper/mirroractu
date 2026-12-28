@@ -7,6 +7,8 @@
  * hidden unless this script has started.
  */
 let started = false
+/** From this height (px) a block is revealed by its first pixel on screen. */
+const TALL = 1200
 
 export function initReveal() {
   if (started || typeof IntersectionObserver === 'undefined') return
@@ -17,7 +19,9 @@ export function initReveal() {
     (entries) => {
       let order = 0
       for (const e of entries) {
-        if (!e.isIntersecting) continue
+        // A twenty-fifth of it on screen. A block many screens tall (a feed that has kept loading)
+        // can never have that much of itself on screen, so it counts as soon as any of it shows.
+        if (!e.isIntersecting || (e.intersectionRatio < 0.04 && e.boundingClientRect.height < TALL)) continue
         const el = e.target as HTMLElement
         el.style.setProperty('--reveal-delay', `${Math.min(order++, 6) * 70}ms`)
         // An attribute, not a class: React rewrites className on re-render but leaves this alone.
@@ -25,7 +29,7 @@ export function initReveal() {
         io.unobserve(el)
       }
     },
-    { rootMargin: '0px 0px -6% 0px', threshold: 0.04 }
+    { rootMargin: '0px 0px -6% 0px', threshold: [0, 0.04] }
   )
 
   const scan = (root: ParentNode) => root.querySelectorAll('[data-reveal]:not([data-revealed])').forEach((el) => io.observe(el))

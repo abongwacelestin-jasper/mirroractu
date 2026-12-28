@@ -55,7 +55,7 @@ export function InPictures() {
   const newest = Object.values(tops?.desks ?? {}).map((d) => d.fetchedAt).filter(Boolean).sort().at(-1) ?? null
 
   return (
-    <section aria-labelledby="in-pictures" className="bg-ink py-9 text-white lg:py-12">
+    <section aria-labelledby="in-pictures" className="bg-ink py-7 text-white lg:py-9">
       <Container>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 lg:mb-6">
           <div className="min-w-0">

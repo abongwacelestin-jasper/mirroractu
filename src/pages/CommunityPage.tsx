@@ -29,11 +29,11 @@ const NOT_ALLOWED: [string, string][] = [
 ]
 
 const STEPS: [string, string][] = [
-  ['Before a comment appears', 'A filter looks at every comment first, on our stories and under other outlets’ headlines alike. Comments from new readers, comments on stories we class as high risk, and comments with links, phone numbers or flagged words wait for a moderator. Only you see your comment while it waits, marked “Pending review”.'],
+  ['When you post', 'An automatic filter reads every comment first, on our stories and under other outlets’ headlines alike. A comment it lets through appears at once: no one approves it first. A comment with a link, an email address, a phone number, shouting, an insult, a threat or a flagged word waits for a moderator; only you see it while it waits, marked “Pending review”. A comment with words these guidelines never allow is refused when you post it.'],
   ['When readers report', 'Anyone can report a comment. When several different people report the same one, it is hidden until a moderator has read it.'],
-  ['When a moderator decides', 'A person on the MirrorActu team makes every decision to reject or remove a comment, against these guidelines. We email you the decision and the reason: this is our statement of reasons.'],
+  ['When a moderator decides', 'A person on the MirrorActu team decides on every comment the filter held and every comment readers reported, against these guidelines. The only decision a program makes alone is to refuse a comment with words on the never-allowed list, as you post it. When a moderator rejects or removes your comment, we email you the decision and the reason: this is our statement of reasons.'],
   ['Appeals', 'You can appeal each decision once, from the link in that email or from your account page. Where we can, a different moderator looks again. If we put the comment back, we email you.'],
-  ['Repeated problems', 'Two rejected comments put your account back under full moderation. Moderators can also pause an account for a time, or stop it posting for good, for serious or repeated breaches. Illegal content may be reported to the authorities.'],
+  ['Repeated problems', 'After two rejected comments your account is limited to five comments a day. Moderators can also pause an account for a time, or stop it posting for good, for serious or repeated breaches. Illegal content may be reported to the authorities.'],
 ]
 
 /**

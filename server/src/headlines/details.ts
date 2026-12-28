@@ -14,7 +14,7 @@ import { one, q } from '../db'
 import { blockedTerms } from '../webtrends/engine'
 import { sourceById } from '../webtrends/sources'
 import { findItem, headlinesOn } from './engine'
-import { type MetaRow, betterDescription, publisherMeta } from './publisher'
+import { type MetaRow, betterDescription, byline, publisherMeta } from './publisher'
 import { type Background, background } from './wiki'
 import { cleanItems, isItemId, publicItem } from './lists'
 
@@ -191,7 +191,8 @@ export function publisherAnswer(m: MetaRow | null, gnewsDescription: string | nu
   const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null)
   return {
     status: ok ? 'ok' : 'none',
-    authors: ok ? (m!.authors ?? []) : [],
+    // Names only: an address or a path stored as an author before the reader learned to refuse them is left out.
+    authors: ok ? (m!.authors ?? []).map((n) => byline(n)).filter((n): n is string => !!n) : [],
     section: ok ? m!.section : null,
     keywords: ok ? (m!.keywords ?? []) : [],
     siteName: ok ? m!.site_name : null,

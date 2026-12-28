@@ -5,6 +5,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { NotOurs, OtherMark } from '@/components/feed/Headlines'
+import { MoreToRead } from '@/components/feed/MoreToRead'
 import { groupResults } from '@/components/search/cluster'
 import { ReadOn, Related } from '@/components/search/ReadOn'
 import { DeskTile, FacetBar, GroupCard, Marked, PicCard, PictureStrip, QueryChip, ResultsSkeleton, Rise, TopNow, TopResult } from '@/components/search/SearchVisuals'
@@ -338,7 +339,7 @@ export function SearchPage() {
       </section>
 
       {!typed && edition?.configured !== false && (
-        <section aria-label="Top stories now" className="bg-ink pb-9 pt-5 sm:pb-12 sm:pt-6">
+        <section aria-label="Top stories now" className="bg-ink pb-8 pt-5 sm:pb-9 sm:pt-6">
           <Container className="max-w-[1180px]">
             <TopNow items={lead} title={`Top stories now${country.code !== 'INT' ? ` for ${country.name}` : ''}`} />
             <NotOurs small dark className="mt-5" />
@@ -346,7 +347,7 @@ export function SearchPage() {
         </section>
       )}
 
-      <Container className={twMerge('max-w-[1180px] pb-14', typed ? 'pt-5 sm:pt-6' : 'pt-8 sm:pt-10')}>
+      <Container className={twMerge('max-w-[1180px]', typed ? 'pb-14' : 'pb-10', typed ? 'pt-5 sm:pt-6' : 'pt-7 sm:pt-8')}>
         <p id="search-status" aria-live="polite" className="sr-only">
           {typed ? (live.loading ? 'Searching' : found ? `${countText(live.answer?.total ?? null, found, !!live.answer?.next)} results for ${ask.q}` : `Nothing matches ${ask.q}`) : ''}
         </p>
@@ -355,8 +356,10 @@ export function SearchPage() {
         ) : (
           <Start recent={recent} clearRecent={() => setRecentRaw('[]')} go={go} latest={latest} pool={pool} />
         )}
-        <AdSlot format="leaderboard" slot={0} placement="the foot of the search results page" className="mt-12" />
+        <AdSlot format="leaderboard" slot={0} placement="the foot of the search results page" className="mt-10" />
       </Container>
+      {/* With nothing typed the page goes on: the newest headlines after the ones above, asked for only as the reader nears them. */}
+      {!typed && <MoreToRead id="search" exclude={fresh.map((h) => h.id)} width="max-w-[1180px]" />}
     </div>
   )
 }
@@ -404,7 +407,7 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
   const moreCards = rest.slice(4)
 
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[14px] text-muted">
@@ -493,13 +496,13 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
               </Rise>
             </div>
             {firstCards.length > 0 && (
-              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
+              <ol className="mt-7 grid gap-x-7 gap-y-5 border-t border-rule pt-5 sm:grid-cols-2 sm:gap-y-7">
                 {firstCards.map((g, i) => <Rise key={g.lead.id} i={i + 1}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
               </ol>
             )}
             <PictureStrip items={pictures} onOpen={remember} />
             {moreCards.length > 0 && (
-              <ol className="mt-9 grid gap-x-7 gap-y-5 border-t border-rule pt-6 sm:grid-cols-2 sm:gap-y-9">
+              <ol className="mt-7 grid gap-x-7 gap-y-5 border-t border-rule pt-5 sm:grid-cols-2 sm:gap-y-7">
                 {moreCards.map((g, i) => <Rise key={g.lead.id} i={i}><GroupCard g={g} desk={deskName(g.lead)} onOpen={remember} /></Rise>)}
               </ol>
             )}
@@ -527,11 +530,24 @@ function Results({ ask, live, items, stories, filtersOn, set, go, remember, foot
 
 /* ---------- Before anything is typed ---------- */
 
+/** How many of the latest headlines show at first, and how many each further step adds (three rows of three). */
+const LATEST_STEP = 9
+
 function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; clearRecent: () => void; go: (q: string) => void; latest: Headline[]; pool: Headline[] }) {
   const tops = useDeskTops()
   const [country] = useEdition()
+  // The latest headlines: three rows first, then the rest of what the edition sent, three rows at a time, by themselves.
+  const [shown, setShown] = useState(LATEST_STEP)
+  const moreRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = moreRef.current
+    if (!el || shown >= latest.length || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setShown((n) => n + LATEST_STEP), { rootMargin: '500px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [shown, latest.length])
   return (
-    <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
         {recent.length > 0 && (
           <section aria-labelledby="recent" className="mb-8">
@@ -559,15 +575,17 @@ function Start({ recent, clearRecent, go, latest, pool }: { recent: string[]; cl
         </section>
 
         {latest.length > 0 && (
-          <section aria-labelledby="latest" className="mt-12">
+          <section aria-labelledby="latest" className="mt-9">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="latest" className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em]"><LiveDot /> Latest {country.code !== 'INT' ? `for ${country.name}` : 'headlines'}</h2>
               <Link to="/live" className="text-[14px] font-semibold underline decoration-signal decoration-2 underline-offset-4">All live updates</Link>
             </div>
             <NotOurs small className="mt-1.5" />
             <ul className="mt-5 grid gap-x-6 gap-y-5 border-t border-rule pt-5 sm:grid-cols-3 sm:gap-y-8 sm:border-t-0 sm:pt-0">
-              {latest.slice(0, 9).map((h, i) => <Rise key={h.id} i={i} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0"><PicCard h={h} /></Rise>)}
+              {latest.slice(0, shown).map((h, i) => <Rise key={h.id} i={i % LATEST_STEP} className="border-b border-rule pb-5 last:border-b-0 sm:border-b-0 sm:pb-0"><PicCard h={h} /></Rise>)}
             </ul>
+            {/* The rest of what is loaded comes in rows as the reader nears the end of the list. */}
+            {shown < latest.length && <div ref={moreRef} aria-hidden="true" className="h-px" />}
           </section>
         )}
       </div>

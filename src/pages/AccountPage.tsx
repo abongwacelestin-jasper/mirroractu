@@ -1,6 +1,8 @@
 /**
  * The reader's account.
- *   /account            display name, your comments (and appeals), export, delete, sign out
+ *   /account            your reading (figures and charts from what this browser and the account keep),
+ *                       settings, and when signed in: display name, your comments (and appeals),
+ *                       export, delete, sign out
  *   /account/verify?t=  where the sign-in email's link lands. The page sends the token to the
  *                       API itself (a mail program that opens links to scan them signs nobody
  *                       in), and takes it out of the address bar at once. In the browser that
@@ -12,6 +14,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Check, Download, LogOut } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
+import { Dashboard } from '@/components/account/Dashboard'
+import { BrowserData, Preferences } from '@/components/account/Manage'
 import { NameForm, OwnComment, timeAgo } from '@/components/comments/Comments'
 import { SignInDialog } from '@/components/comments/SignInDialog'
 import { Button, ButtonLink, Container, PageHeader, TextLink, buttonClass } from '@/components/ui'
@@ -19,10 +23,6 @@ import { ApiError, api } from '@/lib/api'
 import { takeSignInToken } from '@/lib/signinToken'
 import { currentReader, refreshReader, signOut, updateReader, useReader } from '@/lib/reader'
 import { useToast } from '@/components/overlays/Toast'
-import { useSiteActions } from '@/lib/actions'
-import { useEdition } from '@/lib/edition'
-import { getStory } from '@/data'
-import { useHiddenOutlets, useSavedHeadlines, useSavedStories } from '@/lib/store'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 export function AccountPage() {
@@ -130,39 +130,15 @@ function Verify() {
   )
 }
 
-/** What this browser already keeps without an account: saved items, hidden outlets, the edition. */
-function OnThisDevice() {
-  const [stories] = useSavedStories()
-  const [headlines] = useSavedHeadlines()
-  const [hidden] = useHiddenOutlets()
-  const [country] = useEdition()
-  const { openEdition } = useSiteActions()
-  // Saved stories that are no longer published are not counted.
-  const saved = stories.filter((id) => getStory(id)).length + headlines.length
-  return (
-    <section aria-labelledby="device" className="mt-8 border-t border-ink pt-3">
-      <h2 id="device" className="text-[15px] font-semibold tracking-normal">Already in this browser, no account needed</h2>
-      <dl className="mt-3 grid grid-cols-3 gap-4">
-        <div>
-          <dt className="text-[12.5px] text-muted">Saved</dt>
-          <dd className="mt-0.5"><Link to="/saved" className="-my-2 inline-flex min-h-10 min-w-10 items-center text-[22px] font-bold tabular-nums tracking-[-0.02em] decoration-signal decoration-2 underline-offset-4 hover:underline">{saved}</Link></dd>
-        </div>
-        <div>
-          <dt className="text-[12.5px] text-muted">Outlets hidden</dt>
-          <dd className="mt-0.5 text-[22px] font-bold tabular-nums tracking-[-0.02em]">{hidden.length}</dd>
-        </div>
-        <div>
-          <dt className="text-[12.5px] text-muted">Edition</dt>
-          <dd className="mt-0.5"><button type="button" onClick={openEdition} className="-my-2 min-h-10 text-left text-[17px] font-bold leading-tight tracking-[-0.015em] decoration-signal decoration-2 underline-offset-4 hover:underline">{country.name}</button></dd>
-        </div>
-      </dl>
-      <p className="mt-3 text-[13.5px] text-muted">Kept on this device, and never sent to us while you are signed out. Signed in, your saved items are also kept with your account. <TextLink to="/legal#your-data">See or erase it</TextLink></p>
-    </section>
-  )
-}
-
 /** Where each comment is: one of our stories, or a headline from another outlet (/news/:id). */
 type Mine = OwnComment & { page: { kind: 'story' | 'headline'; title: string; path: string; outlet: string | null } }
+
+const BENEFITS: [string, string][] = [
+  ['Comment and reply', 'Under our stories and under other outlets’ headlines, with a display name you choose.'],
+  ['See and appeal decisions', 'Every comment you post, its status, and a moderator’s reason if it was not published.'],
+  ['Keep your place on every device', 'Saved stories and headlines, followed desks, your For you tuning and your streak are kept with your account while you are signed in.'],
+  ['Take your data with you', 'Download everything we hold about your account, or delete it, at any time.'],
+]
 
 function Account() {
   const { loaded, reader } = useReader()
@@ -177,6 +153,7 @@ function Account() {
   }
   useEffect(() => {
     if (reader) load()
+    else setComments(null)
   }, [reader?.id])
   useEffect(() => {
     if (appealId && comments) document.getElementById(`comment-${appealId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -199,36 +176,49 @@ function Account() {
       </>
     )
   }
+
+  const legal = (
+    <p className="text-[13.5px] text-muted">How we handle your account, your comments and what your browser keeps is set out in the <TextLink to="/legal">privacy notice</TextLink> and the <TextLink to="/community">community guidelines</TextLink>.</p>
+  )
+
   if (!reader) {
     return (
       <>
-        <PageHeader title="Your account" intro="Sign in to comment under our stories and other outlets' headlines. We email you a link: there is no password." />
-        <Container className="grid gap-x-8 gap-y-8 py-8 lg:grid-cols-12 lg:py-10">
-          <div className="min-w-0 lg:col-span-7">
-            <p className="text-[18px] text-muted">You are not signed in on this device.</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Button onClick={() => setSignIn(true)}>Sign in or create an account</Button>
-              <ButtonLink to="/community" variant="line">Community guidelines</ButtonLink>
+        <PageHeader
+          title="Your account"
+          intro="Your reading, counted in this browser. Sign in to comment and to keep your place on every device. We email you a link: there is no password."
+          aside={<Button onClick={() => setSignIn(true)}>Sign in or create an account</Button>}
+        />
+        <Container className="py-8 lg:py-10">
+          {appealId && <p className="mb-8 max-w-[70ch] border-l-[3px] border-signal bg-paper px-4 py-3 text-[15px]">To appeal a moderation decision, sign in with the address the email was sent to.</p>}
+          <Dashboard signedIn={false} comments={null} />
+          <div className="mt-12 grid gap-x-8 gap-y-10 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7">
+            <section aria-labelledby="account-what">
+              <div className="border-t-2 border-ink pt-3">
+                <h2 id="account-what" className="text-[22px]">You are not signed in on this device</h2>
+                <p className="mt-2 max-w-[62ch] text-[15px] text-muted">Everything above works without an account and stays in this browser. An account adds commenting, and keeps a second copy of your saved items, followed desks, For you tuning and streak so another device can pick them up. The other figures stay in each browser.</p>
+              </div>
+              <ul className="m-0 mt-4 grid list-none gap-x-8 p-0 text-[15px] sm:grid-cols-2">
+                {BENEFITS.map(([t, d]) => (
+                  <li key={t} className="border-t border-rule py-3">
+                    <b className="font-semibold">{t}</b>
+                    <span className="mt-0.5 block text-[14px] text-muted">{d}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Button onClick={() => setSignIn(true)}>Sign in or create an account</Button>
+                <ButtonLink to="/community" variant="line">Community guidelines</ButtonLink>
+              </div>
+            </section>
+            <div className="mt-10"><BrowserData signedIn={false} /></div>
             </div>
-            {appealId && <p className="mt-5 border-l-[3px] border-signal bg-paper px-4 py-3 text-[15px]">To appeal a moderation decision, sign in with the address the email was sent to.</p>}
-            <OnThisDevice />
+            <div className="min-w-0 space-y-10 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
+              <Preferences subscriber={null} />
+              {legal}
+            </div>
           </div>
-          <aside aria-labelledby="account-what" className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
-            <h2 id="account-what" className="border-t-2 border-ink pt-3 text-[17px] tracking-[-0.01em]">With an account you can</h2>
-            <ul className="mt-1 text-[15px]">
-              {[
-                ['Comment and reply', 'Under our stories and under other outlets’ headlines, with a display name you choose.'],
-                ['See and appeal decisions', 'Every comment you post, its status, and a moderator’s reason if it was not published.'],
-                ['Keep your place on every device', 'Saved stories and headlines, followed desks, your For you tuning and your streak are kept with your account while you are signed in.'],
-                ['Take your data with you', 'Download everything we hold about your account, or delete it, at any time.'],
-              ].map(([t, d]) => (
-                <li key={t} data-reveal className="border-b border-rule py-2.5 last:border-b-0">
-                  <b className="font-semibold">{t}</b>
-                  <span className="mt-0.5 block text-[14px] text-muted">{d}</span>
-                </li>
-              ))}
-            </ul>
-          </aside>
         </Container>
         <SignInDialog open={signIn} onClose={() => setSignIn(false)} next={`/account${appealId ? `?appeal=${appealId}` : ''}`} reason="Sign in to your reader account." />
       </>
@@ -239,21 +229,23 @@ function Account() {
     <>
       <PageHeader title="Your account" intro={reader.displayName ? <>Signed in as<span translate="no">{` ${reader.displayName}`}</span>.</> : 'Choose a display name to start commenting.'} />
       <Container className="py-8 lg:py-10">
-        <div className="grid gap-10 lg:grid-cols-12 lg:gap-x-8">
+        <Dashboard signedIn comments={comments} />
+        <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:gap-x-8">
           <div className="min-w-0 lg:col-span-7">
-            <section className="border-t-2 border-ink pt-4">
-              <h2 className="text-[22px]">Profile</h2>
+            <section aria-labelledby="account-profile" className="border-t-2 border-ink pt-3">
+              <h2 id="account-profile" className="text-[22px]">Profile</h2>
               <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-[15px]">
-                <dt className="text-muted">Email</dt><dd translate="no">{reader.email} <span className="text-[13px] text-muted">(never shown to others)</span></dd>
-                <dt className="text-muted">Morning email</dt><dd>{reader.isSubscriber ? <span className="inline-flex items-center gap-1.5"><Check className="size-4 text-signal" />Confirmed subscriber</span> : 'Not subscribed'}</dd>
-                <dt className="text-muted">Comments</dt><dd>{reader.status === 'banned' ? 'This account can no longer post.' : reader.status === 'muted' ? 'Paused by a moderator for now.' : reader.trusted ? 'Published straight away (except on high-risk stories).' : 'Checked by a moderator before they appear.'}</dd>
-                <dt className="text-muted">Member since</dt><dd>{new Date(reader.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+                <dt className="text-muted">Email</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere]" translate="no">{reader.email} <span translate="yes" className="text-[13px] text-muted">(never shown to others)</span></dd>
+                <dt className="text-muted">Sign-in</dt><dd className="m-0">By a link or code sent to that address. There is no password.</dd>
+                <dt className="text-muted">Morning email</dt><dd className="m-0">{reader.isSubscriber ? <span className="inline-flex items-center gap-1.5"><Check className="size-4 text-signal" />Confirmed subscriber</span> : 'Not subscribed'}</dd>
+                <dt className="text-muted">Comments</dt><dd className="m-0">{reader.status === 'banned' ? 'This account can no longer post.' : reader.status === 'muted' ? 'Paused by a moderator for now.' : 'Published as soon as you post, unless the automatic filter flags one for a moderator.'}</dd>
+                <dt className="text-muted">Member since</dt><dd className="m-0">{new Date(reader.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
               </dl>
               <div className="mt-6 max-w-[460px]"><NameForm /></div>
             </section>
 
-            <section className="mt-10 border-t-2 border-ink pt-4">
-              <h2 className="text-[22px]">Your comments</h2>
+            <section aria-labelledby="account-comments" className="mt-10 border-t-2 border-ink pt-3">
+              <h2 id="account-comments" className="text-[22px]">Your comments</h2>
               {!comments ? <div className="shimmer mt-4 h-20 bg-paper-2" /> : comments.length === 0 ? <p className="mt-3 text-[15px] text-muted">You have not commented yet.</p> : (
                 <ol className="mt-3">
                   {comments.map((c) => <MyComment key={c.id} comment={c} highlight={c.id === appealId} onChanged={load} />)}
@@ -262,20 +254,20 @@ function Account() {
             </section>
           </div>
 
-          <aside className="min-w-0 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
-            <section className="border-t-2 border-ink pt-4">
-              <h2 className="text-[19px]">Your data</h2>
+          <div className="min-w-0 space-y-10 lg:col-span-5 lg:border-l lg:border-rule lg:pl-8">
+            <Preferences subscriber={reader.isSubscriber} />
+            <BrowserData signedIn />
+            <section aria-labelledby="account-data" className="border-t-2 border-ink pt-3">
+              <h2 id="account-data" className="text-[22px]">What your account holds</h2>
               <p className="mt-2 text-[15px] text-muted">Download everything we hold about your reader account: your profile, your comments, your reports and blocks, and the saved items, follows, For you tuning and streak kept with your account.</p>
-              <a href="/api/v1/account/export" download="mirroractu-account.json" className={buttonClass({ variant: 'line', size: 'sm', className: 'mt-3 gap-2' })}><Download className="size-4" />Download my data</a>
-            </section>
-            <section className="mt-8 border-t border-rule pt-4">
-              <h2 className="text-[19px]">Sign out</h2>
-              <p className="mt-2 text-[15px] text-muted">Signs this device out. Your comments stay.</p>
+              <a href="/api/v1/account/export" download="mirroractu-account.json" className={buttonClass({ variant: 'line', size: 'sm', className: 'mt-3 gap-2' })}><Download className="size-4" />Download my account data</a>
+              <h3 className="mt-7 text-[17px]">Sign out</h3>
+              <p className="mt-1 text-[15px] text-muted">Signs this device out. Your comments stay, and so does everything this browser holds.</p>
               <Button variant="line" size="sm" className="mt-3 gap-2" onClick={() => signOut().then(() => navigate('/'))}><LogOut className="size-4" />Sign out</Button>
             </section>
             <DeleteAccount onDone={() => navigate('/')} />
-            <p className="mt-8 text-[13.5px] text-muted">How we handle your account and comments is set out in the <TextLink to="/legal">privacy notice</TextLink> and the <TextLink to="/community">community guidelines</TextLink>.</p>
-          </aside>
+            {legal}
+          </div>
         </div>
       </Container>
     </>
@@ -335,8 +327,8 @@ function DeleteAccount({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   return (
-    <section className="mt-8 border-t border-rule pt-4">
-      <h2 className="text-[19px]">Delete your account</h2>
+    <section aria-labelledby="account-delete" className="border-t-2 border-ink pt-3">
+      <h2 id="account-delete" className="text-[22px]">Delete your account</h2>
       <p className="mt-2 text-[15px] text-muted">Deletes your account, your comments and what is kept with your account (saved items, follows, For you tuning and streak) for good. The copies on this device stay until you erase them. Comments that others replied to stay as “[deleted]”, without your name, so the replies still make sense. Your morning email subscription, if any, is separate.</p>
       {!asking ? (
         <Button variant="line" size="sm" className="mt-3" onClick={() => setAsking(true)}>Delete my account</Button>

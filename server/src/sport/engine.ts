@@ -24,6 +24,10 @@
  *   Live push  Each answer about matches is compared with the one before (changes.ts): what moved
  *              (a goal, kick-off, half time, full time, the minute) is sent at once to open pages
  *              over the live connection ('sport.live'), as well as the usual 'sport' nudge.
+ *   Clubs      Once a day, one request per competition for its clubs (ground, coach, squad where
+ *              the provider lists them), for the club pages (stats.ts, clubPage). TheSportsDB gives a
+ *              squad only per team: those are fetched apart from the feeds, each team about once a
+ *              week and never more than 30 requests a day (squads.ts).
  *   Kept       Every match seen goes into sport_results and each day's table into
  *              sport_table_snapshots (store.ts), for the analytics: no extra requests.
  *
@@ -40,6 +44,7 @@ import { log } from '../log'
 import { diffMatches } from './changes'
 import { detailPass } from './details'
 import { DayLimit, FeedDef, Got, Kind, Match, PROVIDERS, Provider, ProviderId, RateLimited, Standing, Unsupported, remaining, wantedFeeds } from './providers'
+import { squadPass } from './squads'
 import { snapshotTable, storeResults } from './store'
 
 const TICK_MS = 15000
@@ -53,8 +58,8 @@ type Paced = Exclude<Kind, 'live'>
 const PACE: Record<ProviderId, Partial<Record<Paced, number>> & { standings: number; fixtures: number }> = {
   'apisports-football': { standings: 8 * HOUR, fixtures: 3 * HOUR, scorers: 24 * HOUR },
   'apisports-basketball': { standings: 8 * HOUR, fixtures: 6 * HOUR },
-  'football-data': { standings: 1 * HOUR, fixtures: 1 * HOUR, season: 6 * HOUR, scorers: 6 * HOUR },
-  thesportsdb: { standings: 1 * HOUR, fixtures: 1 * HOUR },
+  'football-data': { standings: 1 * HOUR, fixtures: 1 * HOUR, season: 6 * HOUR, scorers: 6 * HOUR, teams: 24 * HOUR },
+  thesportsdb: { standings: 1 * HOUR, fixtures: 1 * HOUR, teams: 24 * HOUR },
 }
 const paceOf = (provider: ProviderId, kind: Paced) => PACE[provider][kind] ?? 6 * HOUR
 const jitter = (seconds: number) => Math.round(seconds * (0.95 + Math.random() * 0.1))
@@ -218,6 +223,7 @@ function ask(provider: Provider, feed: FeedDef): Promise<Got<unknown>> {
   if (feed.kind === 'live') return provider.live(feed.covers)
   if (feed.kind === 'season' && provider.season) return provider.season(feed.competition)
   if (feed.kind === 'scorers' && provider.scorers) return provider.scorers(feed.competition)
+  if (feed.kind === 'teams' && provider.teams) return provider.teams(feed.competition)
   return Promise.reject(new Unsupported(`${provider.label} has no ${feed.kind} feed`))
 }
 
@@ -285,9 +291,9 @@ async function tick() {
   const feeds = wantedFeeds()
   if (!feeds.length) return
   // A whole season is large and not needed to plan the pass: left out here.
-  const rows = await q<Row>("SELECT provider, kind, competition, CASE WHEN kind IN ('season', 'scorers') THEN '[]'::jsonb ELSE data END AS data, status, fetched_at, next_at, fails FROM sport_feeds")
+  const rows = await q<Row>("SELECT provider, kind, competition, CASE WHEN kind IN ('season', 'scorers', 'teams') THEN '[]'::jsonb ELSE data END AS data, status, fetched_at, next_at, fails FROM sport_feeds")
   const paused = new Set((await q<{ provider: string }>('SELECT provider FROM sport_providers WHERE paused_until > now()')).map((r) => r.provider))
-  const order: Record<Kind, number> = { live: 0, fixtures: 1, standings: 2, season: 3, scorers: 4 }
+  const order: Record<Kind, number> = { live: 0, fixtures: 1, standings: 2, season: 3, scorers: 4, teams: 5 }
 
   await Promise.all(
     [...new Set(feeds.map((f) => f.provider))].map(async (id) => {
@@ -321,6 +327,12 @@ async function tick() {
   )
   // Match detail (TheSportsDB v2) for matches in play or just over, with what the minute leaves.
   if (feeds.some((f) => f.provider === 'thesportsdb') && !paused.has('thesportsdb')) await detailPass().catch((e) => log.warn('Sport: match detail pass failed', e?.message ?? e))
+  // Squads (TheSportsDB, one request per team): last of all, at most one request, under their own daily
+  // cap and with their own back-off (squads.ts). Nothing that happens there reaches the feeds above.
+  if (feeds.some((f) => f.provider === 'thesportsdb' && f.kind === 'teams')) {
+    const playing = rows.some((r) => r.provider === 'thesportsdb' && (r.kind === 'fixtures' || r.kind === 'live') && (r.data as Match[]).some((m) => m.status === 'live' || m.status === 'ht'))
+    await squadPass({ paused: paused.has('thesportsdb'), playing }).catch((e) => log.warn('Sport: squad pass failed', e?.message ?? e))
+  }
 }
 
 /** One pass of the loop, for checks. The running engine calls it every 15 seconds. */

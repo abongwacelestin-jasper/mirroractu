@@ -4,6 +4,7 @@
  *   GET  /api/v1/sport                 the scoreboard, public, from stored data only
  *   GET  /api/v1/sport/analytics?comp= form, splits, position history, projection, scorers, head-to-head (public, stored data only)
  *   GET  /api/v1/sport/match?comp=&id= the match centre: score, detail, head-to-head, form (public, stored data only)
+ *   GET  /api/v1/sport/club?comp=&team= one club: every game, fixtures, splits, squad, scorers, head-to-head (public, stored data only)
  *   GET  /api/v1/admin/sport           the engine's state and today's usage (staff)
  *   POST /api/v1/admin/sport/refresh   queue tables and fixtures for fetching (staff)
  *
@@ -17,7 +18,7 @@ import { audit, requireUser, throughAdminGateway, userOf } from '../auth'
 import { sportBoard } from './board'
 import { refreshSport, sportStatus } from './engine'
 import { PROVIDERS } from './providers'
-import { matchCentre, sportAnalytics } from './stats'
+import { clubPage, matchCentre, sportAnalytics } from './stats'
 
 const compParam = z.string().regex(/^[a-z-]{3,30}:[A-Za-z0-9]{1,10}$/)
 
@@ -44,6 +45,17 @@ export async function sportRoutes(app: FastifyInstance) {
     if (!m) return reply.code(404).send({ error: 'Unknown match.' })
     reply.header('Cache-Control', 'public, max-age=15')
     return m
+  })
+
+  app.get('/sport/club', async (req, reply) => {
+    const comp = compParam.safeParse((req.query as any)?.comp)
+    // A team is named as the table names it ("Man City", "Brighton Hove", "Philadelphia 76ers").
+    const team = z.string().trim().min(1).max(80).regex(/^[^\u0000-\u001f<>]+$/).safeParse((req.query as any)?.team)
+    if (!comp.success || !team.success) return reply.code(400).send({ error: 'Unknown club.' })
+    const c = await clubPage(comp.data, team.data)
+    if (!c) return reply.code(404).send({ error: 'Unknown club.' })
+    reply.header('Cache-Control', 'public, max-age=60')
+    return c
   })
 
   await app.register(async (admin) => {

@@ -7,9 +7,9 @@
  * has none, is off or cannot be reached, the state is 'off' and everything that would show video
  * (the page, the menu entries, the strip on the front page) leaves itself out.
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
-import type { VideoAnswer, VideoStatus } from './videoApi'
+import { type VideoAnswer, type VideoChannel, type VideoItem, type VideoStatus, isVideoId } from './videoApi'
 import { api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
 
@@ -99,6 +99,47 @@ export function useVideo(): VideoState {
     }
   }, [code])
   return useSyncExternalStore(subscribe, () => states.get(code) ?? LOADING, () => LOADING)
+}
+
+/* ---------- Videos for a feed of headlines ---------- */
+
+/** How many of the newest videos the front page's Watch row shows (components/video/WatchStrip). */
+export const STRIP_MOST = 10
+
+export type FeedVideo = { video: VideoItem; channel: VideoChannel }
+
+/**
+ * The edition's videos for a feed to place among its headlines (components/video/FeedVideos):
+ * newest first as the API gives them, each with its broadcaster. Empty until the API has said the
+ * edition has videos, and whenever it has none, so the feed is then exactly as it is without video.
+ *
+ * Cheap on purpose: whether there are videos is the question the masthead already asks on every
+ * page; the list itself is asked for once, only when that answer is yes, and shared with the Watch
+ * row and the Video desk. A feed does not ask again by itself.
+ *
+ * `skip`: leave out this many of the newest, where the page already shows them elsewhere.
+ */
+export function useFeedVideos(skip = 0): FeedVideo[] {
+  const [country] = useEdition()
+  const code = country.code
+  const has = useVideoReady()
+  useEffect(() => {
+    if (has) load(code)
+  }, [has, code])
+  const state = useSyncExternalStore(subscribe, () => states.get(code) ?? LOADING, () => LOADING)
+  return useMemo(() => {
+    if (!has || state.status !== 'ready' || !state.answer) return []
+    const channels = new Map(state.answer.channels.map((c) => [c.id, c]))
+    const out: FeedVideo[] = []
+    const seen = new Set<string>()
+    for (const video of state.answer.items) {
+      const channel = channels.get(video.channelId)
+      if (!channel || !isVideoId(video.id) || seen.has(video.id)) continue
+      seen.add(video.id)
+      out.push({ video, channel })
+    }
+    return out.slice(skip)
+  }, [has, state, skip])
 }
 
 /* ---------- One thing playing at a time ---------- */

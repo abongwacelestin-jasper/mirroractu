@@ -39,6 +39,11 @@ function distinct(items: WebTrend[]) {
   return kept.map((k) => k.item)
 }
 
+/** One entry per subject, in the source's order: what the stage counts its places by. */
+export const distinctTrends = distinct
+/** The trends the stage shows from a list: the block of trends under it starts after them. */
+export const stageTrends = (list: WebList): WebTrend[] => distinct(list.items).slice(0, SHOWN)
+
 /** The source's own measure, in words: "50K+ searches", "723,906 views yesterday". */
 const measure = (list: WebList, item: WebTrend) => (list.source === 'google' ? (item.weight ? `${compact(item.weight)}+ searches` : '') : item.note)
 const whereOf = (l: WebLevel) => (l.level === 'global' ? 'around the world' : l.level === 'region' ? `across ${l.name}` : `in ${l.name}`)
@@ -78,11 +83,10 @@ export function StageWait() {
 }
 
 export function TrendingStage({ now: { level, list } }: { now: TrendingNow }) {
-  const trends = distinct(list.items).slice(0, SHOWN)
+  const trends = stageTrends(list)
   const [top, ...rest] = trends
-  const peak = Math.max(...trends.map((t) => t.weight ?? 0))
   return (
-    <Container className="pb-9 pt-6 lg:pb-12 lg:pt-8">
+    <Container className="pb-7 pt-5 lg:pb-9 lg:pt-7">
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
         <p className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
           <TrendMark className="size-[22px] text-signal" />
@@ -98,8 +102,8 @@ export function TrendingStage({ now: { level, list } }: { now: TrendingNow }) {
         </p>
       </div>
 
-      <div className="mt-5 grid gap-y-8 border-t border-rule-dark pt-6 lg:mt-6 lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,380px)] lg:gap-x-10 lg:pt-7 xl:grid-cols-[minmax(0,1fr)_1px_430px] xl:gap-x-12">
-        <TopTrend list={list} item={top} trends={trends} peak={peak} />
+      <div className="mt-4 grid gap-y-7 border-t border-rule-dark pt-5 lg:mt-5 lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,380px)] lg:gap-x-10 lg:pt-7 xl:grid-cols-[minmax(0,1fr)_1px_430px] xl:gap-x-12">
+        <TopTrend list={list} item={top} trends={trends} />
         <div aria-hidden="true" className="axis-y-wide hidden lg:block" />
         {rest.length > 0 && (
           <section aria-labelledby="stage-also" className="min-w-0">
@@ -112,15 +116,17 @@ export function TrendingStage({ now: { level, list } }: { now: TrendingNow }) {
         )}
       </div>
 
-      <div className="mt-8 border-t border-rule-dark pt-4">
-        <NotOurs dark />
+      {/* Phones get the short form of the disclosure, so the newest headlines start sooner. */}
+      <div className="mt-5 border-t border-rule-dark pt-3.5 sm:mt-6">
+        <NotOurs dark small className="sm:hidden" />
+        <NotOurs dark className="max-sm:hidden" />
       </div>
     </Container>
   )
 }
 
 /** The first trend: its name as the page's headline, then the picture and the story about it. */
-function TopTrend({ list, item, trends, peak }: { list: WebList; item: WebTrend; trends: WebTrend[]; peak: number }) {
+function TopTrend({ list, item, trends }: { list: WebList; item: WebTrend; trends: WebTrend[] }) {
   const detail = useTrendDetail(list.source, item.title, true)
   const kept = pick(detail)
   const [noPic, setNoPic] = useState(false)
@@ -151,7 +157,7 @@ function TopTrend({ list, item, trends, peak }: { list: WebList; item: WebTrend;
               <HeadlineImage h={h} ratio="aspect-[16/10] md:aspect-[4/3] lg:aspect-[16/9] xl:aspect-[4/3]" dark eager onFail={() => setNoPic(true)} />
             </Link>
           ) : (
-            <TrendBars trends={trends} list={list} peak={peak} />
+            <TrendFigures trends={trends} list={list} />
           )}
         </div>
         <div className="min-w-0 max-md:min-h-[150px] md:max-lg:col-span-5 xl:col-span-5">
@@ -165,7 +171,7 @@ function TopTrend({ list, item, trends, peak }: { list: WebList; item: WebTrend;
                 </Link>
               </h2>
               <div className="mt-2"><SourceLine h={h} dark icon /></div>
-              {h.description && <p className="mt-3 line-clamp-4 font-serif text-[17px] leading-[1.45] text-mirror-light" lang={h.lang ?? undefined}>{h.description}</p>}
+              {h.description && <p className="mt-3 line-clamp-3 font-serif text-[17px] leading-[1.45] text-mirror-light sm:line-clamp-4" lang={h.lang ?? undefined}>{h.description}</p>}
               <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
                 <Link to={newsPath(h.id)} className="font-semibold text-white underline decoration-signal decoration-2 underline-offset-[5px] hover:decoration-current">Read the summary</Link>
                 {h.url && <OutLink h={h} dark label />}
@@ -202,14 +208,14 @@ function TrendRow({ list, item, rank }: { list: WebList; item: WebTrend; rank: n
   const h = kept ? asHeadline(kept) : null
   const figure = measure(list, item)
   return (
-    <li className="grid grid-cols-[30px_minmax(0,1fr)_76px] gap-x-3 border-b border-rule-dark py-4 last:border-b-0 sm:grid-cols-[34px_minmax(0,1fr)_84px]">
+    <li className="grid grid-cols-[30px_minmax(0,1fr)_76px] gap-x-3 border-b border-rule-dark py-3 last:border-b-0 sm:py-3.5 sm:grid-cols-[34px_minmax(0,1fr)_84px]">
       <span aria-hidden="true" className="text-[26px] font-extrabold leading-none tracking-[-0.03em] tabular-nums text-signal">{rank}</span>
       <div className="min-w-0">
         <h3 className="text-[18px] font-bold leading-[1.15] tracking-[-0.02em] text-white" translate="no">{titleCase(item.title)}</h3>
         {figure && (list.source !== 'google' || (!!h?.image && !noPic)) && <p className="mt-1 text-[12.5px] font-semibold tabular-nums text-mirror">{figure}</p>}
         {h ? (
           <p className="mt-2 text-[14.5px] leading-[1.32] text-mirror-light" lang={h.lang ?? undefined}>
-            <Link to={newsPath(h.id)} className="group" data-track="stage:open">
+            <Link to={newsPath(h.id)} className="group max-sm:line-clamp-2" data-track="stage:open">
               <Hl>{h.title}</Hl>
             </Link>
             <span className="mt-1 block truncate text-[12.5px] text-mirror" translate="no">{h.source.name ?? 'Another outlet'}</span>
@@ -239,7 +245,7 @@ function Why({ item, large = false }: { item: WebTrend; large?: boolean }) {
   return (
     <a href={w.url} target="_blank" rel="noopener noreferrer nofollow" data-track="stage:why" className={twMerge('group block', large ? 'border-l-[3px] border-signal pl-4' : 'mt-2')}>
       {large && <span className="block text-[12.5px] font-semibold text-mirror">Why it is trending</span>}
-      <span className={twMerge('block text-mirror-light group-hover:underline group-hover:decoration-signal group-hover:underline-offset-4', large ? 'mt-1 font-serif text-[20px] leading-[1.35] text-white' : 'text-[14.5px] leading-[1.32]')} translate="no">{w.title}</span>
+      <span className={twMerge('block text-mirror-light group-hover:underline group-hover:decoration-signal group-hover:underline-offset-4', large ? 'mt-1 font-serif text-[20px] leading-[1.35] text-white' : 'text-[14.5px] leading-[1.32] max-sm:line-clamp-2')} translate="no">{w.title}</span>
       <span className="mt-1 flex items-center gap-1 text-[12.5px] text-mirror" translate="no">
         {w.publisher}
         <ArrowUpRight className="size-3.5 flex-none" aria-label="(opens another site)" />
@@ -284,31 +290,44 @@ function FigureTile({ rank, figure }: { rank: number; figure: string | null }) {
 }
 
 /**
- * In the picture's place when no kept headline has one: the list's own figures as bars, the
- * first in signal. Drawn from what the source returned; a list without figures shows its order.
+ * In the picture's place when no kept headline has one: the list's own figures, the first in
+ * signal. Google lists searches by how fast they are rising, not by how many there are, so a bar
+ * for the count would run against the order (the first place often has the fewest searches): its
+ * figures are set as numbers, and the heading says what the order is. Wikipedia's list is ordered
+ * by its own figure (views), so there each row also carries a bar, true to the order. Drawn from
+ * what the source returned; a list without figures shows its order alone.
  */
-function TrendBars({ trends, list, peak }: { trends: WebTrend[]; list: WebList; peak: number }) {
+function TrendFigures({ trends, list }: { trends: WebTrend[]; list: WebList }) {
   const rows = trends.slice(0, SHOWN)
-  const H = 300
-  const step = (H - 56) / rows.length
-  const label = list.source === 'google' ? 'Searches today' : list.source === 'wikimedia' ? 'Views yesterday' : 'Reports'
+  const bars = list.source === 'wikimedia' && rows.every((t) => !!t.weight)
+  const peak = Math.max(1, ...rows.map((t) => t.weight ?? 0))
+  const unit = list.source === 'google' ? 'searches today' : list.source === 'wikimedia' ? 'views yesterday' : ''
+  const order = list.source === 'google' ? 'In Google’s order: rising fastest first, not most searched' : list.source === 'wikimedia' ? 'Most read first' : 'Carried by the most outlets first'
   return (
-    <figure className="overflow-hidden rounded-[var(--radius-media)] bg-ink-2">
-      <svg viewBox={`0 0 480 ${H}`} role="img" aria-label={`${label}, the first ${rows.length} on the list`} className="block aspect-[16/10] w-full md:aspect-[4/3] lg:aspect-[16/9] xl:aspect-[4/3]" preserveAspectRatio="xMidYMid meet">
-        {Array.from({ length: 30 }, (_, i) => <path key={i} d={`M0 ${5 + i * 10}h480`} stroke="#aeb8c6" strokeOpacity=".07" strokeWidth="3" />)}
-        <text x="24" y="34" fill="#aeb8c6" fontSize="14" fontWeight="600">{`${label}, ${list.credit.name}`}</text>
-        {rows.map((t, i) => {
-          const w = peak > 0 ? Math.max(10, ((t.weight ?? 0) / peak) * 300) : 300 - i * 46
-          const y = 52 + i * step
-          return (
-            <g key={t.url + i}>
-              <text x="24" y={y + step / 2 + 5} fill={i === 0 ? '#ffffff' : '#c9d1dc'} fontSize="15" fontWeight="700">{i + 1}</text>
-              <rect x="46" y={y + step * 0.2} width={w} height={step * 0.6} rx="3" fill={i === 0 ? '#ff5a36' : '#aeb8c6'} fillOpacity={i === 0 ? 1 : 0.42} />
-              {t.weight ? <text x={46 + w + 10} y={y + step / 2 + 5} fill={i === 0 ? '#ffffff' : '#c9d1dc'} fontSize="14" fontWeight="600">{`${compact(t.weight)}${list.source === 'google' ? '+' : ''}`}</text> : null}
-            </g>
-          )
-        })}
-      </svg>
+    <figure className="plate-dark rounded-[var(--radius-media)] px-4 pb-2 pt-3.5 sm:px-5 sm:pt-4">
+      <figcaption className="text-[12.5px] leading-snug text-mirror">
+        <b className="block text-[13.5px] font-semibold text-white" translate="no">{list.credit.name}</b>
+        {order}
+      </figcaption>
+      <ol className="mt-2.5">
+        {rows.map((t, i) => (
+          <li key={t.url + i} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-baseline gap-x-2 border-t border-rule-dark py-2">
+            <span aria-hidden="true" className={`text-[15px] font-extrabold tabular-nums ${i === 0 ? 'text-signal' : 'text-mirror'}`}>{i + 1}</span>
+            <span className={`min-w-0 truncate text-[15px] font-semibold ${i === 0 ? 'text-white' : 'text-mirror-light'}`} translate="no">{titleCase(t.title)}</span>
+            {t.weight ? (
+              <span className="whitespace-nowrap text-[12.5px] text-mirror">
+                <b className={`text-[15px] font-bold tabular-nums ${i === 0 ? 'text-white' : 'text-mirror-light'}`}>{`${compact(t.weight)}${list.source === 'google' ? '+' : ''}`}</b>
+                {i === 0 && unit ? ` ${unit}` : ''}
+              </span>
+            ) : <span />}
+            {bars && (
+              <span aria-hidden="true" className="col-span-2 col-start-2 mt-1.5 block h-[4px] rounded-full bg-white/10">
+                <span className={`block h-full rounded-full ${i === 0 ? 'bg-signal' : 'bg-mirror/60'}`} style={{ width: `${Math.max(3, Math.round(((t.weight ?? 0) / peak) * 100))}%` }} />
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
     </figure>
   )
 }

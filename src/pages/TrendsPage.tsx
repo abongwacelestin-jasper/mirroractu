@@ -91,7 +91,7 @@ export function TrendsPage() {
         </Container>
       </div>}
 
-      {ownTrends && <Container className="grid gap-x-10 gap-y-8 pb-10 pt-6 lg:grid-cols-12">
+      {ownTrends && <Container className="grid gap-x-10 gap-y-7 pb-8 pt-5 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-8">
           <div className="mb-5">
             <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">{levelTitle(level)}</h2>
@@ -111,7 +111,7 @@ export function TrendsPage() {
             </p>
           )}
           {top && <TopTrend key={level.level} trend={top} place={level.level === 'global' ? undefined : level.name} />}
-          <ol className="mt-8 border-t-2 border-ink">
+          <ol className="mt-6 border-t-2 border-ink">
             {rest.map((t) => <TrendRow key={`${level.level}-${t.id}`} trend={t} place={level.level === 'global' ? undefined : level.name} />)}
           </ol>
         </div>
@@ -141,7 +141,7 @@ export function TrendsPage() {
 
       <VideoTrends />
 
-      <Container className="py-8 empty:hidden">
+      <Container className="py-7 empty:hidden">
         <NearYou />
         <AdSlot format="leaderboard" slot={2} placement="the foot of the Trends page" className="mt-6" />
       </Container>
@@ -239,7 +239,7 @@ export function VideoTrends() {
   const story = getStory(video.storyId)
 
   return (
-    <section id="video" aria-label="Video trends" className="scroll-mt-24 bg-ink py-9 text-white lg:py-12">
+    <section id="video" aria-label="Video trends" className="scroll-mt-24 bg-ink py-8 text-white lg:py-10">
       <Container>
         <div className="mb-5 flex items-end justify-between gap-5 border-t-2 border-white pt-3">
           <h2 className="text-[30px] font-extrabold tracking-[-0.035em]">Video trends</h2>

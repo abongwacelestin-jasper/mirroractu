@@ -355,6 +355,25 @@ function MoreDesks({ ids, active, video = false, onOpen, nav, onPin, onReset }: 
   const freshCue = ids.reduce((n, id) => n + nav.cue(id), 0)
   const { pathname } = useLocation()
   useEffect(() => setOpen(false), [pathname])
+  // Opens on hover, as the desks beside it do: after a moment's intent, and it closes a moment after
+  // the pointer leaves (moving down into the list keeps it open). A mouse only: on a touch screen
+  // there is no hover, and the button opens it by a press as before.
+  const intent = useRef(0)
+  const hoveredAt = useRef(0)
+  useEffect(() => () => window.clearTimeout(intent.current), [])
+  const over = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    window.clearTimeout(intent.current)
+    intent.current = window.setTimeout(() => {
+      hoveredAt.current = Date.now()
+      setOpen(true)
+    }, 130)
+  }
+  const out = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    window.clearTimeout(intent.current)
+    intent.current = window.setTimeout(() => setOpen(false), 180)
+  }
   useEffect(() => {
     if (!open) return
     const away = (e: Event) => !ref.current?.contains(e.target as Node) && setOpen(false)
@@ -372,13 +391,17 @@ function MoreDesks({ ids, active, video = false, onOpen, nav, onPin, onReset }: 
   // How recent each hidden desk's newest headline is, so the list reads as live rather than a bare index.
   const tops: DeskTops | null = nav.tops
   return (
-    <div ref={ref} className="relative hidden h-full flex-none lg:flex" onMouseEnter={onOpen}>
+    <div ref={ref} className="hidden h-full flex-none lg:flex" onMouseEnter={onOpen} onPointerEnter={over} onPointerLeave={out}>
       <button
         ref={button}
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
-        onClick={() => setOpen(!open)}
+        // A press toggles it; a press just after hover has opened it leaves it open, so it does not blink shut.
+        onClick={() => {
+          window.clearTimeout(intent.current)
+          setOpen(Date.now() - hoveredAt.current < 400 ? true : !open)
+        }}
         className={twMerge(
           'relative flex items-center gap-1 whitespace-nowrap px-[9px] text-[14.5px] font-medium text-mirror-light transition-colors duration-150 hover:text-white xl:px-[13px] xl:text-[15px]',
           'after:absolute after:inset-x-[9px] after:bottom-0 after:h-0.5 after:bg-signal after:transition-transform after:duration-200 xl:after:inset-x-[13px]',
@@ -391,66 +414,73 @@ function MoreDesks({ ids, active, video = false, onOpen, nav, onPin, onReset }: 
       </button>
       <AnimatePresence>
         {open && (
-          <motion.ul
-            initial={{ opacity: 0, y: still ? 0 : -4 }}
+          // The same sheet as a desk's own panel: the width of the header, on white, the desks side by side.
+          <motion.div
+            data-mega=""
+            initial={{ opacity: 0, y: still ? 0 : -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            transition={{ duration: 0.18, ease: EASE }}
-            className="absolute left-0 top-full z-10 w-[340px] rounded-b-[var(--radius-media)] border border-t-0 border-rule-dark bg-ink py-1.5 shadow-[0_24px_48px_-24px_rgba(14,20,36,.6)]"
+            exit={{ opacity: 0, y: still ? 0 : -6, transition: { duration: 0.14, ease: EASE } }}
+            transition={{ duration: 0.22, ease: EASE }}
+            className="absolute inset-x-0 top-full z-10 border-b border-rule bg-white text-ink shadow-[0_28px_48px_-28px_rgba(14,20,36,.45)]"
           >
-            {ids.map((id) => {
-              const c = CATEGORIES.find((x) => x.id === id)!
-              const top = tops?.desks[id]?.items[0]
-              const at = top?.publishedAt ?? null
-              const count = nav.count(id)
-              const pinned = nav.pins.includes(id)
-              return (
-                <li key={id} className="group relative flex">
-                  <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className={twMerge('block min-w-0 flex-1 py-2.5 pl-4 pr-11 text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', active === id && 'text-white')}>
-                    <span className="flex items-center gap-2 text-[14.5px] font-medium">
-                      <span>{c.name}</span>
-                      {active === id && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
-                      {count.n > 0 && (
-                        <>
-                          <span key={nav.cue(id)} aria-hidden="true" className={twMerge('whitespace-nowrap text-[11.5px] font-bold tabular-nums text-signal', nav.cue(id) > 0 ? 'desk-count-new' : 'desk-count')}>{`${countText(count)} new`}</span>
-                          <span className="sr-only">{`, ${countWords(count)}`}</span>
-                        </>
-                      )}
-                      {at && <span className="ml-auto pl-3 text-[12px] font-normal tabular-nums text-mirror/80"><span className="sr-only">Newest headline </span>{agoShort(at)}</span>}
-                    </span>
-                    {top?.title && <span className="mt-0.5 line-clamp-1 text-[12.5px] text-mirror transition-colors duration-150 group-hover:text-mirror-light">{top.title}</span>}
-                  </NavLink>
-                  <button
-                    type="button"
-                    aria-pressed={pinned}
-                    aria-label={`Pin ${c.name} to the front of the desks`}
-                    title="Pin to the front"
-                    onClick={() => (onPin(id), keepFocus())}
-                    className="absolute bottom-0 right-1 top-0 my-auto flex size-9 items-center justify-center rounded-full text-mirror/70 opacity-0 transition-[opacity,color,background-color] duration-150 hover:bg-white/[0.08] hover:text-white focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-                  >
-                    <Pin className="size-[15px]" strokeWidth={2} aria-hidden="true" />
-                  </button>
-                </li>
-              )
-            })}
-            {/* Not a desk of ours: broadcasters' videos, played from YouTube. Only while there are some. */}
-            {video && (
-              <li className={ids.length ? 'mt-1.5 border-t border-rule-dark pt-1.5' : ''}>
-                <NavLink to="/video" aria-current={onVideo ? 'page' : undefined} className={twMerge('group block px-4 py-2.5 text-mirror-light transition-colors duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:bg-white/[0.06]', onVideo && 'text-white')}>
-                  <span className="flex items-center gap-2 text-[14.5px] font-medium">
-                    Video
-                    {onVideo && <span aria-hidden="true" className="size-1.5 rounded-full bg-signal" />}
-                  </span>
-                  <span className="mt-0.5 line-clamp-1 text-[12.5px] text-mirror transition-colors duration-150 group-hover:text-mirror-light">The latest from news broadcasters, on YouTube</span>
-                </NavLink>
-              </li>
-            )}
-            {/* The order is the reader's own, kept in their browser: say so, and let them undo it. */}
-            <li className="mt-1.5 flex items-center gap-3 border-t border-rule-dark px-4 pb-1 pt-2.5 text-[12px] leading-[1.35] text-mirror">
-              <span className="min-w-0 flex-1">{nav.personal ? 'The desks you open, follow or pin come first.' : 'The desks you open most will move to the front.'}</span>
-              {nav.personal && <button type="button" onClick={onReset} className="flex-none font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-[4px] transition-colors duration-150 hover:text-white">Reset order</button>}
-            </li>
-          </motion.ul>
+            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-ink/10" />
+            <Container className="py-5">
+              <ul className="grid grid-cols-3 gap-x-7 gap-y-5 xl:grid-cols-4 min-[90rem]:grid-cols-6">
+                {ids.map((id) => {
+                  const c = CATEGORIES.find((x) => x.id === id)!
+                  const top = tops?.desks[id]?.items[0]
+                  const at = top?.publishedAt ?? null
+                  const count = nav.count(id)
+                  const pinned = nav.pins.includes(id)
+                  return (
+                    <li key={id} className="group relative min-w-0 border-t-2 border-ink pt-2.5">
+                      <NavLink to={sectionPath(id)} aria-current={active === id ? 'page' : undefined} className="block min-w-0 pr-8">
+                        <span className="flex items-baseline gap-2">
+                          <span className="text-[17px] font-bold tracking-[-0.015em] text-ink decoration-signal decoration-2 underline-offset-4 group-hover:underline">{c.name}</span>
+                          {active === id && <span aria-hidden="true" className="size-1.5 flex-none -translate-y-[2px] rounded-full bg-signal" />}
+                          {count.n > 0 && (
+                            <>
+                              <span key={nav.cue(id)} aria-hidden="true" className={twMerge('whitespace-nowrap text-[11.5px] font-bold tabular-nums text-signal-deep', nav.cue(id) > 0 ? 'desk-count-new' : 'desk-count')}>{`${countText(count)} new`}</span>
+                              <span className="sr-only">{`, ${countWords(count)}`}</span>
+                            </>
+                          )}
+                        </span>
+                        {top?.title && <span className="mt-1.5 line-clamp-3 text-[14px] leading-[1.32] text-muted transition-colors duration-150 group-hover:text-ink">{top.title}</span>}
+                        {at && <span className="mt-1.5 block text-[12px] tabular-nums text-faint"><span className="sr-only">Newest headline </span>{agoShort(at)}</span>}
+                      </NavLink>
+                      <button
+                        type="button"
+                        aria-pressed={pinned}
+                        aria-label={`Pin ${c.name} to the front of the desks`}
+                        title="Pin to the front"
+                        onClick={() => (onPin(id), keepFocus())}
+                        className="absolute right-0 top-1.5 flex size-8 items-center justify-center rounded-full text-muted opacity-0 transition-[opacity,color,background-color] duration-150 hover:bg-paper hover:text-ink focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                      >
+                        <Pin className="size-[15px]" strokeWidth={2} aria-hidden="true" />
+                      </button>
+                    </li>
+                  )
+                })}
+                {/* Not a desk of ours: broadcasters' videos, played from YouTube. Only while there are some. */}
+                {video && (
+                  <li className="group min-w-0 border-t-2 border-ink pt-2.5">
+                    <NavLink to="/video" aria-current={onVideo ? 'page' : undefined} className="block">
+                      <span className="flex items-baseline gap-2">
+                        <span className="text-[17px] font-bold tracking-[-0.015em] text-ink decoration-signal decoration-2 underline-offset-4 group-hover:underline">Video</span>
+                        {onVideo && <span aria-hidden="true" className="size-1.5 flex-none -translate-y-[2px] rounded-full bg-signal" />}
+                      </span>
+                      <span className="mt-1.5 block text-[14px] leading-[1.32] text-muted transition-colors duration-150 group-hover:text-ink">The latest from news broadcasters, on YouTube</span>
+                    </NavLink>
+                  </li>
+                )}
+              </ul>
+              {/* The order is the reader's own, kept in their browser: say so, and let them undo it. */}
+              <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-rule pt-3 text-[12.5px] text-muted">
+                <span>{nav.personal ? 'The desks you open, follow or pin come first.' : 'The desks you open most will move to the front.'}</span>
+                {nav.personal && <button type="button" onClick={onReset} className="font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[4px] transition-colors duration-150 hover:decoration-current">Reset order</button>}
+              </p>
+            </Container>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

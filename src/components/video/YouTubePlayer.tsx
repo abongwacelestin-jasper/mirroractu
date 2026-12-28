@@ -6,7 +6,7 @@ import { useSiteActions } from '@/lib/actions'
 import { useConsent } from '@/lib/consent'
 import { pause as pauseListening } from '@/live/listen'
 import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem } from '@/live/video'
-import { clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
+import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
 
 /**
  * YouTube's own embedded player, loaded only when the reader asks for it.
@@ -21,39 +21,86 @@ import { clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
  *
  * This is not the site's own VideoPlayer (components/media): no pre-roll of ours ever runs here.
  * Starting a video pauses the listening player; the listening player starting puts the video away.
+ * So does another of these players starting: one video plays on a page at a time.
+ *
+ * `inFeed` is for a player that sits in a card among headlines (VideoCard): a smaller play mark, a
+ * picture that waits until it is near the screen, a question that takes the height its words need
+ * in a narrow card, and a player that is paused once the reader has scrolled well past it (asked of
+ * YouTube's player by message; nothing is started again when they come back).
  */
-export function YouTubePlayer({ video, channel, wanted = false, className }: {
+export type PlayerMode = 'poster' | 'ask' | 'playing'
+
+export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, request = 0, onMode, className }: {
   video: VideoItem
   /** The broadcaster's name, for the play button's label. */
   channel: string
   /** The reader has just pressed play on this very video somewhere else on the page. */
   wanted?: boolean
+  inFeed?: boolean
+  /** Raised by one each time the reader presses play on this video somewhere else in its card (its title). */
+  request?: number
+  /** Told when the player changes: `byReader` is false when it was put away by something else starting, or by permission being withdrawn. */
+  onMode?: (mode: PlayerMode, byReader: boolean) => void
   className?: string
 }) {
   const { allows, grant } = useConsent()
   const { openCookieSettings } = useSiteActions()
   const allowed = allows('video')
-  const [mode, setMode] = useState<'poster' | 'ask' | 'playing'>(() => (wanted ? (allowed ? 'playing' : 'ask') : 'poster'))
+  const [mode, setMode] = useState<PlayerMode>(() => (wanted ? (allowed ? 'playing' : 'ask') : 'poster'))
   const [noPicture, setNoPicture] = useState(false)
   const ask = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const told = useRef(onMode)
+  told.current = onMode
+  const go = (next: PlayerMode, byReader = true) => {
+    setMode(next)
+    told.current?.(next, byReader)
+  }
 
-  // An id is put into the player's address only if it is exactly a video id.
-  const src = embedUrl(video.id, { autoplay: true })
+  // An id is put into the player's address only if it is exactly a video id. In a feed the player
+  // also takes commands by message (to be paused), from this site's own address only.
+  const src = embedUrl(video.id, { autoplay: true, ...(inFeed && typeof window !== 'undefined' ? { api: true, origin: window.location.origin } : {}) })
   const onYouTube = watchUrl(video.id)
 
   // Playing: quiet the listening player, and say so for anything else that makes sound.
   useEffect(() => {
     if (mode !== 'playing') return
     pauseListening()
+    // Said before this player starts listening, so it does not hear itself.
     window.dispatchEvent(new Event(VIDEO_STARTED))
-    const away = () => setMode('poster')
+    const away = () => go('poster', false)
     window.addEventListener(LISTEN_STARTED, away)
-    return () => window.removeEventListener(LISTEN_STARTED, away)
+    // Another video started somewhere on the page: this one is put away.
+    window.addEventListener(VIDEO_STARTED, away)
+    return () => {
+      window.removeEventListener(LISTEN_STARTED, away)
+      window.removeEventListener(VIDEO_STARTED, away)
+    }
   }, [mode])
   // Permission withdrawn while a video is up: the player goes.
   useEffect(() => {
-    if (!allowed) setMode((m) => (m === 'playing' ? 'poster' : m))
+    if (!allowed && mode === 'playing') go('poster', false)
   }, [allowed])
+  // Play pressed on the card's title: the same as pressing the picture.
+  useEffect(() => {
+    if (request > 0 && mode === 'poster') go(allowed ? 'playing' : 'ask')
+  }, [request])
+  // In a feed: scrolled well off the screen while playing, the video is paused where it is.
+  useEffect(() => {
+    const el = box.current
+    if (mode !== 'playing' || !inFeed || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[entries.length - 1]?.isIntersecting) return
+        frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), EMBED_ORIGIN)
+      },
+      // "Well off": the whole player is more than a quarter of a screen past either edge.
+      { rootMargin: '25% 0px' }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [mode, inFeed])
   // The question takes the keyboard when it appears, so a screen reader hears it.
   useEffect(() => {
     if (mode === 'ask') ask.current?.focus()
@@ -63,9 +110,10 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
   const what = `${video.title}, from ${channel}`
 
   return (
-    <div className={twMerge('relative aspect-video min-h-[200px] w-full min-w-[200px] overflow-hidden bg-black', mode === 'ask' && 'aspect-auto sm:aspect-video', className)}>
+    <div ref={box} data-player={mode} className={twMerge('relative aspect-video min-h-[200px] w-full min-w-[200px] overflow-hidden bg-black', mode === 'ask' && (inFeed ? 'aspect-auto' : 'aspect-auto sm:aspect-video'), className)}>
       {mode === 'playing' ? (
         <iframe
+          ref={frame}
           key={video.id}
           src={src}
           title={`YouTube video player: ${what}`}
@@ -81,10 +129,10 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
           tabIndex={-1}
           role="group"
           aria-label="Allow YouTube to play this video?"
-          className="flex size-full min-h-[240px] flex-col justify-center gap-3 bg-ink-2 px-5 py-6 text-white outline-none sm:absolute sm:inset-0 sm:min-h-0 sm:gap-4 sm:px-9"
+          className={twMerge('flex size-full min-h-[240px] flex-col justify-center gap-3 bg-ink-2 px-5 py-6 text-white outline-none', !inFeed && 'sm:absolute sm:inset-0 sm:min-h-0 sm:gap-4 sm:px-9')}
         >
-          <p className="text-[19px] font-bold leading-tight tracking-[-0.02em] sm:text-[24px]">This video plays from YouTube</p>
-          <p className="max-w-[56ch] text-[13.5px] leading-snug text-mirror-light sm:text-[15px]">
+          <p className={twMerge('text-[19px] font-bold leading-tight tracking-[-0.02em]', !inFeed && 'sm:text-[24px]')}>This video plays from YouTube</p>
+          <p className={twMerge('max-w-[56ch] text-[13.5px] leading-snug text-mirror-light', !inFeed && 'sm:text-[15px]')}>
             Playing it loads YouTube’s player on this page. YouTube, a Google service, then receives your IP address and what you watch, may store cookies, and may show its own adverts. Nothing is loaded from YouTube’s player until you agree.
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
@@ -93,7 +141,7 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
               data-track="video:allow"
               onClick={() => {
                 grant('video')
-                setMode('playing')
+                go('playing')
               }}
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-signal px-5 text-[15px] font-semibold text-ink transition-colors duration-150 hover:bg-signal-hover"
             >
@@ -108,7 +156,7 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
             >
               Watch on YouTube <ArrowUpRight size={16} strokeWidth={2.2} aria-hidden="true" /><span className="sr-only"> (opens YouTube)</span>
             </a>
-            <button type="button" onClick={() => setMode('poster')} className="min-h-11 px-2 text-[14px] font-semibold text-mirror-light underline decoration-mirror/50 underline-offset-4 hover:text-white">
+            <button type="button" onClick={() => go('poster')} className="min-h-11 px-2 text-[14px] font-semibold text-mirror-light underline decoration-mirror/50 underline-offset-4 hover:text-white">
               Not now
             </button>
           </div>
@@ -121,7 +169,7 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
         <button
           type="button"
           data-track="video:play"
-          onClick={() => setMode(allowed ? 'playing' : 'ask')}
+          onClick={() => go(allowed ? 'playing' : 'ask')}
           aria-label={`Play video: ${what}${video.live ? ', live now' : ''}. Plays from YouTube.`}
           className="group absolute inset-0 block size-full cursor-pointer text-left"
         >
@@ -131,6 +179,7 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
             <img
               src={video.poster}
               alt=""
+              loading={inFeed ? 'lazy' : undefined}
               decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setNoPicture(true)}
@@ -138,8 +187,8 @@ export function YouTubePlayer({ video, channel, wanted = false, className }: {
             />
           )}
           <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/5 to-ink/25" />
-          <span aria-hidden="true" className="absolute left-1/2 top-1/2 flex size-[68px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-signal text-ink shadow-[0_14px_40px_-10px_rgba(0,0,0,.7)] transition-transform duration-200 ease-out group-hover:scale-105 group-focus-visible:scale-105 motion-reduce:transition-none sm:size-[84px]">
-            <Play className="ml-1 size-7 sm:size-9" fill="currentColor" strokeWidth={0} />
+          <span aria-hidden="true" className={twMerge('absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-signal text-ink shadow-[0_14px_40px_-10px_rgba(0,0,0,.7)] transition-transform duration-200 ease-out group-hover:scale-105 group-focus-visible:scale-105 motion-reduce:transition-none', inFeed ? 'size-[60px]' : 'size-[68px] sm:size-[84px]')}>
+            <Play className={inFeed ? 'ml-1 size-6' : 'ml-1 size-7 sm:size-9'} fill="currentColor" strokeWidth={0} />
           </span>
           {video.live ? (
             <LiveBadge className="absolute left-3 top-3 sm:left-4 sm:top-4" />

@@ -2,13 +2,15 @@
  * The full league table for the sport desk: sortable columns (the sort is announced), an All / Home
  * / Away switch (from the home and away splits the API works out from stored results), how far each
  * team is behind the leader, the places it moved since the last matchday, a form column, and a live
- * dot beside any team playing now. Each team opens its team view.
+ * dot beside any team playing now. Each row opens its club's page: the name is the link (for the
+ * keyboard and for "open in a new tab"), and a click anywhere on the row follows it.
  *
  * The table never scrolls sideways. Where every column fits (measured, not guessed from the window)
  * they are all shown; where they do not, the reader sees the core figures and form, and a "Columns"
  * menu swaps in the others a set at a time.
  */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { gamesBehind, gbText, movement, ordinalOf, pct3 } from './insights'
@@ -68,7 +70,7 @@ const fromStanding = (r: Standing, form: Outcome[], t: TeamStats | undefined): R
 /** The value a column sorts by. */
 const sortValue = (r: Row, k: Key): number | string => (k === 'home' || k === 'away' ? rateOf(r[k]) : k === 'pf' || k === 'pa' || k === 'strk' ? r[k] ?? -Infinity : r[k])
 
-export function LeagueTable({ comp, analytics, onTeam, limit, all = false, onAll }: { comp: Competition; analytics: Analytics | null; onTeam?: (team: string) => void; limit?: number; /** The whole table is open. */ all?: boolean; onAll?: () => void }) {
+export function LeagueTable({ comp, analytics, onTeam, teamHref, limit, all = false, onAll }: { comp: Competition; analytics: Analytics | null; onTeam?: (team: string) => void; /** The club's own page: with it the name is a link and the whole row opens it. */ teamHref?: (team: string) => string; limit?: number; /** The whole table is open. */ all?: boolean; onAll?: () => void }) {
   const rate = byWinRate(comp.sport)
   const football = comp.sport === 'football'
   const [view, setView] = useState<View>('all')
@@ -182,6 +184,18 @@ export function LeagueTable({ comp, analytics, onTeam, limit, all = false, onAll
     }
   }
   const strong = (k: Key) => k === 'pts' || k === 'pct'
+  // A click anywhere on a row opens the club, unless it was on the link itself (which does it) or a selection is being made.
+  const rowClick = (e: React.MouseEvent, team: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return
+    onTeam?.(team)
+  }
+  // A plain click on the name goes through onTeam too, so the desk can note the reader's place first; a new-tab click is the browser's.
+  const linkClick = (e: React.MouseEvent, team: string) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    onTeam?.(team)
+  }
   const quiet = (k: Key) => k === 'p' || k === 'gf' || k === 'ga' || k === 'ppg' || k === 'pf' || k === 'pa' || k === 'home' || k === 'away' || k === 'gap'
 
   return (
@@ -235,14 +249,16 @@ export function LeagueTable({ comp, analytics, onTeam, limit, all = false, onAll
               const mv = !split && !snug ? moved.moves.get(r.team) : undefined
               const by = mv ? mv.from - mv.to : 0
               return (
-                <tr key={r.team} className={twMerge('border-t border-rule', first && 'font-semibold')}>
+                <tr key={r.team} onClick={onTeam ? (e) => rowClick(e, r.team) : undefined} className={twMerge('group/row border-t border-rule', first && 'font-semibold', onTeam && 'cursor-pointer transition-colors duration-150 hover:bg-paper/70 has-[a:focus-visible]:bg-paper/70')}>
                   {cols.map((k) =>
                     k === 'team' ? (
                       <th key={k} scope="row" className={twMerge('py-[6px] text-left leading-tight', tiny ? 'px-1' : 'px-1.5', first ? 'font-semibold' : 'font-normal')}>
                         <span className={twMerge('flex items-center', snug ? 'gap-1.5' : 'gap-2')}>
                           {!tiny && <TeamBadge team={r.team} logo={crestOf(comp, r.team)} size={snug ? 18 : 20} />}
-                          {onTeam ? (
-                            <button type="button" onClick={() => onTeam(r.team)} className="min-w-0 text-left decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere] hover:underline">{snug ? teamBrief(r.team) : r.team}</button>
+                          {onTeam && teamHref ? (
+                            <Link to={teamHref(r.team)} state={{ fromSport: true }} onClick={(e) => linkClick(e, r.team)} title={`${r.team}: results, squad and season statistics`} className="min-w-0 text-left decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere] hover:underline group-hover/row:underline">{snug ? teamBrief(r.team) : r.team}</Link>
+                          ) : onTeam ? (
+                            <button type="button" onClick={() => onTeam(r.team)} className="min-w-0 text-left decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere] hover:underline group-hover/row:underline">{snug ? teamBrief(r.team) : r.team}</button>
                           ) : (
                             <span className="min-w-0 [overflow-wrap:anywhere]">{snug ? teamBrief(r.team) : r.team}</span>
                           )}
@@ -276,7 +292,7 @@ export function LeagueTable({ comp, analytics, onTeam, limit, all = false, onAll
         </table>
       ))}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
-      {(more || moved.since !== null || full.includes('gap')) && (
+      {(more || moved.since !== null || full.includes('gap') || (onTeam && teamHref)) && (
         <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
           {more && (
             <button type="button" onClick={onAll} className="text-[13px] font-semibold text-ink underline decoration-signal decoration-2 underline-offset-4">
@@ -285,6 +301,7 @@ export function LeagueTable({ comp, analytics, onTeam, limit, all = false, onAll
           )}
           <span>
             {[
+              onTeam && teamHref ? `Select a ${football ? 'club' : 'team'} for its results, fixtures and season statistics.` : '',
               cols.includes('gap') ? (rate ? 'GB: games behind the leader.' : 'Gap: points behind the leader.') : '',
               moved.since !== null && !split && !snug ? `▲ ▼: places moved since matchday ${moved.since}.` : '',
             ].filter(Boolean).join(' ')}

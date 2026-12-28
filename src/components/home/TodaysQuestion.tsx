@@ -52,7 +52,7 @@ function Question({ poll, onVoted }: { poll: Poll; onVoted: (p: Poll) => void })
   const leading = Math.max(...poll.counts)
 
   return (
-    <section aria-labelledby="todays-question" className="bg-paper py-9 lg:py-12">
+    <section aria-labelledby="todays-question" className="bg-paper py-7 lg:py-9">
       <Container className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-x-14">
         <div className="min-w-0">
           <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-ink" />

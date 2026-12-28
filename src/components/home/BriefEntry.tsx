@@ -2,37 +2,61 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
-import { BRIEF_IDS, BRIEF_MIN, Story, getStory } from '@/data'
-import { useWebBrief } from '@/live/brief'
+import { HeadlineImage } from '@/components/feed/Headlines'
+import { PART_TITLE, newSince, useBrief, useLastBrief } from '@/live/brief'
 
 /**
- * The way into The Brief: how many it holds today and how long it takes, on a small ink card
- * with a drawn dial. Counted exactly as the Brief's own page counts it (our stories
- * when there are enough, otherwise other outlets' headlines); left out when there is no brief.
+ * The way into The Brief, on a small ink card with a drawn dial: how many parts it has today and
+ * how long it takes (counted exactly as the Brief's own page counts them), what those parts are,
+ * and the headline it leads with, pictured. A reader who has finished today's is told how many
+ * headlines are new since. Left out when the Brief has nothing yet.
  */
 export function BriefEntry({ className }: { className?: string }) {
-  const ours = (BRIEF_IDS.map(getStory).filter(Boolean) as Story[]).length
-  const web = useWebBrief(ours < BRIEF_MIN)
-  const n = ours >= BRIEF_MIN ? ours : web.items.length
-  if (n < BRIEF_MIN) return null
-  const fromWeb = ours < BRIEF_MIN
-  const first = fromWeb ? web.items[0]?.title : undefined
+  const { parts, minutes, headlines, ours, asOf } = useBrief()
+  const last = useLastBrief()
+  if (!parts.length || (!headlines.length && !ours.length)) return null
+  const lead = headlines[0]
+  const fresh = newSince(headlines, last.at)
+  const time = asOf ? new Date(asOf).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : null
   return (
     <Link to="/brief" data-track="home:brief" className={twMerge('group block rounded-[10px] bg-ink p-5 text-white transition-colors duration-150 hover:bg-ink-2', className)}>
       <span className="flex items-center gap-4">
-        <Dial n={n} />
+        <Dial n={parts.length} />
         <span className="min-w-0">
           <span className="block text-[19px] font-bold leading-tight tracking-[-0.02em]">The Brief</span>
-          <span className="mt-0.5 block text-[14px] text-mirror-light">{`${n} ${fromWeb ? 'headlines' : 'stories'}, about two minutes`}</span>
+          <span className="mt-0.5 block text-[14px] text-mirror-light">{`${parts.length} ${parts.length === 1 ? 'thing' : 'things'}, about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}</span>
+          {time && asOf && <span className="mt-0.5 block text-[12.5px] text-mirror">As of <time dateTime={asOf} className="tabular-nums">{time}</time></span>}
         </span>
       </span>
-      {first && <span className="mt-3.5 line-clamp-2 block lg:[@media(max-height:860px)]:hidden border-t border-rule-dark pt-3 font-serif text-[15.5px] leading-[1.35] text-mirror-light">{`Starts with: ${first}`}</span>}
-      <span className="mt-3.5 inline-flex rounded-full bg-signal px-4 py-2 text-[14px] font-semibold text-ink transition-colors duration-150 group-hover:bg-signal-hover">Read the Brief</span>
+      <span className="mt-3.5 flex flex-wrap border-t border-rule-dark pt-3 text-[13px] leading-[1.5] text-mirror-light lg:[@media(max-height:860px)]:hidden">
+        {parts.map((p, i) => (
+          <span key={p} className="whitespace-nowrap">
+            <span aria-hidden="true" className="mr-1 font-mono text-[11.5px] tabular-nums text-signal">{String(i + 1).padStart(2, '0')}</span>
+            {PART_TITLE[p]}
+            {i < parts.length - 1 && <span aria-hidden="true" className="mx-2 text-mirror/50">·</span>}
+            <span className="sr-only">{i < parts.length - 1 ? ', ' : ''}</span>
+          </span>
+        ))}
+      </span>
+      {lead && (
+        <span className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 lg:[@media(max-height:860px)]:hidden">
+          <HeadlineImage h={lead} ratio="aspect-square" small dark credit={false} />
+          <span className="min-w-0">
+            <span className="line-clamp-2 block text-[14.5px] font-semibold leading-[1.28] text-white" lang={lead.lang ?? undefined}>{lead.title}</span>
+            {lead.source.name && <span className="mt-0.5 block truncate text-[12px] text-mirror" translate="no">{lead.source.name}</span>}
+          </span>
+        </span>
+      )}
+      <span className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="inline-flex rounded-full bg-signal px-4 py-2 text-[14px] font-semibold text-ink transition-colors duration-150 group-hover:bg-signal-hover">{last.today && !fresh ? 'Read it again' : 'Read the Brief'}</span>
+        {last.at && fresh > 0 && <span className="text-[13px] text-mirror-light"><b className="font-semibold text-white tabular-nums">{fresh}</b> new since you read it</span>}
+        {last.today && !fresh && <span className="text-[13px] text-mirror-light">You are caught up</span>}
+      </span>
     </Link>
   )
 }
 
-/** Drawn, not a picture file: a ring with a sixth of it lit, one dot per item, the count in the middle. */
+/** Drawn, not a picture file: a ring with a sixth of it lit, one dot per part, the count in the middle. */
 function Dial({ n }: { n: number }) {
   const R = 22
   const C = 2 * Math.PI * R

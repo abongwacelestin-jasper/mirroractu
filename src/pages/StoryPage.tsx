@@ -16,6 +16,7 @@ import { Button, Container, Hl, TextLink, buttonClass } from '@/components/ui'
 import { Viz } from '@/components/story/Viz'
 import { Comments } from '@/components/comments/Comments'
 import { Headlines } from '@/components/feed/Headlines'
+import { MoreToRead } from '@/components/feed/MoreToRead'
 import { STORIES, TIERS, VIZ, categoryName, formatDate, isFresh, newestFirst, resolveStory, sectionPath, storyPath } from '@/data'
 import { useWire } from '@/live/feed'
 import { api } from '@/lib/api'
@@ -98,9 +99,10 @@ export function StoryPage() {
   }
 
   return (
+    <>
     <article>
       <div aria-hidden="true" className="fixed left-0 top-0 z-40 h-[3px] bg-signal" style={{ width: `${progress * 100}%` }} />
-      <Container className="pb-12 pt-6 lg:pb-14 lg:pt-9">
+      <Container className="pb-9 pt-6 lg:pb-10 lg:pt-8">
         <header className="max-w-[1100px]">
           <TextLink to={sectionPath(section)} className="text-sm">{sectionName}</TextLink>
           <h1 className="rise mb-3 mt-2.5 text-[clamp(30px,4.2vw,56px)] leading-[1.02] tracking-[-0.035em] lg:mb-4 lg:mt-3.5">{story.h}</h1>
@@ -261,6 +263,9 @@ export function StoryPage() {
       <CiteDialog open={citeOpen} onClose={() => setCiteOpen(false)} work={work} />
       <Coins work={work} />
     </article>
+    {/* The foot of the page does not end: the newest headlines from other outlets (labelled), asked for only as the reader nears them. */}
+    <MoreToRead key={story.id} id={`story-${story.id}`} />
+    </>
   )
 }
 

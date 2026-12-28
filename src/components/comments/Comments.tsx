@@ -9,14 +9,15 @@
  *    comment highlighted, with the comments it answers above it and its replies below, and a
  *    way back to the full discussion. Those addresses are never indexed (lib/meta.ts, server seo.ts).
  *  - Sort: Top (likes, then replies), Newest, Oldest. Likes are one per signed-in reader.
- *  - New readers' comments, and all comments on high-risk stories, wait for a moderator. Until
- *    then only their author sees them, in place, marked "Pending review".
+ *  - A comment the API's automatic filter lets through is published at once. One it flags (or
+ *    one enough readers report) waits for a moderator: until then only its author sees it, in
+ *    place, marked "Pending review". One it rejects is refused as it is posted.
  *  - Live: when a comment is published or taken down the API says so (its id only). Replies
  *    arrive in their branch, washed once in the signal tint; new top comments wait behind an
  *    "N new comments" bar, so the page never jumps.
  * Everything readers typed is shown as plain text, never as HTML.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowRight, BadgeCheck, ChevronsDownUp, ChevronsUpDown, CornerDownRight, Flag, Link2, LoaderCircle, MessageSquare, Pencil, ThumbsUp, Trash2, UserX } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
@@ -155,6 +156,8 @@ type Thread = {
   expandAll: boolean
   replyingTo: number | null
   base: string
+  /** The discussion's own page, where it is shown somewhere else (a card in a feed); null on that page. */
+  path: string | null
   ownLive: Map<number, OwnComment>
   likeOf: (c: PublicComment) => { liked: boolean; likes: number }
   toggle: (id: number) => void
@@ -167,14 +170,21 @@ type Thread = {
   copyLink: (id: number) => void
 }
 
-export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?: (n: number | null) => void }) {
+/**
+ * `inline`: the discussion opened in place under a card in a feed, away from its own page. `path` is
+ * that page (/news/:id): links to a comment, "Continue this thread" and the way back after signing
+ * in all go there. Set smaller, without the page's anchor, and it never scrolls the feed to itself.
+ */
+export function Comments({ target, onTotal, inline }: { target: CommentTarget; onTotal?: (n: number | null) => void; inline?: { path: string } }) {
   const { loaded, reader, blocked, comments: settings } = useReader()
   const location = useLocation()
   const toast = useToast()
   const base = target.kind === 'story' ? `/stories/${encodeURIComponent(target.id)}` : `/headlines/item/${target.id}`
   const live = target.kind === 'story' ? target.id : `h:${target.id}`
   const outlet = target.kind === 'headline' ? (target.outlet ?? 'the outlet') : null
-  const focusParam = Number(new URLSearchParams(location.search).get('c')) || null
+  const home = inline?.path ?? location.pathname
+  const titleId = useId()
+  const focusParam = inline ? null : Number(new URLSearchParams(location.search).get('c')) || null
   const wide = useMedia('(min-width: 640px)')
 
   const sectionRef = useRef<HTMLElement>(null)
@@ -279,7 +289,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
   const wasFocused = useRef(!!focusParam)
   useEffect(() => {
     if (!page || !loaded) return
-    if (location.hash === '#comments' || (wasFocused.current && !focusParam)) window.setTimeout(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
+    if (!inline && (location.hash === '#comments' || (wasFocused.current && !focusParam))) window.setTimeout(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
     wasFocused.current = !!focusParam
   }, [!!page, loaded, focusParam, location.hash])
   // A permalink, or a comment just posted: bring it into view and give it focus.
@@ -389,6 +399,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
     expandAll,
     replyingTo,
     base,
+    path: inline?.path ?? null,
     ownLive,
     likeOf,
     toggle: (id) => setCollapsed((s) => {
@@ -411,17 +422,17 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
       posted(c)
     },
     copyLink: (id) => {
-      const url = `${window.location.origin}${location.pathname}?c=${id}#c${id}`
+      const url = `${window.location.origin}${home}?c=${id}#c${id}`
       navigator.clipboard?.writeText(url).then(() => toast('Link to the comment copied'), () => toast('Copying is blocked here.'))
     },
   }
   const prompt = target.kind === 'headline' ? `What do you make of ${outlet}’s report?` : 'What do you know about this that others should?'
-  const fullPath = { pathname: location.pathname, hash: '#comments' }
+  const fullPath = { pathname: home, hash: '#comments' }
 
   return (
-    <section ref={sectionRef} id="comments" aria-labelledby="comments-title" className="mt-12 scroll-mt-28 border-t-2 border-ink pt-4 lg:scroll-mt-36">
+    <section ref={sectionRef} id={inline ? undefined : 'comments'} aria-labelledby={titleId} className={inline ? 'min-w-0' : 'mt-12 scroll-mt-28 border-t-2 border-ink pt-4 lg:scroll-mt-36'}>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
-        <h2 id="comments-title" className="flex items-baseline gap-3 text-[28px] leading-none tracking-[-0.03em] sm:text-[32px]">
+        <h2 id={titleId} className={twMerge('flex items-baseline gap-3 leading-none tracking-[-0.03em]', inline ? 'text-[19px]' : 'text-[28px] sm:text-[32px]')}>
           Discussion
           {page && page.total > 0 && <span className="text-[17px] font-semibold tracking-normal text-signal-deep tabular-nums">{plural(page.total, 'comment', 'comments')}</span>}
         </h2>
@@ -560,7 +571,7 @@ export function Comments({ target, onTotal }: { target: CommentTarget; onTotal?:
         </>
       )}
 
-      <SignInDialog open={signIn} onClose={() => setSignIn(false)} next={`${location.pathname}${location.search}#comments`} reason="Sign in to join the discussion." />
+      <SignInDialog open={signIn} onClose={() => setSignIn(false)} next={inline ? `${home}#comments` : `${location.pathname}${location.search}#comments`} reason="Sign in to join the discussion." />
       <ReportDialog comment={reporting} onClose={() => setReporting(null)} />
     </section>
   )
@@ -573,7 +584,7 @@ function Waiting({ comments, onChanged }: { comments: OwnComment[]; onChanged: (
       {comments.map((c) => (
         <li key={c.id} className={twMerge('rounded-[10px] border-l-[3px] bg-paper px-4 py-3', c.status === 'pending' ? 'border-dew' : 'border-signal')}>
           <p className="text-[13px] font-semibold">
-            {c.status === 'pending' ? 'Pending review. Only you can see this until a moderator approves it.' : c.status === 'rejected' ? 'Not published.' : 'Removed by a moderator.'}
+            {c.status === 'pending' ? 'Pending review. The automatic filter flagged this comment, or readers reported it, so a moderator will read it. Only you can see it until then.' : c.status === 'rejected' ? 'Not published.' : 'Removed by a moderator.'}
             <span className="ml-2 font-normal text-muted">{timeAgo(c.createdAt)}</span>
           </p>
           <p className="mt-1.5 whitespace-pre-wrap break-words font-serif text-[16.5px] leading-[1.55]">{c.body}</p>
@@ -614,7 +625,7 @@ function Branch({ node, depth, t }: { node: Node; depth: number; t: Thread }) {
           </div>
         ) : depth >= t.maxDepth ? (
           <div className={twMerge(indent, 'pb-2')}>
-            <Link to={{ search: `?c=${id}`, hash: `#c${id}` }} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[4px]">
+            <Link to={{ ...(t.path ? { pathname: t.path } : {}), search: `?c=${id}`, hash: `#c${id}` }} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink underline decoration-signal decoration-2 underline-offset-[4px]">
               Continue this thread ({plural(node.size, 'reply', 'replies')}) <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -739,7 +750,7 @@ function Card({ n, depth, t, quiet = false }: { n: Node; depth: number; t: Threa
           {pending ? (
             <span className="text-muted"><time dateTime={c.createdAt} title={fullDate(c.createdAt)}>{timeAgo(c.createdAt)}</time></span>
           ) : (
-            <Link to={{ search: `?c=${c.id}`, hash: `#c${c.id}` }} className="text-muted hover:text-ink hover:underline" aria-label={`${timeAgo(c.createdAt)}, link to this comment`}>
+            <Link to={{ ...(t.path ? { pathname: t.path } : {}), search: `?c=${c.id}`, hash: `#c${c.id}` }} className="text-muted hover:text-ink hover:underline" aria-label={`${timeAgo(c.createdAt)}, link to this comment`}>
               <time dateTime={c.createdAt} title={fullDate(c.createdAt)}>{timeAgo(c.createdAt)}</time>
             </Link>
           )}
@@ -761,7 +772,7 @@ function Card({ n, depth, t, quiet = false }: { n: Node; depth: number; t: Threa
           /* Plain text only: what a reader typed is never read as HTML. */
           <p className={twMerge('mt-1 max-w-[68ch] whitespace-pre-wrap break-words font-serif leading-[1.55] text-ink', quiet ? 'line-clamp-3 text-[15.5px] text-ink/80' : 'text-[17px]')}>{c.body}</p>
         )}
-        {pending && <p className="mt-1.5 text-[12.5px] text-muted">Only you can see this until a moderator approves it.</p>}
+        {pending && <p className="mt-1.5 text-[12.5px] text-muted">Flagged by the automatic filter, or reported, and waiting for a moderator. Only you can see it until then.</p>}
 
         {asking && (
           <div role="alertdialog" aria-label="Delete this comment?" className="mt-2 flex flex-wrap items-center gap-2 rounded-[8px] bg-paper px-3 py-2 text-[13.5px]">
@@ -920,7 +931,7 @@ function Composer({ base, me, parent, prompt, onPosted, onCancel }: { base: stri
     try {
       const r = await api<{ comment: OwnComment }>(`${base}/comments`, { body: { body: text, parentId: parent?.id } })
       setText('')
-      if (r.comment.status === 'pending') setMessage({ kind: 'pending', text: 'Thanks. A moderator reads comments from new readers before others see them. Until then it shows here for you, marked Pending review.' })
+      if (r.comment.status === 'pending') setMessage({ kind: 'pending', text: 'Thanks. The automatic filter flagged this comment, so a moderator will read it before others see it. Until then it shows here for you, marked Pending review.' })
       onPosted(r.comment)
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })

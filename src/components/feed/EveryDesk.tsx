@@ -2,22 +2,31 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
-import { NotOurs } from '@/components/feed/Headlines'
+import { LoadMore, NotOurs } from '@/components/feed/Headlines'
+import { FootLinks } from '@/components/layout/FootLinks'
+import { FeedVideoItem, useVideoSlots } from '@/components/video/FeedVideos'
+import { STRIP_MOST } from '@/live/video'
 import { markShown } from '@/components/home/shown'
 import { HeadlineCard, OurCard, useCounts, useMinute } from '@/components/feed/PostCard'
 import { Container, LiveDot, TextLink } from '@/components/ui'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 import { CATEGORIES, Category, Story, isFresh, sectionPath, storiesIn } from '@/data'
-import { Headline, useDeskTops, useHeadlines } from '@/live/headlines'
+import { Headline, useDeskTops, useHeadlines, useVisibleHeadlines } from '@/live/headlines'
+import { foldedOf, useDeskMore } from '@/live/timeline'
+import { useEdition } from '@/lib/edition'
+import { useHiddenOutlets } from '@/lib/store'
 import { ago } from '@/live/webTrends'
 
-/** How many cards a desk shows here; the rest are on the desk's own page. */
-const SHOWN = 8
+/** How many cards a desk opens with here; older ones load as the reader scrolls. */
+const SHOWN = 12
 const HOUR = 3600_000
 
 /**
  * Every desk, on the front page: the desks listed in a box on the left (a dropdown on phones),
- * and the chosen desk's newest reporting as a feed of cards on the right. One desk at a time;
+ * and the chosen desk's newest reporting as a feed of cards on the right, two to a row wherever
+ * the feed's column is wide enough for two (a container query, as in Keep reading). The feed keeps
+ * going: the chosen desk's older headlines load by themselves as the reader nears the end, as far
+ * back as a month. A card opens its summary ("More") and its discussion in place. One desk at a time;
  * the choice is kept in the address (?desk=) so it survives a reload and can be shared.
  * A desk with nothing is left out; with no desk at all the section is left out.
  */
@@ -64,13 +73,14 @@ export function EveryDesk() {
   }
 
   return (
-    <section ref={sectionRef} aria-labelledby="every-desk" className="scroll-mt-[calc(var(--safe-top)+90px)] lg:scroll-mt-[calc(var(--safe-top)+58px)] py-9 lg:py-12 xl:scroll-mt-[calc(var(--safe-top)+var(--head-h,58px))]">
-      <Container className="grid gap-x-8 gap-y-4 md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[212px_minmax(0,1fr)] lg:gap-x-10 min-[90rem]:grid-cols-[232px_minmax(0,1fr)] min-[90rem]:gap-x-12">
+    <section ref={sectionRef} aria-labelledby="every-desk" className="scroll-mt-[calc(var(--safe-top)+90px)] lg:scroll-mt-[calc(var(--safe-top)+58px)] py-7 lg:py-9 xl:scroll-mt-[calc(var(--safe-top)+var(--head-h,58px))]">
+      <Container className="grid gap-x-8 gap-y-4 md:grid-cols-[200px_minmax(0,1fr)] xl:gap-x-10 min-[90rem]:grid-cols-[232px_minmax(0,1fr)] min-[90rem]:gap-x-12">
         {/* The desks: a ruled box that stays in view under the header while the feed scrolls. */}
         <div className="min-w-0 md:sticky md:top-[calc(var(--safe-top)+106px)] lg:top-[calc(var(--safe-top)+74px)] md:self-start md:[--stick-gap:16px] xl:top-[calc(var(--safe-top)+var(--head-h,58px)+16px)]">
-          <div className="md:overflow-hidden md:rounded-[10px] md:border md:border-rule-strong md:bg-white">
-            <h2 id="every-desk" className="text-[26px] font-bold leading-none tracking-[-0.03em] md:border-b-2 md:border-ink md:px-4 md:pb-3 md:pt-3.5 md:text-[19px] md:tracking-[-0.02em]">Every desk</h2>
-            <div role="tablist" aria-labelledby="every-desk" aria-orientation="vertical" className="hidden md:block">
+          {/* Never taller than the window under the header: on a short screen the desks scroll inside the box, so the last ones stay reachable. */}
+          <div className="md:flex md:max-h-[calc(100dvh-var(--safe-top)-122px)] md:flex-col md:overflow-hidden md:rounded-[10px] md:border md:border-rule-strong md:bg-white lg:max-h-[calc(100dvh-var(--safe-top)-90px)] xl:max-h-[calc(100dvh-var(--safe-top)-var(--head-h,58px)-32px)]">
+            <h2 id="every-desk" className="text-[26px] font-bold leading-none tracking-[-0.03em] md:flex-none md:border-b-2 md:border-ink md:px-4 md:pb-2.5 md:pt-3 md:text-[19px] md:tracking-[-0.02em]">Every desk</h2>
+            <div role="tablist" aria-labelledby="every-desk" aria-orientation="vertical" className="hidden min-h-0 overflow-y-auto overscroll-contain md:block">
               {desks.map((d, i) => {
                 const on = d.cat.id === active.cat.id
                 return (
@@ -88,7 +98,7 @@ export function EveryDesk() {
                     data-track="everydesk:desk"
                     title={d.fresh > 0 ? `${d.fresh} new in the last hour` : undefined}
                     className={twMerge(
-                      'relative flex h-[42px] w-full items-center justify-between gap-3 px-4 text-left text-[15px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-signal',
+                      'relative flex h-[38px] w-full flex-none items-center justify-between gap-3 px-4 text-left text-[15px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-signal',
                       i > 0 && 'border-t border-rule',
                       on ? 'bg-ink font-semibold text-white' : 'font-medium text-ink hover:bg-paper'
                     )}
@@ -129,16 +139,28 @@ function DeskPanel({ cat, ours, tops, fetchedAt, stale, fresh }: { cat: Category
   const more = useHeadlines(cat.id, SHOWN)
   const items = useMemo(() => {
     const seen = new Set<string>()
-    return [...tops, ...(more?.items ?? [])].filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true))).slice(0, ours ? SHOWN - 1 : SHOWN)
+    // Strictly newest first, whichever list a headline came from: one that has just come in goes straight to the top.
+    const at = (h: Headline) => (h.publishedAt ? Date.parse(h.publishedAt) || 0 : 0)
+    return [...tops, ...(more?.items ?? [])]
+      .filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true)))
+      .sort((x, y) => at(y) - at(x))
+      .slice(0, ours ? SHOWN - 1 : SHOWN)
   }, [tops, more, ours])
   const counts = useCounts(items, ours?.id)
+  // Past the desk's own list: the same desk, further back, a page at a time for as long as the reader scrolls.
+  const [edition] = useEdition()
+  const further = useDeskMore(cat.id, edition.code, items)
+  const older = useVisibleHeadlines(further.items)
+  const [hidden] = useHiddenOutlets()
+  // The edition's newest videos, one every few cards (general news, not this desk's: videos carry no desk). None when there are none.
+  const videos = useVideoSlots({ skip: STRIP_MOST })
   // The feed at the foot of the front page leaves out what is shown here.
-  const shownIds = items.map((h) => h.id).join(',')
+  const shownIds = [...items, ...older].map((h) => h.id).join(',')
   useEffect(() => markShown(shownIds.split(',')), [shownIds])
   const updated = more?.fetchedAt && (!fetchedAt || more.fetchedAt > fetchedAt) ? more.fetchedAt : fetchedAt
 
   return (
-    <div role="tabpanel" id="desk-panel" aria-labelledby={`desk-tab-${cat.id}`} className="grid min-w-0 gap-x-10 xl:grid-cols-[minmax(0,1fr)_208px] min-[90rem]:grid-cols-[minmax(0,1fr)_248px] min-[90rem]:gap-x-12">
+    <div role="tabpanel" id="desk-panel" aria-labelledby={`desk-tab-${cat.id}`} className="grid min-w-0 gap-x-8 xl:grid-cols-[minmax(0,1fr)_184px] min-[90rem]:grid-cols-[minmax(0,1fr)_248px] min-[90rem]:gap-x-12">
       {/* About the desk: above the feed, and beside it where the page is wide enough. */}
       <div className="min-w-0 border-b border-rule pb-3.5 xl:sticky xl:top-[calc(var(--safe-top)+var(--head-h,58px)+16px)] xl:col-start-2 xl:row-start-1 xl:self-start xl:border-b-0 xl:border-t-2 xl:border-ink xl:pb-0 xl:pt-3 xl:[--stick-gap:16px]">
         <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1 xl:block">
@@ -153,13 +175,30 @@ function DeskPanel({ cat, ours, tops, fetchedAt, stale, fresh }: { cat: Category
         </div>
       </div>
 
-      <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-        <ol>
-          {ours && <li><OurCard story={ours} comments={counts.comments[ours.id] ?? 0} /></li>}
+      <div className="@container min-w-0 xl:col-start-1 xl:row-start-1">
+        {/* Two to a row where the column allows (a card's row of actions then closes its gaps, so counts fit); our own story, when there is one, leads across both. */}
+        <ol className="grid gap-x-8 @[44rem]:grid-cols-2 @[44rem]:[&_[data-actions]]:gap-x-0 @[44rem]:[&>li:has([data-open])]:col-span-2 xl:-mt-[18px]">
+          {ours && <li className="@[44rem]:col-span-2 xl:mt-[18px]"><OurCard story={ours} comments={counts.comments[ours.id] ?? 0} inPlace /></li>}
           {items.map((h, i) => (
-            <li key={h.id}><HeadlineCard h={h} first={i === 0 && !ours} likes={counts.likes[h.id]} comments={counts.comments[h.id] ?? 0} /></li>
+            <React.Fragment key={h.id}>
+              <li><HeadlineCard h={h} dense inPlace likes={counts.likes[h.id]} comments={counts.comments[h.id] ?? 0} /></li>
+              <FeedVideoItem slots={videos} after={i} dense track="everydesk-video" />
+            </React.Fragment>
+          ))}
+          {older.map((h, i) => (
+            <React.Fragment key={h.id}>
+              {/* Every twenty cards, the footer's destinations on one quiet line: the feed never ends, so the footer never arrives. */}
+              {i > 0 && i % 20 === 0 && <li className="col-span-full border-b border-rule py-3"><FootLinks /></li>}
+              <li><HeadlineCard h={h} dense inPlace likes={h.reactions.up} comments={h.comments} folded={foldedOf(h, hidden)} /></li>
+              <FeedVideoItem slots={videos} after={items.length + i} dense track="everydesk-video" />
+            </React.Fragment>
           ))}
         </ol>
+        {items.length > 0 && (
+          <LoadMore more={further.more} loading={further.loading} auto={!further.failed} onMore={further.load} label={further.failed ? `Show more ${cat.name} headlines` : undefined} cols="@[44rem]:grid-cols-2 gap-x-8">
+            <p className="border-t-2 border-ink pt-3 text-[15px] font-semibold text-ink">{`That is every ${cat.name} headline we hold, back to the oldest.`}</p>
+          </LoadMore>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-4">
           <TextLink to={sectionPath(cat.id)} className="text-[15px]" data-track="everydesk:all">{`All ${cat.name}`}</TextLink>
           <Updated at={updated} stale={stale} className="xl:hidden" />

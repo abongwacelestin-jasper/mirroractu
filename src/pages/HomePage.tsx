@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { EveryDesk } from '@/components/feed/EveryDesk'
 import { WebTrends } from '@/components/feed/WebTrends'
 import { ForYouStrip } from '@/components/feed/ForYouStrip'
@@ -7,11 +7,17 @@ import { Link } from 'react-router-dom'
 
 import { FromOutlets } from '@/components/home/FromOutlets'
 import { InPictures } from '@/components/home/InPictures'
+import { JustIn } from '@/components/home/JustIn'
+import { MostReported } from '@/components/feed/MostReported'
+import { Latest } from '@/components/home/Latest'
 import { KeepReading } from '@/components/home/KeepReading'
 import { HomeRestore, Late } from '@/components/home/restore'
 import { markShown } from '@/components/home/shown'
+import { Sources } from '@/components/home/Sources'
 import { TodaysQuestion } from '@/components/home/TodaysQuestion'
-import { StageWait, TrendingStage, useTrendingNow } from '@/components/home/TrendingStage'
+import { StageWait, TrendingStage, stageTrends, useTrendingNow } from '@/components/home/TrendingStage'
+import { usePhone } from '@/components/home/usePhone'
+import { FollowInvite, YourDesks } from '@/components/home/YourDesks'
 
 import { AdSlot } from '@/components/ads/AdSlot'
 import { Feed } from '@/components/feed/Feed'
@@ -37,6 +43,8 @@ import { useVideoReady } from '@/live/video'
 
 /** How many of the edition's headlines lead the front page when our own stories are old. */
 const STAGE_HEADLINES = 7
+/** How many of the newest headlines stand straight under the stage when it leads with trends; the rest follow under the trends. */
+const LATEST = 5
 
 export function HomePage() {
   return <HomeRestore><Front /></HomeRestore>
@@ -63,9 +71,30 @@ function Front() {
   const now = useTrendingNow()
   const trending = !fresh && now !== null
   // What the stage and the band under the trends show is not repeated by the feed at the foot of the page.
-  const onStage = webLead ? (trending ? 13 : STAGE_HEADLINES + 13) : 0
-  const stageIds = edition?.items.slice(0, onStage).map((h) => h.id).join(',') ?? ''
+  const shownAbove = webLead ? (trending ? 13 : STAGE_HEADLINES + 13) : 0
+  const stageIds = edition?.items.slice(0, shownAbove).map((h) => h.id).join(',') ?? ''
   useEffect(() => markShown(stageIds.split(',')), [stageIds])
+  // Every headline the edition's own list put on the page: the wire under the band (JustIn) adds to them, never repeats them.
+  const editionIds = useMemo(() => edition?.items.map((h) => h.id) ?? [], [edition])
+  // Under a stage of trends the newest headlines come next (Latest), and the trends block after them starts where the stage stopped.
+  const latestUp = trending && webLead
+  const stageTitles = now && now !== 'wait' ? stageTrends(now.list).map((t) => t.title).join('\n') : null
+  const onStage = useMemo(() => (trending && stageTitles !== null ? stageTitles.split('\n') : undefined), [trending, stageTitles])
+  // On a phone the live figures (rates, weather, scores) follow those headlines instead of closing the stage, so the first headline is within two screens.
+  const phone = usePhone()
+  const figuresBelow = phone && latestUp
+  const figures = (
+    <>
+      {hasQuotes && (
+        <div className="border-t border-rule-dark">
+          <Container>
+            <MarketTicker />
+          </Container>
+        </div>
+      )}
+      <Pulse />
+    </>
+  )
 
   return (
     <>
@@ -76,11 +105,15 @@ function Front() {
             <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <span className="font-serif text-[19px] italic font-light text-white lg:text-[21px]">Today, reflected.</span>
               <span>{EDITION_DATE}</span>
-              <button type="button" onClick={openEdition} className="font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-4 hover:text-white">
+              <button type="button" onClick={openEdition} className="font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-4 hover:text-white max-sm:hidden">
                 {country.name} edition
               </button>
             </p>
             <p className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              {/* On a phone the edition shares the line with "Updated", one line less above the lead. */}
+              <button type="button" onClick={openEdition} className="font-semibold text-mirror-light underline decoration-signal decoration-2 underline-offset-4 hover:text-white sm:hidden">
+                {country.name} edition
+              </button>
               {/* The counts only while our stories are current; an empty or older edition shows just the date. */}
               {fresh && STORIES.length > 0 && (
                 <span>
@@ -154,41 +187,44 @@ function Front() {
           </aside>
         </Container>
         )}
-        {hasQuotes && (
-          <div className="border-t border-rule-dark">
-            <Container>
-              <MarketTicker />
-            </Container>
-          </div>
-        )}
-        <Pulse />
+        {!figuresBelow && figures}
       </section>
 
-      {/* Latest trends: the sources' own lists, straight after the stage that leads with them. */}
-      <WebTrends level="country" />
+      {/* Under a stage of trends, the newest headlines straight away: the first five, pictures first. */}
+      {latestUp && <Latest list={edition!} count={LATEST} />}
+      {figuresBelow && <section aria-label="Live figures" className="bg-ink text-white">{figures}</section>}
 
-      {/* Rate MirrorActu: high on the page, where every reader passes it. */}
-      <ReviewStrip />
+      {/* What following a desk does here: each followed desk's newest headlines. Not there for a reader who follows none. */}
+      <YourDesks />
 
-      {/* From here down, the updates: the newest headlines, then section after section as the reader scrolls. */}
-      {edition && edition.items.length >= 3 && (
-        <Container className="max-lg:px-0 lg:pt-6">
-          <ForYouStrip items={edition.items} />
-        </Container>
-      )}
+      {/* Two ways on, one row each: the For you timeline and, for a reader who follows no desk yet, the desk picker. */}
+      <Container className="grid grid-cols-1 max-lg:border-t max-lg:border-rule max-lg:px-0 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:gap-x-6 lg:pb-7 lg:pt-1">
+        {edition && edition.items.length >= 3 && <ForYouStrip items={edition.items} />}
+        <FollowInvite />
+      </Container>
+
+      {/* The trends in full: the sources' own lists. Under a stage of trends they start after the ones it shows. */}
+      <WebTrends level="country" onStage={onStage} />
+
       <Container>
-        <AdSlot format="leaderboard" slot={0} placement="the front page, under the trends" className="mt-5 lg:mt-8" />
+        <AdSlot format="leaderboard" slot={0} placement="the front page, under the trends" className="mt-4 lg:mt-6" />
       </Container>
 
       {/* Other outlets' headlines for the reader's edition (GNews), labelled as not our reporting: all of the
           newest when the stage leads with trends, otherwise those after the ones on the stage. */}
-      {trending ? <Headlines limit={25} title="The latest headlines from around the web" /> : <Headlines skip={webLead ? STAGE_HEADLINES : 0} />}
+      {trending ? (latestUp ? <Headlines skip={LATEST} limit={25} /> : <Headlines limit={25} title="The latest headlines from around the web" />) : <Headlines skip={webLead ? STAGE_HEADLINES : 0} />}
+
+      {/* An edition whose own list is short is topped up with the newest from every desk, so the top of the
+          page carries about as many headlines whichever edition is read. Not there when the list is full. */}
+      {/* The events the most separate outlets are carrying in the last twelve hours: a count, not a judgement. Absent when none reaches three outlets. */}
+      {settled && <MostReported />}
+      {settled && <JustIn above={editionIds} />}
 
       {/* The feed: your corner on the left, the stories in the middle, what is happening on the right.
           Left out while nothing is published: the stage above already says so, and live data comes next. */}
       {/* Our stories, once they are no longer the newest thing on the page: under a dated heading. */}
       {STORIES.length > 0 && !fresh && newest && (
-        <Container className="pt-8 lg:pt-10">
+        <Container className="pt-6 lg:pt-8">
           <DeskHeading
             title="Earlier from MirrorActu"
             note={<>Our own reporting, newest first. Our newest story is from {longDate(newest.d)}; each story is dated, and its facts and figures are as of that date.</>}
@@ -196,7 +232,7 @@ function Front() {
           />
         </Container>
       )}
-      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-10 pt-4 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+      {STORIES.length > 0 && <Container className="grid gap-x-10 pb-8 pt-4 lg:grid-cols-[minmax(0,1fr)_330px] xl:grid-cols-[260px_minmax(0,1fr)_340px]">
         <aside aria-label="Your edition" className="hidden xl:block">
           <StickyRail offset={92}><YourRail /></StickyRail>
         </aside>
@@ -205,14 +241,14 @@ function Front() {
           <div className="xl:hidden"><DeskStrip /></div>
           <Feed />
         </div>
-        <aside aria-label="Happening now" className="mt-10 lg:mt-0">
+        <aside aria-label="Happening now" className="mt-8 lg:mt-0">
           <StickyRail offset={92} from={1024}><HappeningRail /></StickyRail>
         </aside>
       </Container>}
 
       {/* Everything below is mounted as the reader nears it (Late), so the first load asks only for the top of the page. */}
       <Late id="live">
-        <section className="bg-paper py-9 lg:py-12">
+        <section className="bg-paper py-7 lg:py-9">
           <Container>
             <DeskHeading title="Live data" to="/live" linkLabel="Open live data" />
             <LiveHub />
@@ -232,32 +268,40 @@ function Front() {
       {/* The open poll, answered in place. */}
       <Late id="question"><TodaysQuestion /></Late>
 
+      {/* Rate MirrorActu: low on the page, with the poll, after the news. (The footer carries the same row on every page.) */}
+      <Late id="rate"><ReviewStrip /></Late>
+
       {/* Who is filing most: type only, in columns. */}
       <Late id="outlets"><FromOutlets /></Late>
 
       {/* The feed that keeps going, last before the foot of the page. */}
       <Late id="feed"><KeepReading /></Late>
 
-      <section className="bg-paper py-9 lg:py-12">
-        <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
-          <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6">
-            Every story shows what is confirmed, what is still open, and where it came from.
-          </h2>
-          <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:grid-cols-3">
-            {[
-              ['Sources you can open', 'Up to three per story, each labelled with the part it plays.'],
-              ['Editors decide sensitive stories', 'Elections, conflict, health and money claims need a named editor.'],
-              ['Corrections stay visible', 'Stories keep their version history. Nothing is quietly rewritten.'],
-            ].map(([t, d]) => (
-              <div data-reveal key={t}>
-                <dt className="border-t border-ink pt-3 text-[17px] font-semibold">{t}</dt>
-                <dd className="mt-1 text-muted">{d}</dd>
-              </div>
-            ))}
-            <p className="sm:col-span-3 lg:col-span-1 xl:col-span-3"><TextLink to="/how-we-work">How we work</TextLink></p>
-          </dl>
-        </Container>
-      </section>
+      {/* The foot of the page says what is true of it: with no stories of our own, where everything on it comes from; with them, how they are made. */}
+      {STORIES.length === 0 ? (
+        <Sources headlinesVia={edition?.configured ? edition.credit.name : undefined} />
+      ) : (
+    <section className="bg-paper py-7 lg:py-9">
+          <Container className="grid gap-7 lg:grid-cols-12 lg:gap-x-8">
+            <h2 data-reveal="left" className="font-serif text-[clamp(28px,3vw,42px)] font-normal leading-[1.08] tracking-[-0.015em] lg:col-span-6">
+              Every story shows what is confirmed, what is still open, and where it came from.
+            </h2>
+            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3 lg:col-span-6 lg:grid-cols-1 xl:grid-cols-3">
+              {[
+                ['Sources you can open', 'Up to three per story, each labelled with the part it plays.'],
+                ['Editors write and publish', 'A story under our mark is written and published by an editor, never by a program.'],
+                ['Corrections stay visible', 'Stories keep their version history. Nothing is quietly rewritten.'],
+              ].map(([t, d]) => (
+                <div data-reveal key={t}>
+                  <dt className="border-t border-ink pt-3 text-[17px] font-semibold">{t}</dt>
+                  <dd className="mt-1 text-muted">{d}</dd>
+                </div>
+              ))}
+              <p className="sm:col-span-3 lg:col-span-1 xl:col-span-3"><TextLink to="/how-we-work">How we work</TextLink></p>
+            </dl>
+          </Container>
+        </section>
+      )}
     </>
   )
 }

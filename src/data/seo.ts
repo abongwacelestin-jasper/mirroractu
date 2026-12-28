@@ -46,13 +46,13 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     keywords: ['news calendar', 'upcoming events', 'what is happening this week', 'election dates', 'summit dates', 'key dates', 'news agenda', 'fixtures this week', 'week ahead'],
   },
   '/live': {
-    title: 'Live: news wire, scores, markets and climate data',
-    description: 'Live news updates as they are filed, with football and basketball scores, market prices and climate figures. Every number shows its source and its age.',
-    keywords: ['live news', 'live updates', 'news wire', 'live blog', 'live scores', 'Premier League table', 'NBA scores', 'oil price today', 'gold price today', 'market data', 'climate data', 'breaking news live'],
+    title: 'Live: latest headlines, scores, weather and exchange rates',
+    description: 'The newest headlines from every desk as they arrive, with football and basketball scores and tables, today’s weather and exchange rates. Every figure shows its source and its age.',
+    keywords: ['live news', 'live updates', 'latest headlines', 'news wire', 'live scores', 'football scores', 'basketball scores', 'league table', 'exchange rates today', 'weather today', 'breaking news live'],
   },
   '/how-we-work': {
     title: 'How we work: sources, corrections and editorial standards',
-    description: 'How MirrorActu decides what to publish, credits every source, labels what is not yet known, separates advertising from news and corrects its mistakes in the open.',
+    description: 'What on MirrorActu is our own reporting and what is other outlets’, how headlines, trend lists and live figures are gathered and credited, and how to report a mistake.',
     keywords: ['editorial standards', 'editorial policy', 'corrections policy', 'news sources', 'fact checking', 'media ethics', 'how news is verified', 'journalism standards', 'advertising policy', 'trust in news'],
   },
   '/newsletter': {
@@ -95,6 +95,12 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'One endless timeline of what is happening now: headlines from every desk, our own reporting, reader polls, live scores and what is trending. It learns what you follow, in your browser, and with your account when you are signed in.',
     keywords: ['latest news', 'news feed', 'live news timeline', 'Africa news today', 'news polls'],
   },
+  '/community': {
+    title: 'Community: discussions and the rules for comments',
+    description: 'Where readers are talking now, the community guidelines for comments on MirrorActu, and how moderation and appeals work.',
+    keywords: ['community guidelines', 'comment rules', 'comment moderation', 'reader discussions', 'appeals'],
+  },
+  '/account': { title: 'Your account', description: 'Sign in to MirrorActu, or manage your account, your saved stories and your comments.', keywords: [], noindex: true },
   '/saved': { title: 'Saved stories', description: 'Stories you have saved, on this device and with your account when you are signed in.', keywords: [], noindex: true },
 }
 
@@ -166,6 +172,21 @@ export const SECTION_SEO: Record<string, PageSeo> = {
     keywords: ['beauty news', 'skincare', 'makeup', 'cosmetics', 'haircare', 'fragrance', 'beauty industry', 'cosmetic ingredients', 'beauty today'],
   },
 }
+
+/*
+ * A club's page on the sport desk: /sport/club/<competition>/<club>, both named as the scoreboard
+ * names them ("premier-league/brighton-hove", "nba/boston-celtics"). It is our own page, worked out
+ * from league data, so it may be indexed, but only for a club the stored table really lists: the
+ * address alone cannot say that, so until the club is found the page is described in general terms
+ * and kept out of search results.
+ */
+export const clubSlug = (name: string) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+export const CLUB_PAGE: PageSeo = { title: 'A club’s season: results, fixtures and statistics', description: 'One club’s league season: where it stands, its form, results and fixtures, and its home and away records, worked out from league data.', keywords: [], noindex: true }
+export const clubSeo = (team: string, competition: string, source: string): PageSeo => ({
+  title: `${team}: results, fixtures and stats, ${competition}`,
+  description: `${team} in the ${competition}: league position, form, results and fixtures, home and away records and the season in numbers, worked out from ${source} data.`,
+  keywords: [team, `${team} results`, `${team} fixtures`, `${team} league position`, `${team} form`, `${competition} table`, `${competition} results`],
+})
 
 export const NOT_FOUND: PageSeo = { title: 'Page not found', description: 'There is no page at this address.', keywords: [], noindex: true }
 

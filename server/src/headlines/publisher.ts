@@ -299,7 +299,8 @@ export function robotsAllows(rules: RobotRule[], path: string): boolean {
 
 const productToken = () => (config.newsDetails.userAgent.split(/[\/\s]/)[0] || 'MirrorActu').toLowerCase()
 
-async function robotsFor(u: URL): Promise<RobotRule[] | 'allow' | 'deny'> {
+/** The site's robots.txt rules for us, kept a day. Throws 'Budget' when today's requests are used up. */
+export async function robotsFor(u: URL): Promise<RobotRule[] | 'allow' | 'deny'> {
   const host = u.host.toLowerCase()
   const row = await one<{ kind: string; rules: RobotRule[] }>(`SELECT kind, rules FROM publisher_robots WHERE host = $1 AND fetched_at > now() - interval '1 day'`, [host])
   if (row) return row.kind === 'rules' ? row.rules : (row.kind as 'allow' | 'deny')
@@ -342,7 +343,7 @@ export async function spend(kind: 'publisher' | 'wikipedia'): Promise<boolean> {
 let lastGlobal = 0
 const lastHost = new Map<string, number>()
 /** Wait for this instance's one-a-second pace. False if the site was asked within the last 10 seconds. */
-async function pace(host: string): Promise<boolean> {
+export async function pace(host: string): Promise<boolean> {
   if (Date.now() - (lastHost.get(host) ?? 0) < HOST_GAP_MS) return false
   lastHost.set(host, Date.now())
   if (lastHost.size > 5000) lastHost.clear()
@@ -442,14 +443,27 @@ const isoTime = (s: unknown): string | null => {
   const t = Date.parse(s.trim())
   return Number.isFinite(t) && t > Date.UTC(1995, 0, 1) && t < Date.now() + 2 * DAY_S * 1000 ? new Date(t).toISOString() : null
 }
-/** A byline, not a link or an organisation's boilerplate. */
+/**
+ * An address or a path where a name should be: a link in any form ("https://…", "//cdn…",
+ * "www.example.com/staff"), a path on the outlet's site ("/author/ians/", "author/jane-doe",
+ * "./team"), or a bare host name ("lokmattimes.com"). "AFP/Reuters" and "PTI / IANS" are two
+ * agencies, not a path: capitals, no dot, no leading slash.
+ */
+const ADDRESS_NOT_NAME = /^(?:[a-z][a-z0-9+.-]*:)?\/\/|^\.{0,2}\/|^www\.|^[a-z0-9_-]+(?:\/[a-z0-9_.-]+)+\/?$|^\S+\/$|^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?$/
+/**
+ * A byline, not a link or an organisation's boilerplate. Exported (as `byline`) so a stored list of
+ * authors can be put through it again as it is served. "By " / "Par " / "Written by " in front go;
+ * staff and agency bylines ("Agency Report", "Staff Reporter", "AFP") stay as the publisher wrote them.
+ */
 const personName = (s: unknown): string | null => {
-  const n = clean(s, LIMITS.author)
+  const n = clean(s, LIMITS.author)?.replace(/^(?:written\s+by|by|par)\s*:?\s+/i, '').trim()
   if (!n || /^https?:\/\//i.test(n) || /[<>{}@]/.test(n) || n.length < 2) return null
+  if (ADDRESS_NOT_NAME.test(n)) return null
   // A company, not a person or an agency byline.
   if (/\b(company|limited|ltd|inc|plc|llc|gmbh|corporation|corp|holdings|group|media house|publishing|publications)\b\.?/i.test(n)) return null
-  return n.replace(/^(by|par)\s+/i, '')
+  return n
 }
+export const byline = personName
 
 /** The attributes of each <meta>/<link> tag in the head. */
 function headTags(head: string): Record<string, string>[] {
