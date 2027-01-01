@@ -19,7 +19,7 @@
  *   translation   Google Translate, which receives the page text
  *   video         YouTube's player, on the Video desk and among the headlines. Until allowed, no
  *                 video is loaded from YouTube: pressing play asks first, in place. Once allowed,
- *                 a video on screen also starts by itself, without sound, unless the reader has
+ *                 a video on screen also starts by itself, with its sound where it can, unless the reader has
  *                 switched autoplay off (src/components/video/YouTubePlayer.tsx)
  */
 import { useStoredValue } from '@/lib/store'
@@ -36,7 +36,7 @@ export type Consent = { v: number; at: number } & Record<Purpose, boolean>
 //    "week of first visit", so visitors can be counted over a week or month and as new or returning.
 // "Video by YouTube" was added without a new version: a choice made before it existed simply has
 // it off, and the reader is asked in place the first time they press play.
-// 6: "Video by YouTube" now also lets videos start by themselves, without sound, as they come on
+// 6: "Video by YouTube" now also lets videos start by themselves as they come on
 //    screen, so YouTube's player loads without a press. Readers who allowed video under the old
 //    words ("when you press play") are asked again before that happens.
 export const CONSENT_VERSION = 6
@@ -48,7 +48,7 @@ export const PURPOSES: { id: Purpose; name: string; short: string; about: string
   { id: 'measurement', name: 'Readership measurement', short: 'Counts what is read and pressed, with no IP address kept.', about: 'Counts which pages and stories are opened, for how long and how far down they are read, what is pressed and done (such as listening, saving, voting or signing up, by name only), which site or campaign you arrived from, what is searched for, and the kind of device (such as “phone, Android, Chrome”), so editors know what is useful. The pages of one visit are linked to each other by a random code that ends when you close the tab or after half an hour. So that readers can be counted once over a week or a month, and as new or returning, your browser keeps the dates of your first and latest visit and tells us only how many days it has been and which week you first came. It is not linked to you or to an IP address, which is not stored, and no code links one visit to the next.' },
   { id: 'ads', name: 'Advertising by Google', short: 'Lets Google choose and measure adverts.', about: 'Lets Google choose and measure adverts, including video adverts. If you deny it, Google shows you no adverts and nothing is shared with Google for advertising.' },
   { id: 'translation', name: 'Translation by Google', short: 'Sends page text to Google to read it in another language.', about: 'Needed to read MirrorActu in another language, including the one we offer for your country. The page text is sent to Google Translate.' },
-  { id: 'video', name: 'Video by YouTube', short: 'Plays broadcasters’ videos in YouTube’s player, also by themselves without sound.', about: 'Needed to play videos, which come from broadcasters’ channels on YouTube and play in YouTube’s own player. If you allow it, a video starts by itself, without sound, when you scroll to it (you can switch that off on any video with “Autoplay”), and with sound when you press play. YouTube (Google) then receives your IP address and what you watch, and may store cookies or similar data and show its own adverts. If you deny it, nothing is loaded from YouTube’s player and each video still has a link to watch it on YouTube.' },
+  { id: 'video', name: 'Video by YouTube', short: 'Plays broadcasters’ videos in YouTube’s player, also by themselves as you scroll.', about: 'Needed to play videos, which come from broadcasters’ channels on YouTube and play in YouTube’s own player. If you allow it, a video starts by itself when you scroll to it, with its sound where your browser allows that (you can mute it, or switch this off on any video with “Autoplay”), and when you press play. YouTube (Google) then receives your IP address and what you watch, and may store cookies or similar data and show its own adverts. If you deny it, nothing is loaded from YouTube’s player and each video still has a link to watch it on YouTube.' },
 ]
 
 function parse(raw: string): Consent | null {

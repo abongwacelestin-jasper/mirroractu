@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ArrowUpRight, Play, Share2, Volume2, X } from 'lucide-react'
+import { ArrowUpRight, Play, Share2, Volume2, VolumeX, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -26,10 +26,10 @@ import { Avatar } from '@/pages/VideoPage'
  * the reader closes it, also after another video has taken over, so nothing the reader is looking
  * at further down moves. One video plays at a time; one scrolled well away is paused.
  *
- * For a reader who has allowed "Video by YouTube" it also starts by itself, without sound, when
- * the card is on screen (YouTubePlayer's `autoplay`), and then stays the size it is: nothing on the
- * page moves because a video began. "Sound on" (or a press on the title) gives it its sound, where
- * it is, and "Close" then puts it away. The "Autoplay" switch beside the actions turns this off
+ * For a reader who has allowed "Video by YouTube" it also starts by itself when the card is on
+ * screen (YouTubePlayer's `autoplay`), with its sound where the browser allows it, and then stays
+ * the size it is: nothing on the page moves because a video began. "Mute" takes the sound away,
+ * for this video and those after it; "Sound on" (or a press on the title) gives it back. The "Autoplay" switch beside the actions turns this off
  * and on for every video, in this browser; a card the reader closed does not start again.
  *
  * Never MirrorActu reporting: the other-outlet mark, the broadcaster's name and "Video" are on
@@ -58,8 +58,9 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
   // Raised to ask the player to start (a press on the title); the player is made anew to close it.
   const [request, setRequest] = useState(0)
   const [made, setMade] = useState(0)
-  // Playing by itself, without sound; `sound` is raised to give it its sound; a closed card stays closed.
+  // Playing by itself, and whether without sound; `sound` is raised to turn its sound on or off; a closed card stays closed.
   const [auto, setAuto] = useState(false)
+  const [silent, setSilent] = useState(false)
   const [sound, setSound] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const { allows } = useConsent()
@@ -76,8 +77,8 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
   const onMode = (next: PlayerMode, byReader: boolean, byItself: boolean) => {
     setMode(next)
     setAuto(byItself)
-    // Started by itself: the card keeps its size and place. So it does when the reader then asks for its sound.
-    if (byItself || (auto && next === 'playing')) return
+    // Started by itself: the card keeps its size and place.
+    if (byItself) return
     if (next !== 'poster') {
       if (!open) settle()
       setOpen(true)
@@ -110,7 +111,7 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
       <div className={twMerge('min-w-0', dense && !open && 'flex h-full flex-col', open && 'grid gap-x-8 gap-y-3.5 @[46rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] @[46rem]:items-start')}>
         {/* A plain block around the player: as a flex item itself, its 16:9 box would take its width from the row's height. */}
         <div className={twMerge('min-w-0 flex-none', !open && (dense ? 'mb-3' : 'mb-3.5'))}>
-          <YouTubePlayer key={made} video={video} channel={channel.name} inFeed autoplay={!dismissed} request={request} sound={sound} onMode={onMode} className="rounded-[var(--radius-media)]" />
+          <YouTubePlayer key={made} video={video} channel={channel.name} inFeed autoplay={!dismissed} request={request} sound={sound} onMode={onMode} onSilent={setSilent} className="rounded-[var(--radius-media)]" />
         </div>
         <div className={twMerge('flex min-w-0 flex-col', dense && !open && 'grow')}>
           <div className="flex min-w-0 items-center gap-2.5 text-[13px] leading-none">
@@ -136,8 +137,8 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
           <Title lang={channel.lang} dir="auto" className={twMerge('mt-2 text-[20px] font-bold leading-[1.2] tracking-[-0.02em] text-ink sm:text-[22px]', dense && 'mt-1.5 text-[18px] leading-[1.22] sm:text-[18.5px]', open && '@[46rem]:text-[22px]')}>
             {/* The picture is the play button; a press on the title does the same for a mouse or a finger. */}
             <span
-              onClick={mode === 'poster' ? () => setRequest((n) => n + 1) : auto ? () => setSound((n) => n + 1) : undefined}
-              className={twMerge((mode === 'poster' || auto) && 'cursor-pointer decoration-signal decoration-2 underline-offset-[0.16em] hover:underline')}
+              onClick={mode === 'poster' ? () => setRequest((n) => n + 1) : auto && silent ? () => setSound((n) => n + 1) : undefined}
+              className={twMerge((mode === 'poster' || (auto && silent)) && 'cursor-pointer decoration-signal decoration-2 underline-offset-[0.16em] hover:underline')}
             >
               {video.title}
             </span>
@@ -148,10 +149,15 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
           </p>
           <div data-actions="" className={twMerge('-mx-2 mt-3 flex flex-wrap items-center gap-x-1 max-[379px]:-mx-1 max-[379px]:gap-x-0 sm:-mx-2.5 sm:gap-x-2', dense && !open && 'mt-auto pt-2')}>
             {auto && (
-              <button type="button" onClick={() => setSound((n) => n + 1)} data-track={`${track}:sound`} className="mr-1 inline-flex h-9 items-center gap-2 rounded-full bg-ink pl-3 pr-3.5 text-[13.5px] font-semibold text-white transition-colors duration-150 hover:bg-ink-3">
-                <Volume2 className="size-4 flex-none" aria-hidden="true" />
-                Sound on
-                <span className="sr-only">{`: this video from ${channel.name} is playing without sound`}</span>
+              <button
+                type="button"
+                onClick={() => setSound((n) => n + 1)}
+                data-track={`${track}:${silent ? 'sound' : 'mute'}`}
+                className={twMerge('mr-1 inline-flex h-9 items-center gap-2 rounded-full pl-3 pr-3.5 text-[13.5px] font-semibold transition-colors duration-150', silent ? 'bg-ink text-white hover:bg-ink-3' : 'border border-rule-strong text-ink hover:border-ink')}
+              >
+                {silent ? <Volume2 className="size-4 flex-none" aria-hidden="true" /> : <VolumeX className="size-4 flex-none" aria-hidden="true" />}
+                {silent ? 'Sound on' : 'Mute'}
+                <span className="sr-only">{silent ? `: this video from ${channel.name} is playing without sound` : ` this video from ${channel.name}, and the videos after it`}</span>
               </button>
             )}
             <button type="button" onClick={() => share(video.title, `/video?v=${video.id}`)} data-track={`${track}:share`} className={actClass}>
@@ -176,7 +182,7 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
                 aria-checked={autoplay.chosen}
                 onClick={() => autoplay.set(!autoplay.chosen)}
                 data-track={`${track}:autoplay-${autoplay.chosen ? 'off' : 'on'}`}
-                title={autoplay.chosen ? 'Videos start by themselves, without sound. Press to stop that.' : 'Videos wait for you to press play. Press to let them start by themselves, without sound.'}
+                title={autoplay.chosen ? 'Videos start by themselves. Press to stop that.' : 'Videos wait for you to press play. Press to let them start by themselves.'}
                 className={twMerge(actClass, 'ml-auto gap-2')}
               >
                 <span aria-hidden="true" className={twMerge('relative h-[18px] w-8 flex-none rounded-full transition-colors duration-150', autoplay.chosen ? 'bg-ink' : 'bg-rule-strong')}>

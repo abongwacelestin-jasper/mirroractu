@@ -153,7 +153,16 @@ export const LISTEN_STARTED = 'ma:listen-started'
 /* ---------- Videos that start by themselves ---------- */
 
 /**
- * Whether a video may start by itself, without sound, as the reader scrolls to it
+ * Whether a video that starts by itself does so with its sound. On by default; "Mute" on a video
+ * turns it off for the videos after it, "Sound on" turns it on again. Kept in this browser.
+ */
+export function useVideoSound(): { on: boolean; set: (on: boolean) => void } {
+  const [raw, write] = useStoredValue('ma-video-sound', 'on')
+  return { on: raw !== 'off', set: (on) => write(on ? 'on' : 'off') }
+}
+
+/**
+ * Whether a video may start by itself as the reader scrolls to it
  * (components/video/YouTubePlayer). The reader's own switch, kept in this browser and on by
  * default; it only ever applies to a reader who has allowed "Video by YouTube". Never where the
  * device asks for reduced motion or to save data: there the switch is not offered at all.
