@@ -12,6 +12,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { type VideoAnswer, type VideoChannel, type VideoItem, type VideoStatus, isVideoId } from './videoApi'
 import { api, apiOnline } from '@/lib/api'
 import { useEdition } from '@/lib/edition'
+import { useStoredValue } from '@/lib/store'
 
 export type { VideoAnswer, VideoChannel, VideoItem } from './videoApi'
 
@@ -148,3 +149,25 @@ export function useFeedVideos(skip = 0): FeedVideo[] {
 export const VIDEO_STARTED = 'ma:video-started'
 /** Said on the window when the listening player starts speaking, so a playing video is put away. */
 export const LISTEN_STARTED = 'ma:listen-started'
+
+/* ---------- Videos that start by themselves ---------- */
+
+/**
+ * Whether a video may start by itself, without sound, as the reader scrolls to it
+ * (components/video/YouTubePlayer). The reader's own switch, kept in this browser and on by
+ * default; it only ever applies to a reader who has allowed "Video by YouTube". Never where the
+ * device asks for reduced motion or to save data: there the switch is not offered at all.
+ */
+export function useAutoplay(): { capable: boolean; chosen: boolean; on: boolean; set: (on: boolean) => void } {
+  const [raw, write] = useStoredValue('ma-video-autoplay', 'on')
+  const capable = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof IntersectionObserver !== 'undefined' &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches &&
+      !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+    []
+  )
+  const chosen = raw !== 'off'
+  return { capable, chosen, on: capable && chosen, set: (on) => write(on ? 'on' : 'off') }
+}

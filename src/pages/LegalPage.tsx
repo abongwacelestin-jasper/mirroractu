@@ -85,7 +85,7 @@ const PROCESSORS: [string, React.ReactNode][] = [
   ['Resend (resend.com)', 'Sends our emails: the morning edition, confirmations, sign-in links and replies about corrections.'],
   [ 'Hosting', <><Fill>hosting provider name and location</Fill> runs our servers and database.</>],
   ['Google, only if you allow it', 'Google AdSense chooses and measures adverts (Cookie settings: Advertising by Google). Google Translate receives the page text when you read in another language (Cookie settings: Translation by Google).'],
-  ['YouTube (Google), only if you allow it', <>Plays the videos on the Video desk in its own player once you press play (Cookie settings: Video by YouTube). See <a href="#video" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Video from YouTube</a>.</>],
+  ['YouTube (Google), only if you allow it', <>Plays broadcasters’ videos in its own player, only once you have allowed it (Cookie settings: Video by YouTube). See <a href="#video" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Video from YouTube</a>.</>],
 ]
 
 export function LegalPage() {
@@ -166,7 +166,7 @@ export function LegalPage() {
               pictures are loaded from theirs.
             </p>
             <p>
-              Nothing else comes from YouTube until you press play and allow “Video by YouTube”. The video then plays in YouTube’s own player, loaded from youtube-nocookie.com (YouTube’s privacy-enhanced mode). From that moment YouTube, a Google
+              Nothing else comes from YouTube until you allow “Video by YouTube”, which you are asked the first time you press play. A video then plays in YouTube’s own player, loaded from youtube-nocookie.com (YouTube’s privacy-enhanced mode): with sound when you press play, and by itself, without sound, when you scroll to one among the headlines (the “Autoplay” switch on any video turns that off; it is also off when your device asks for reduced motion or to save data). From the moment a player loads YouTube, a Google
               service, receives your IP address, your browser details and what you watch, may store cookies or similar data on your device, and may show its own adverts in the player. How Google uses that information is set out in the{' '}
               <a href="http://www.google.com/policies/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Google Privacy Policy</a>. You can withdraw the
               permission at any time in <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>; every video also has a link to watch it on YouTube instead.

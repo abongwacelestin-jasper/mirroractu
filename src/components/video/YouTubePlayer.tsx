@@ -5,7 +5,7 @@ import { twMerge } from 'tailwind-merge'
 import { useSiteActions } from '@/lib/actions'
 import { useConsent } from '@/lib/consent'
 import { pause as pauseListening } from '@/live/listen'
-import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem } from '@/live/video'
+import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem, useAutoplay } from '@/live/video'
 import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
 
 /**
@@ -17,7 +17,16 @@ import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/video
  * The player comes from youtube-nocookie.com (YouTube's privacy-enhanced mode), in an iframe of
  * its own, never nested, and exactly as YouTube serves it: its controls, branding and adverts are
  * untouched, and once it is playing nothing of ours is drawn over it. It is never smaller than
- * 200 by 200 pixels (YouTube's minimum), and it starts only from the reader's own press.
+ * 200 by 200 pixels (YouTube's minimum).
+ *
+ * It starts from the reader's own press, with sound. With `autoplay`, and only for a reader who has
+ * allowed "Video by YouTube" and has not switched autoplay off (useAutoplay: also off for reduced
+ * motion and data saving), it also starts by itself, without sound, once more than half of it has
+ * been on screen for a moment, as YouTube's rules for autoplay ask. Never while another video is
+ * playing in view: one player plays by itself at a time. Scrolled mostly away it is paused, and it
+ * goes on when it is back; in a hidden tab it is paused too. `sound` turns the sound on, and the
+ * video is from then on one the reader started. Until permission is given nothing of this applies:
+ * the picture waits for a press, and the press asks.
  *
  * This is not the site's own VideoPlayer (components/media): no pre-roll of ours ever runs here.
  * Starting a video pauses the listening player; the listening player starting puts the video away.
@@ -30,17 +39,28 @@ import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/video
  */
 export type PlayerMode = 'poster' | 'ask' | 'playing'
 
-export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, request = 0, onMode, className }: {
+/** The player playing now, and whether the reader can see it: nothing starts by itself over one in view. */
+let current: { id: symbol; inView: boolean } | null = null
+
+export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, autoplay = false, request = 0, sound = 0, onMode, className }: {
   video: VideoItem
   /** The broadcaster's name, for the play button's label. */
   channel: string
   /** The reader has just pressed play on this very video somewhere else on the page. */
   wanted?: boolean
   inFeed?: boolean
+  /** May start by itself, without sound, when it comes into view (for a reader who allowed YouTube and kept autoplay on). */
+  autoplay?: boolean
   /** Raised by one each time the reader presses play on this video somewhere else in its card (its title). */
   request?: number
-  /** Told when the player changes: `byReader` is false when it was put away by something else starting, or by permission being withdrawn. */
-  onMode?: (mode: PlayerMode, byReader: boolean) => void
+  /** Raised by one each time the reader asks for the sound of a video that started by itself. */
+  sound?: number
+  /**
+   * Told when the player changes: `byReader` is false when it started by itself, was put away by
+   * something else starting, or by permission being withdrawn. `auto` is true while it plays by
+   * itself, without sound.
+   */
+  onMode?: (mode: PlayerMode, byReader: boolean, auto: boolean) => void
   className?: string
 }) {
   const { allows, grant } = useConsent()
@@ -53,54 +73,179 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   const frame = useRef<HTMLIFrameElement>(null)
   const told = useRef(onMode)
   told.current = onMode
-  const go = (next: PlayerMode, byReader = true) => {
+  const me = useRef(Symbol('player')).current
+  // `auto`: playing by itself. `muted`: the player was started without sound (its address says so, and stays as it is when the reader turns the sound on).
+  const [auto, setAuto] = useState(false)
+  const [muted, setMuted] = useState(false)
+  // YouTube's player has arrived in its frame: until then the video's picture stays where it was, behind it.
+  const [arrived, setArrived] = useState(false)
+  const go = (next: PlayerMode, byReader = true, byItself = false) => {
+    if (next !== 'playing' || mode !== 'playing') setMuted(next === 'playing' && byItself)
+    setAuto(next === 'playing' && byItself)
+    if (next !== 'playing') setArrived(false)
     setMode(next)
-    told.current?.(next, byReader)
+    told.current?.(next, byReader, next === 'playing' && byItself)
   }
+  const autoplayChoice = useAutoplay()
+  const mayStart = autoplay && allowed && autoplayChoice.on
 
-  // An id is put into the player's address only if it is exactly a video id. In a feed the player
-  // also takes commands by message (to be paused), from this site's own address only.
-  const src = embedUrl(video.id, { autoplay: true, ...(inFeed && typeof window !== 'undefined' ? { api: true, origin: window.location.origin } : {}) })
+  // An id is put into the player's address only if it is exactly a video id. In a feed, and where it
+  // may start by itself, the player also takes commands by message (to be paused, to be given its
+  // sound), from this site's own address only.
+  const src = embedUrl(video.id, { autoplay: true, mute: muted, ...((inFeed || autoplay) && typeof window !== 'undefined' ? { api: true, origin: window.location.origin } : {}) })
   const onYouTube = watchUrl(video.id)
+  const post = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), EMBED_ORIGIN)
+  // What the player is asked to be doing. A player still loading hears nothing, so this is kept and
+  // said when it answers that it is ready, and again each time it changes.
+  const want = useRef({ play: true, sound: false })
+  const ready = useRef(false)
+  const apply = () => {
+    if (!ready.current) return
+    if (want.current.sound) {
+      post({ event: 'command', func: 'unMute', args: [] })
+      post({ event: 'command', func: 'setVolume', args: [100] })
+    }
+    post({ event: 'command', func: want.current.play ? 'playVideo' : 'pauseVideo', args: [] })
+  }
+  // Playing, where the player takes commands: ask it to say when it is ready (as YouTube's own
+  // script for embedders does), and listen for that from its own frame and address only.
+  const commanded = inFeed || autoplay
+  useEffect(() => {
+    if (mode !== 'playing' || !commanded) return
+    ready.current = false
+    want.current = { play: true, sound: false }
+    let knock = 0
+    const heard = (e: MessageEvent) => {
+      if (ready.current || e.origin !== EMBED_ORIGIN || e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
+      let event: unknown
+      try {
+        event = (JSON.parse(e.data) as { event?: unknown }).event
+      } catch {
+        return
+      }
+      if (event !== 'onReady' && event !== 'infoDelivery') return
+      ready.current = true
+      window.clearInterval(knock)
+      apply()
+    }
+    window.addEventListener('message', heard)
+    knock = window.setInterval(() => post({ event: 'listening', id: 1, channel: 'widget' }), 500)
+    return () => {
+      window.clearInterval(knock)
+      window.removeEventListener('message', heard)
+    }
+  }, [mode, commanded])
 
-  // Playing: quiet the listening player, and say so for anything else that makes sound.
+  // Playing: quiet the listening player (a video without sound leaves it alone), and say so for anything else that plays.
   useEffect(() => {
     if (mode !== 'playing') return
-    pauseListening()
+    if (!auto) pauseListening()
     // Said before this player starts listening, so it does not hear itself.
     window.dispatchEvent(new Event(VIDEO_STARTED))
+    current = { id: me, inView: true }
     const away = () => go('poster', false)
-    window.addEventListener(LISTEN_STARTED, away)
+    if (!auto) window.addEventListener(LISTEN_STARTED, away)
     // Another video started somewhere on the page: this one is put away.
     window.addEventListener(VIDEO_STARTED, away)
     return () => {
+      if (current?.id === me) current = null
       window.removeEventListener(LISTEN_STARTED, away)
       window.removeEventListener(VIDEO_STARTED, away)
     }
-  }, [mode])
-  // Permission withdrawn while a video is up: the player goes.
+  }, [mode, auto])
+  // Permission withdrawn while a video is up: the player goes. So does one playing by itself when autoplay is switched off.
   useEffect(() => {
-    if (!allowed && mode === 'playing') go('poster', false)
-  }, [allowed])
+    if (mode !== 'playing') return
+    if (!allowed || (auto && !mayStart)) go('poster', false)
+  }, [allowed, mayStart])
   // Play pressed on the card's title: the same as pressing the picture.
   useEffect(() => {
     if (request > 0 && mode === 'poster') go(allowed ? 'playing' : 'ask')
   }, [request])
-  // In a feed: scrolled well off the screen while playing, the video is paused where it is.
+  // The reader asks for the sound of a video that started by itself: it is theirs from here on.
+  useEffect(() => {
+    if (sound <= 0 || mode !== 'playing' || !auto) return
+    want.current = { play: true, sound: true }
+    apply()
+    go('playing', true, false)
+  }, [sound])
+  // Waiting as a picture, and allowed to start by itself: more than half on screen for a moment, it starts without sound.
   useEffect(() => {
     const el = box.current
-    if (mode !== 'playing' || !inFeed || !el || typeof IntersectionObserver === 'undefined') return
+    if (mode !== 'poster' || !mayStart || !el || typeof IntersectionObserver === 'undefined') return
+    let timer = 0
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries[entries.length - 1]?.isIntersecting) return
-        frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), EMBED_ORIGIN)
+        window.clearTimeout(timer)
+        const seen = entries[entries.length - 1]
+        if (!seen || seen.intersectionRatio < 0.6) return
+        timer = window.setTimeout(() => {
+          // Not in a tab nobody is looking at, and never over a video that is playing in view.
+          if (document.visibilityState !== 'visible' || current?.inView) return
+          go('playing', false, true)
+        }, 700)
+      },
+      { threshold: [0, 0.6] }
+    )
+    io.observe(el)
+    return () => {
+      window.clearTimeout(timer)
+      io.disconnect()
+    }
+  }, [mode, mayStart])
+  // Playing by itself: paused once it is mostly off the screen or the tab is hidden, and on again
+  // when it is back; wholly off the screen it is put away, and is a picture again.
+  useEffect(() => {
+    const el = box.current
+    if (mode !== 'playing' || !auto || !el || typeof IntersectionObserver === 'undefined') return
+    let paused = false
+    let inView = true
+    const set = () => {
+      const show = inView && document.visibilityState === 'visible'
+      if (current?.id === me) current.inView = show
+      if (show === !paused) return
+      paused = !show
+      want.current.play = show
+      apply()
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        const seen = entries[entries.length - 1]
+        const ratio = seen?.intersectionRatio ?? 0
+        if (seen && !seen.isIntersecting) return go('poster', false)
+        // Between the two it stays as it is, so a card resting on the edge does not stop and start.
+        if (ratio < 0.4) inView = false
+        else if (ratio >= 0.6) inView = true
+        set()
+      },
+      { threshold: [0, 0.4, 0.6] }
+    )
+    io.observe(el)
+    document.addEventListener('visibilitychange', set)
+    return () => {
+      io.disconnect()
+      document.removeEventListener('visibilitychange', set)
+    }
+  }, [mode, auto])
+  // In a feed, started by the reader: scrolled well off the screen while playing, the video is paused where it is.
+  useEffect(() => {
+    const el = box.current
+    if (mode !== 'playing' || auto || !inFeed || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        const here = !!entries[entries.length - 1]?.isIntersecting
+        if (current?.id === me) current.inView = here
+        if (!here) {
+          want.current.play = false
+          apply()
+        }
       },
       // "Well off": the whole player is more than a quarter of a screen past either edge.
       { rootMargin: '25% 0px' }
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [mode, inFeed])
+  }, [mode, auto, inFeed])
   // The question takes the keyboard when it appears, so a screen reader hears it.
   useEffect(() => {
     if (mode === 'ask') ask.current?.focus()
@@ -110,19 +255,24 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   const what = `${video.title}, from ${channel}`
 
   return (
-    <div ref={box} data-player={mode} className={twMerge('relative aspect-video min-h-[200px] w-full min-w-[200px] overflow-hidden bg-black', mode === 'ask' && (inFeed ? 'aspect-auto' : 'aspect-auto sm:aspect-video'), className)}>
+    <div ref={box} data-player={mode} data-auto={auto ? '' : undefined} className={twMerge('relative aspect-video min-h-[200px] w-full min-w-[200px] overflow-hidden bg-black', mode === 'ask' && (inFeed ? 'aspect-auto' : 'aspect-auto sm:aspect-video'), className)}>
       {mode === 'playing' ? (
-        <iframe
-          ref={frame}
-          key={video.id}
-          src={src}
-          title={`YouTube video player: ${what}`}
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
-          allowFullScreen
-          // YouTube asks embedders to say where the player is shown: our address, nothing more.
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="absolute inset-0 size-full border-0"
-        />
+        <>
+          {/* The video's picture, behind the player, until the player has arrived: no black gap. Nothing is ever drawn over the player. */}
+          {!arrived && !noPicture && <img src={video.poster} alt="" aria-hidden="true" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" />}
+          <iframe
+            ref={frame}
+            key={video.id}
+            src={src}
+            title={`YouTube video player: ${what}`}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
+            allowFullScreen
+            // YouTube asks embedders to say where the player is shown: our address, nothing more.
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={() => setArrived(true)}
+            className={twMerge('absolute inset-0 size-full border-0 transition-opacity duration-300 motion-reduce:transition-none', !arrived && 'opacity-0')}
+          />
+        </>
       ) : mode === 'ask' ? (
         <div
           ref={ask}

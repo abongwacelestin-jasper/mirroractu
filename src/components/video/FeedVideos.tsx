@@ -33,9 +33,9 @@ import { type FeedVideo, useFeedVideos } from '@/live/video'
 /** The videos placed on the page now on screen, by every feed on it. Starts again with another page or edition. */
 let page: { key: string; used: Set<string> } = { key: '', used: new Set() }
 
-/** A video after the 4th headline card, then one every 7. */
-const FIRST = 4
-const EVERY = 7
+/** A video after the 2nd headline card, then one every 5. */
+const FIRST = 2
+const EVERY = 5
 
 export type VideoSlots = {
   /** The video to show after the feed's card at this index (from 0), or null. */

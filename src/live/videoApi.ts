@@ -29,14 +29,16 @@ export const EMBED_ORIGIN = 'https://www.youtube-nocookie.com'
 /**
  * The address of YouTube's embedded player for a video, in privacy-enhanced mode
  * (youtube-nocookie.com). Null for anything that is not a video id. `autoplay` is set only when
- * the reader has just pressed play on this very video. `api` lets the page that shows the player
+ * the reader has just pressed play on this very video, or with `mute` when the video starts by
+ * itself, without sound, as it comes into view. `api` lets the page that shows the player
  * send it commands by message (a feed pauses a video the reader has scrolled away from); `origin`
  * is then that page's own address, the only one the player takes them from.
  */
-export function embedUrl(id: string, opts: { autoplay?: boolean; lang?: string; api?: boolean; origin?: string } = {}): string | null {
+export function embedUrl(id: string, opts: { autoplay?: boolean; mute?: boolean; lang?: string; api?: boolean; origin?: string } = {}): string | null {
   if (!isVideoId(id)) return null
   const p = new URLSearchParams({ playsinline: '1', rel: '0' })
   if (opts.autoplay) p.set('autoplay', '1')
+  if (opts.mute) p.set('mute', '1')
   if (opts.lang && /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(opts.lang)) p.set('hl', opts.lang)
   if (opts.api) {
     p.set('enablejsapi', '1')
