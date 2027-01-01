@@ -4,8 +4,8 @@ import { twMerge } from 'tailwind-merge'
 
 import { useSiteActions } from '@/lib/actions'
 import { useConsent } from '@/lib/consent'
-import { pause as pauseListening } from '@/live/listen'
-import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem, useAutoplay } from '@/live/video'
+import { listenState, pause as pauseListening } from '@/live/listen'
+import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem, useAutoplay, useVideoSound } from '@/live/video'
 import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
 
 /**
@@ -21,12 +21,18 @@ import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/video
  *
  * It starts from the reader's own press, with sound. With `autoplay`, and only for a reader who has
  * allowed "Video by YouTube" and has not switched autoplay off (useAutoplay: also off for reduced
- * motion and data saving), it also starts by itself, without sound, once more than half of it has
- * been on screen for a moment, as YouTube's rules for autoplay ask. Never while another video is
- * playing in view: one player plays by itself at a time. Scrolled mostly away it is paused, and it
- * goes on when it is back; in a hidden tab it is paused too. `sound` turns the sound on, and the
- * video is from then on one the reader started. Until permission is given nothing of this applies:
- * the picture waits for a press, and the press asks.
+ * motion and data saving), it also starts by itself once more than half of it has been on screen
+ * for a moment, as YouTube's rules for autoplay ask. Never while another video is playing in view:
+ * one player plays by itself at a time. Scrolled mostly away it is paused, and it goes on when it
+ * is back; in a hidden tab it is paused too; wholly off the screen it is a picture again.
+ *
+ * It starts with its sound (the owner's choice), where that can be: a browser lets a page make
+ * sound only once the reader has pressed or typed something on it, so before that the video starts
+ * silent and is given its sound at the reader's first press anywhere. If the browser still refuses
+ * the sound, the video goes on without it. Silent too while the listening player is speaking, and
+ * after the reader has pressed "Mute" (useVideoSound), until they press "Sound on". `sound`,
+ * raised, turns the sound on or off. Until permission is given nothing of this applies: the
+ * picture waits for a press, and the press asks.
  *
  * This is not the site's own VideoPlayer (components/media): no pre-roll of ours ever runs here.
  * Starting a video pauses the listening player; the listening player starting puts the video away.
@@ -42,7 +48,7 @@ export type PlayerMode = 'poster' | 'ask' | 'playing'
 /** The player playing now, and whether the reader can see it: nothing starts by itself over one in view. */
 let current: { id: symbol; inView: boolean } | null = null
 
-export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, autoplay = false, request = 0, sound = 0, onMode, className }: {
+export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, autoplay = false, request = 0, sound = 0, onMode, onSilent, className }: {
   video: VideoItem
   /** The broadcaster's name, for the play button's label. */
   channel: string
@@ -53,12 +59,14 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   autoplay?: boolean
   /** Raised by one each time the reader presses play on this video somewhere else in its card (its title). */
   request?: number
-  /** Raised by one each time the reader asks for the sound of a video that started by itself. */
+  /** Raised by one each time the reader turns the sound of a video that started by itself on or off. */
   sound?: number
+  /** Told whether a video playing by itself is without sound now (also when the reader mutes it in YouTube's own controls). */
+  onSilent?: (silent: boolean) => void
   /**
    * Told when the player changes: `byReader` is false when it started by itself, was put away by
    * something else starting, or by permission being withdrawn. `auto` is true while it plays by
-   * itself, without sound.
+   * itself.
    */
   onMode?: (mode: PlayerMode, byReader: boolean, auto: boolean) => void
   className?: string
@@ -79,13 +87,34 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   const [muted, setMuted] = useState(false)
   // YouTube's player has arrived in its frame: until then the video's picture stays where it was, behind it.
   const [arrived, setArrived] = useState(false)
+  // Playing by itself without sound now. What the card's sound button shows.
+  const [silent, setSilentState] = useState(false)
+  const toldSilent = useRef(onSilent)
+  toldSilent.current = onSilent
+  const setSilent = (next: boolean) => {
+    setSilentState(next)
+    toldSilent.current?.(next)
+  }
+  const soundChoice = useVideoSound()
+  // Read when a video starts, from a timer set earlier: the choice as it is then, not as it was.
+  const soundOn = useRef(soundChoice.on)
+  soundOn.current = soundChoice.on
   const go = (next: PlayerMode, byReader = true, byItself = false) => {
-    if (next !== 'playing' || mode !== 'playing') setMuted(next === 'playing' && byItself)
+    if (next !== 'playing' || mode !== 'playing') {
+      // By itself: with sound if the reader has not muted videos, nothing is being read aloud, and
+      // the reader has pressed or typed something on this page (before that a browser allows no sound).
+      const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
+      const quiet = next === 'playing' && byItself && (!soundOn.current || listenState().status === 'playing' || activation?.hasBeenActive === false)
+      setMuted(quiet)
+      setSilent(quiet)
+    }
     setAuto(next === 'playing' && byItself)
     if (next !== 'playing') setArrived(false)
     setMode(next)
     told.current?.(next, byReader, next === 'playing' && byItself)
   }
+  const autoNow = useRef(false)
+  autoNow.current = mode === 'playing' && auto
   const autoplayChoice = useAutoplay()
   const mayStart = autoplay && allowed && autoplayChoice.on
 
@@ -97,14 +126,14 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   const post = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), EMBED_ORIGIN)
   // What the player is asked to be doing. A player still loading hears nothing, so this is kept and
   // said when it answers that it is ready, and again each time it changes.
-  const want = useRef({ play: true, sound: false })
+  const want = useRef({ play: true, sound: true })
   const ready = useRef(false)
   const apply = () => {
     if (!ready.current) return
     if (want.current.sound) {
       post({ event: 'command', func: 'unMute', args: [] })
       post({ event: 'command', func: 'setVolume', args: [100] })
-    }
+    } else post({ event: 'command', func: 'mute', args: [] })
     post({ event: 'command', func: want.current.play ? 'playVideo' : 'pauseVideo', args: [] })
   }
   // Playing, where the player takes commands: ask it to say when it is ready (as YouTube's own
@@ -113,30 +142,62 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   useEffect(() => {
     if (mode !== 'playing' || !commanded) return
     ready.current = false
-    want.current = { play: true, sound: false }
+    want.current = { play: true, sound: !muted }
     let knock = 0
+    let check = 0
+    // YouTube's own words for what the player is doing: 1 playing, 3 loading the next seconds.
+    let doing: number | null = null
     const heard = (e: MessageEvent) => {
-      if (ready.current || e.origin !== EMBED_ORIGIN || e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
-      let event: unknown
+      if (e.origin !== EMBED_ORIGIN || e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
+      let said: { event?: unknown; info?: { playerState?: unknown; muted?: unknown } | null }
       try {
-        event = (JSON.parse(e.data) as { event?: unknown }).event
+        said = JSON.parse(e.data)
       } catch {
         return
       }
-      if (event !== 'onReady' && event !== 'infoDelivery') return
+      if (said.event !== 'onReady' && said.event !== 'infoDelivery' && said.event !== 'initialDelivery') return
+      if (typeof said.info?.playerState === 'number') doing = said.info.playerState
+      // The reader's own press on the player's sound control is heard too, so the card's button says what is so.
+      if (typeof said.info?.muted === 'boolean' && autoNow.current && ready.current) setSilent(said.info.muted)
+      if (ready.current) return
       ready.current = true
       window.clearInterval(knock)
       apply()
+      // Started by itself with its sound, and not playing a few seconds on: the browser refused
+      // the sound. It goes on without it, which a browser always allows.
+      check = window.setTimeout(() => {
+        if (!autoNow.current || !want.current.sound || !want.current.play || doing === 1 || doing === 3) return
+        want.current.sound = false
+        setSilent(true)
+        apply()
+      }, 3000)
     }
     window.addEventListener('message', heard)
     knock = window.setInterval(() => post({ event: 'listening', id: 1, channel: 'widget' }), 500)
     return () => {
       window.clearInterval(knock)
+      window.clearTimeout(check)
       window.removeEventListener('message', heard)
     }
   }, [mode, commanded])
+  // Started silent only because the reader had not yet pressed anything on the page: their first
+  // press or key, anywhere, gives the video its sound.
+  useEffect(() => {
+    if (mode !== 'playing' || !auto || !silent || !muted || !soundChoice.on || listenState().status === 'playing') return
+    const first = () => {
+      want.current.sound = true
+      setSilent(false)
+      apply()
+    }
+    window.addEventListener('pointerup', first, { once: true })
+    window.addEventListener('keydown', first, { once: true })
+    return () => {
+      window.removeEventListener('pointerup', first)
+      window.removeEventListener('keydown', first)
+    }
+  }, [mode, auto, silent, muted, soundChoice.on])
 
-  // Playing: quiet the listening player (a video without sound leaves it alone), and say so for anything else that plays.
+  // Playing: quiet the listening player (a video that started by itself leaves it alone, and is silent beside it), and say so for anything else that plays.
   useEffect(() => {
     if (mode !== 'playing') return
     if (!auto) pauseListening()
@@ -144,12 +205,19 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
     window.dispatchEvent(new Event(VIDEO_STARTED))
     current = { id: me, inView: true }
     const away = () => go('poster', false)
-    if (!auto) window.addEventListener(LISTEN_STARTED, away)
+    // Something is read aloud: a video the reader started is put away, one playing by itself loses its sound.
+    const hush = () => {
+      want.current.sound = false
+      setSilent(true)
+      apply()
+    }
+    window.addEventListener(LISTEN_STARTED, auto ? hush : away)
     // Another video started somewhere on the page: this one is put away.
     window.addEventListener(VIDEO_STARTED, away)
     return () => {
       if (current?.id === me) current = null
       window.removeEventListener(LISTEN_STARTED, away)
+      window.removeEventListener(LISTEN_STARTED, hush)
       window.removeEventListener(VIDEO_STARTED, away)
     }
   }, [mode, auto])
@@ -162,12 +230,18 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   useEffect(() => {
     if (request > 0 && mode === 'poster') go(allowed ? 'playing' : 'ask')
   }, [request])
-  // The reader asks for the sound of a video that started by itself: it is theirs from here on.
+  // The reader turns the sound of a video that started by itself on or off: remembered for the videos after it.
   useEffect(() => {
     if (sound <= 0 || mode !== 'playing' || !auto) return
-    want.current = { play: true, sound: true }
+    const on = silent
+    want.current.sound = on
+    if (on) {
+      want.current.play = true
+      pauseListening()
+    }
+    setSilent(!on)
+    soundChoice.set(on)
     apply()
-    go('playing', true, false)
   }, [sound])
   // Waiting as a picture, and allowed to start by itself: more than half on screen for a moment, it starts without sound.
   useEffect(() => {
