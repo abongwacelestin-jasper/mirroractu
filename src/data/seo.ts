@@ -80,6 +80,11 @@ export const STATIC_PAGES: Record<string, PageSeo> = {
     description: 'The latest news videos from broadcasters’ own YouTube channels, chosen for your edition and played in YouTube’s player: Africa and the world, newest first, with what is live now.',
     keywords: ['news videos', 'video news', 'watch news', 'live news video', 'Africa news video', 'news broadcasters', 'latest news clips', 'news on YouTube', 'world news video'],
   },
+  '/watch': {
+    title: 'Watch: news videos, one after another',
+    description: 'News videos from broadcasters’ own YouTube channels, one to a screen: swipe from one to the next, filter by desk, follow the broadcasters you trust. Chosen for your edition and what you watch.',
+    keywords: ['watch news', 'news videos', 'video news feed', 'short news videos', 'Africa news video', 'live news video', 'news broadcasters', 'world news video'],
+  },
   '/reviews': {
     title: 'Reader reviews: how readers rate MirrorActu',
     description: 'What readers say about MirrorActu, in their own words and stars: trust, freshness, design and speed. Only real reviews from reader accounts, and you can add yours.',

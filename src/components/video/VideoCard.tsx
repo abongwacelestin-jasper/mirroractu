@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ArrowUpRight, Play, Share2, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowUpRight, Headphones, Play, Share2, Volume2, VolumeX, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
@@ -9,6 +9,7 @@ import { LiveDot } from '@/components/ui'
 import { LiveBadge, type PlayerMode, YouTubeIcon, YouTubePlayer } from '@/components/video/YouTubePlayer'
 import { useConsent } from '@/lib/consent'
 import { useShare } from '@/lib/share'
+import { dock } from '@/live/miniPlayer'
 import { type FeedVideo, useAutoplay } from '@/live/video'
 import { clock, isVideoId } from '@/live/videoApi'
 import { ago } from '@/live/webTrends'
@@ -63,6 +64,8 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
   const [silent, setSilent] = useState(false)
   const [sound, setSound] = useState(0)
   const [dismissed, setDismissed] = useState(false)
+  // The second the video has reached, for "Keep listening" (the docked player goes on from there).
+  const reached = useRef<() => number>(() => 0)
   const { allows } = useConsent()
   const autoplay = useAutoplay()
   const card = useRef<HTMLElement>(null)
@@ -111,7 +114,7 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
       <div className={twMerge('min-w-0', dense && !open && 'flex h-full flex-col', open && 'grid gap-x-8 gap-y-3.5 @[46rem]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] @[46rem]:items-start')}>
         {/* A plain block around the player: as a flex item itself, its 16:9 box would take its width from the row's height. */}
         <div className={twMerge('min-w-0 flex-none', !open && (dense ? 'mb-3' : 'mb-3.5'))}>
-          <YouTubePlayer key={made} video={video} channel={channel.name} inFeed autoplay={!dismissed} request={request} sound={sound} onMode={onMode} onSilent={setSilent} className="rounded-[var(--radius-media)]" />
+          <YouTubePlayer key={made} video={video} channel={channel.name} inFeed autoplay={!dismissed} request={request} sound={sound} onMode={onMode} onSilent={setSilent} time={reached} className="rounded-[var(--radius-media)]" />
         </div>
         <div className={twMerge('flex min-w-0 flex-col', dense && !open && 'grow')}>
           <div className="flex min-w-0 items-center gap-2.5 text-[13px] leading-none">
@@ -170,6 +173,16 @@ export function VideoCard({ video, channel, as: Title = 'h3', dense = false, tra
               <ArrowUpRight className="-ml-0.5 size-[15px] flex-none" strokeWidth={2.2} aria-hidden="true" />
               <span className="sr-only"> (opens YouTube)</span>
             </a>
+            {mode === 'playing' && (
+              <button type="button" onClick={() => dock(video, channel, Math.floor(reached.current()))} data-track={`${track}:listen`} className={actClass} title="Moves the video to a small player that stays with you as you read on">
+                <Headphones className={iconClass} aria-hidden="true" />
+                Keep listening
+              </button>
+            )}
+            <Link to={`/watch/${video.id}`} data-track={`${track}:watch`} className={twMerge(actClass, 'max-[379px]:hidden')}>
+              <Play className="size-[13px] flex-none" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+              More videos<span className="sr-only">: opens the Watch feed at this video</span>
+            </Link>
             {open || (mode === 'playing' && !auto) ? (
               <button type="button" onClick={close} data-track={`${track}:close`} className={twMerge(actClass, 'text-ink')}>
                 <X className={iconClass} aria-hidden="true" />

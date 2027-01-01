@@ -18,7 +18,8 @@ import { stylePage } from './style/seo'
 import { sportBoard } from './sport/board'
 import { MIN_FOR_STRUCTURED_DATA, type ReviewSummary, summary as reviewSummary } from './reviews/service'
 import { LIVING_DESKS } from '../../src/data/desks'
-import { videoListed } from './video/engine'
+import { videoListed, videoOne } from './video/engine'
+import { isVideoId } from '../../src/live/videoApi'
 import { clubSeo, clubSlug, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, HOME_KEYWORDS, HOME_TITLE, NOT_FOUND, PUBLISHER, PageSeo, SECTION_SEO, SITE_KEYWORDS, SITE_NAME, STATIC_PAGES, TAGLINE, clip, keywordList, stripLocale, withSite } from '../../src/data/seo'
 import { cached } from './cache'
 import { config } from './config'
@@ -314,7 +315,27 @@ async function describe(raw: string): Promise<Page> {
   }
 
   /* The Video desk exists only while it has videos to show (server/src/video). */
-  if (first === 'video' && !(await videoListed())) return notFound()
+  if ((first === 'video' || first === 'watch') && !(await videoListed())) return notFound()
+
+  /* One video on the Watch feed: a shared link shows the broadcaster's own title and the video's own picture. Never indexed: it is theirs, and gone in a week. */
+  if (first === 'watch' && second && !third) {
+    const found = isVideoId(second) ? await videoOne(second) : null
+    // A video that has left the desk: the address still opens the feed, so the link says what the feed is.
+    if (!found) {
+      const seo = { ...STATIC_PAGES['/watch'], noindex: true }
+      return { ...base, seo, crumbs: [['Home', '/'], ['Watch', '/watch']], jsonld: [], content: { h1: seo.title, lead: seo.description, links: [['Sections', sectionLinks]] } }
+    }
+    const seo: PageSeo = { title: `${found.title} (${found.channel})`, description: clip(`A video from ${found.channel}, played in YouTube’s player on ${SITE_NAME}’s Watch feed. Not ${SITE_NAME} reporting.`), keywords: [], noindex: true }
+    return {
+      ...base,
+      seo,
+      // Only a picture from YouTube's own picture host goes into the page; anything else, ours.
+      image: /^https:\/\/i\d?\.ytimg\.com\/[\w\-./]+$/.test(found.picture) ? { url: found.picture, alt: `Picture of the video, from ${found.channel}` } : defaultImage(),
+      crumbs: [['Home', '/'], ['Watch', '/watch'], [found.title, path]],
+      jsonld: [],
+      content: { h1: found.title, lead: `A video from ${found.channel}. Not ${SITE_NAME} reporting: we have not checked it.`, links: [['Watch on YouTube', [{ h: found.title, url: `https://www.youtube.com/watch?v=${second}` }]], ['Sections', sectionLinks]] },
+    }
+  }
 
   /* Fixed pages */
   const fixed = STATIC_PAGES[`/${first}`]
@@ -545,7 +566,7 @@ export const sitemap = () =>
         const own = rows.find((r) => (r.data.cats ?? []).includes(c.id))
         return url(`/${c.id}`, later(own ? published(own) : undefined, fetched.get(`desk:${c.id}`)))
       }),
-      ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search' && (config.offersEnabled || p !== '/offers') && (hasVideo || p !== '/video')).map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
+      ...Object.entries(STATIC_PAGES).filter(([p, s]) => !s.noindex && p !== '/search' && (config.offersEnabled || p !== '/offers') && (hasVideo || (p !== '/video' && p !== '/watch'))).map(([p]) => url(p, ['/trends', '/brief', '/live', '/coming-up'].includes(p) ? newest : undefined)),
       // Advertiser offers only when they are switched on (OFFERS_ENABLED).
       ...(config.offersEnabled ? OFFER_CATEGORIES.map((c) => url(`/offers/${c.id}`)) : []),
       ...(config.offersEnabled ? ADVERTISERS.flatMap((a) => a.offers.map((o) => url(`/offers/${a.category}/${o.id}`, undefined, o.image))) : []),

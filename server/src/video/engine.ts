@@ -198,7 +198,25 @@ export async function startVideo() {
  * stored API data): its name, picture, playlist and videos. The bare row stays, so the engine
  * asks again when it next runs. Returns how many were erased.
  */
+/** One video the desk holds now, with its broadcaster's name, for the page of its own on the Watch feed (seo.ts). */
+export async function videoOne(id: string): Promise<{ title: string; channel: string; picture: string; publishedAt: string } | null> {
+  if (!video.on) return null
+  for (const r of await rows()) {
+    const v = (r.items ?? []).find((x) => x.id === id)
+    if (v) return { title: v.title, channel: CHANNELS.find((c) => c.id === r.id)?.name ?? r.title ?? 'a news broadcaster', picture: v.poster || v.thumb, publishedAt: v.publishedAt }
+  }
+  return null
+}
+
+/** Is this a video some broadcaster's row holds now? (Only such a video can be liked.) */
+export async function videoKnown(id: string): Promise<boolean> {
+  if (!video.on) return false
+  return (await rows()).some((r) => (r.items ?? []).some((v) => v.id === id))
+}
+
 export async function pruneVideo(): Promise<number> {
+  // Likes of videos long gone from the desk (videos are shown for seven days).
+  await q("DELETE FROM video_likes WHERE at < now() - interval '30 days'").catch(() => {})
   const gone = await q<{ id: string }>(
     `UPDATE video_channels SET title = NULL, avatar = NULL, uploads = NULL, meta_at = NULL, items = NULL, fetched_at = NULL
      WHERE coalesce(fetched_at, meta_at) < now() - interval '30 days' RETURNING id`

@@ -53,6 +53,8 @@ export function metaFor(pathname: string, search = ''): PageMeta {
   }
   if (first === 'newsletter' && second) return page(second === 'unsubscribe' ? 'Unsubscribe from the morning email' : 'Your morning email', 'Confirm or stop the MirrorActu morning email.', DEFAULT_IMAGE, 'website', [], true)
   if (first === 'account' && second) return page('Your account', 'Sign in to MirrorActu or finish setting up your account.', DEFAULT_IMAGE, 'website', [], true)
+  // One video on the Watch feed (/watch/:videoId): the page sets its own title once it is on screen; the server writes the video's own for link previews.
+  if (first === 'watch' && second && !third) return page('A news video', 'A news broadcaster’s own video, played in YouTube’s player. Not MirrorActu reporting.', DEFAULT_IMAGE, 'website', [], true)
   const fixed = STATIC_PAGES[`/${first}`]
   if (fixed && !second) return page(fixed.title, fixed.description, DEFAULT_IMAGE, 'website', fixed.keywords, fixed.noindex)
   // The style desks' record pages (src/pages/StylePages.tsx): each sets its own title once its record is in.

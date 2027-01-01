@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Play } from 'lucide-react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { OtherMark } from '@/components/feed/Headlines'
 import { Container, LiveDot, TextLink } from '@/components/ui'
+import { HoverPreview } from '@/components/video/HoverPreview'
 import { LiveBadge, YouTubeIcon, YouTubePlayer } from '@/components/video/YouTubePlayer'
 import { useEdition } from '@/lib/edition'
 import { type VideoAnswer, type VideoChannel, type VideoItem, useVideo } from '@/live/video'
@@ -20,7 +21,8 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
  * On ink, a stage: the chosen video in the player (a picture until the reader presses play, see
  * YouTubePlayer), with its broadcaster, time and title under it, and what is next beside it (under
  * it on phones). Below, on white: a filter by broadcaster and every video as a card; pressing one
- * brings it to the stage and plays it there. One player on the page, never more.
+ * brings it to the stage and plays it there. A mouse resting on a card shows its video there,
+ * without sound, for a reader who has allowed YouTube (HoverPreview). One video plays at a time.
  *
  * No adverts are placed on this page (Layout, AD_FREE). With nothing to show for this edition (no
  * key at the API, the source down, too few videos) the page is "Not found" and nothing links here.
@@ -105,6 +107,9 @@ function Desk({ answer }: { answer: VideoAnswer }) {
             <div className="flex min-w-0 items-baseline gap-x-5 gap-y-1 max-sm:flex-col">
               <h1 id="video-title" className="rise flex-none text-[clamp(40px,4.6vw,64px)] font-bold leading-[0.9] tracking-[-0.045em]">Video</h1>
               <p className="min-w-0 font-serif text-[16px] font-light leading-snug text-mirror-light max-sm:hidden sm:text-[19px]">The latest from news broadcasters, as they published it.</p>
+              <Link to="/watch" data-track="video:watch-feed" className="inline-flex h-10 flex-none items-center gap-2 self-center rounded-full bg-signal px-4 text-[14.5px] font-semibold text-ink transition-colors duration-150 hover:bg-signal-hover max-sm:self-start">
+                <Play className="size-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" /> Watch one after another
+              </Link>
             </div>
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mirror">
               <span>{country.name} edition</span>
@@ -188,7 +193,8 @@ function Desk({ answer }: { answer: VideoAnswer }) {
             </div>
           )}
 
-          <ul aria-label={active ? `Videos from ${channels.get(active)!.name}` : 'All videos'} className="grid gap-x-6 gap-y-0 sm:grid-cols-2 sm:gap-y-9 lg:grid-cols-3 xl:grid-cols-4">
+          {/* Three across at most: a picture is then large enough (200px tall, YouTube's minimum for a player) for its video to play in it under a resting mouse. */}
+          <ul aria-label={active ? `Videos from ${channels.get(active)!.name}` : 'All videos'} className="grid gap-x-6 gap-y-0 sm:grid-cols-2 sm:gap-y-9 lg:grid-cols-3">
             {shown.map((v) => (
               <li key={v.id} className="border-t border-rule first:border-t-0 sm:border-t-0">
                 <Card video={v} channel={channels.get(v.channelId)!} current={v.id === current.id} onPlay={() => choose(v)} />
@@ -270,10 +276,10 @@ function OutLink({ href, track, children }: { href: string; track: string; child
 }
 
 /** A picture of a video with its length or "Live", and a play mark on hover. Never smaller than 120 by 70 (YouTube's minimum for a picture that starts a video). */
-export function Thumb({ video, className, dark = false }: { video: VideoItem; className?: string; dark?: boolean }) {
+export function Thumb({ video, className, dark = false, preview = false }: { video: VideoItem; className?: string; dark?: boolean; /** The picture a preview on hover is laid over (HoverPreview). */ preview?: boolean }) {
   const [failed, setFailed] = useState(false)
   return (
-    <span className={twMerge('relative block aspect-video overflow-hidden rounded-[var(--radius-media)]', dark ? 'bg-ink-2' : 'bg-paper', className)}>
+    <span data-preview={preview ? '' : undefined} className={twMerge('relative block aspect-video overflow-hidden rounded-[var(--radius-media)]', dark ? 'bg-ink-2' : 'bg-paper', className)}>
       {failed ? (
         <span aria-hidden="true" className={twMerge('absolute inset-0', dark ? 'plate-dark' : 'plate')} />
       ) : (
@@ -317,30 +323,32 @@ function Row({ video, channel, onPlay }: { video: VideoItem; channel: VideoChann
   )
 }
 
-/** A video in the grid: a row on phones, a card from 640px. */
+/** A video in the grid: a row on phones, a card from 640px. Under a resting mouse its video plays in its picture, without sound, where the picture is large enough. */
 function Card({ video, channel, current, onPlay }: { video: VideoItem; channel: VideoChannel; current: boolean; onPlay: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onPlay}
-      data-track="video:card"
-      aria-label={label(video, channel)}
-      aria-current={current ? 'true' : undefined}
-      className="group grid w-full grid-cols-[136px_minmax(0,1fr)] items-start gap-x-3.5 py-3.5 text-left sm:block sm:py-0"
-    >
-      <Thumb video={video} />
-      <span className="block min-w-0 sm:mt-3">
-        <span className="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
-          <span className="hidden sm:inline-flex"><Avatar channel={channel} size={20} /></span>
-          <span translate="no" className="truncate">{channel.name}</span>
-          {current && <span className="flex-none rounded-[3px] bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white">On the stage</span>}
+    <HoverPreview video={video}>
+      <button
+        type="button"
+        onClick={onPlay}
+        data-track="video:card"
+        aria-label={label(video, channel)}
+        aria-current={current ? 'true' : undefined}
+        className="group grid w-full grid-cols-[136px_minmax(0,1fr)] items-start gap-x-3.5 py-3.5 text-left sm:block sm:py-0"
+      >
+        <Thumb video={video} preview />
+        <span className="block min-w-0 sm:mt-3">
+          <span className="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
+            <span className="hidden sm:inline-flex"><Avatar channel={channel} size={20} /></span>
+            <span translate="no" className="truncate">{channel.name}</span>
+            {current && <span className="flex-none rounded-[3px] bg-ink px-1.5 py-px text-[10.5px] font-semibold text-white">On the stage</span>}
+          </span>
+          <span lang={channel.lang} dir="auto" className="mt-1 line-clamp-3 text-[15.5px] font-semibold leading-[1.22] tracking-[-0.01em] text-ink decoration-signal decoration-2 underline-offset-[0.16em] group-hover:underline group-focus-visible:underline sm:mt-1.5 sm:text-[17px]">
+            {video.title}
+          </span>
+          {!video.live && <time dateTime={video.publishedAt} className="mt-1 block text-[12.5px] text-muted sm:mt-1.5">{ago(video.publishedAt)}</time>}
         </span>
-        <span lang={channel.lang} dir="auto" className="mt-1 line-clamp-3 text-[15.5px] font-semibold leading-[1.22] tracking-[-0.01em] text-ink decoration-signal decoration-2 underline-offset-[0.16em] group-hover:underline group-focus-visible:underline sm:mt-1.5 sm:text-[17px]">
-          {video.title}
-        </span>
-        {!video.live && <time dateTime={video.publishedAt} className="mt-1 block text-[12.5px] text-muted sm:mt-1.5">{ago(video.publishedAt)}</time>}
-      </span>
-    </button>
+      </button>
+    </HoverPreview>
   )
 }
 

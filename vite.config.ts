@@ -32,7 +32,7 @@ const stampServiceWorker = () => {
  * The script carries the nonce placeholder like Vite's own tags (see html.cspNonce below).
  */
 const ROUTE_PAGES: Record<string, string | null> = {
-  '': 'HomePage', story: 'StoryPage', news: 'NewsPage', search: 'SearchPage', live: 'LivePage', trends: 'TrendsPage', brief: 'BriefPage', video: 'VideoPage',
+  '': 'HomePage', story: 'StoryPage', news: 'NewsPage', search: 'SearchPage', live: 'LivePage', trends: 'TrendsPage', brief: 'BriefPage', video: 'VideoPage', watch: 'WatchPage',
   // Pages with an address of their own that are not worth a head start.
   'coming-up': null, saved: null, 'how-we-work': null, legal: null, account: null, community: null, newsletter: null, offers: null,
   // Any other single word is a desk: /world, /sport, ...

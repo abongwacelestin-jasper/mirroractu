@@ -88,6 +88,7 @@ With no `APP_TARGET` (`npm run dev`) both run together, with the dashboard under
 | `GET /rates` | Exchange rates against the US dollar, for prices in the reader's currency |
 | `GET /sport` | League tables, fixtures and live scores, from stored data only (`configured: false` when no provider is set) |
 | `GET /sport/analytics?comp=`, `GET /sport/match?comp=&id=` | Form, splits, position history, projection, scorers, head to head; one match's centre. Stored data only |
+| `GET /video/likes?ids=a,b`, `POST /video/item/:id/like` | Likes on the Watch feed: the count per video (and, with `X-Device-Id` or a signed-in reader, which of them the caller liked); like a video or take the like back with `{ on, device }` (see *Watch*) |
 | `POST /account/signin`, `/account/verify`, `/account/signout` | Reader sign-in by emailed link |
 | `GET`, `PATCH`, `DELETE /account/me`, `GET /account/export`, `GET /account/comments` | The reader's own account: display name, their data as JSON, their comments and appeals, deletion |
 | `GET /stories/:key/comments`, `POST /stories/:key/comments` | Published comments with their replies; post a comment or reply |
@@ -288,6 +289,7 @@ An address with no prefix is English. See *Language in the address*.
 | `/saved` | Saved stories (stored in localStorage) |
 | `/how-we-work` | Standards: `#about`, `#pipeline`, `#tiers`, `#sources`, `#ai`, `#corrections`, `#advertising`, `#live-data`, `#faq`, `#status` |
 | `/trends` | Today's trends and video trends. `?v=<video id>#video` opens on a video |
+| `/watch` | Watch: broadcasters' news videos one to a screen (only while the edition has videos). `?show=latest`, `live`, `following` or a desk (`sport`); `?by=<channel id>` one broadcaster; `?v=<video id>` opens on a video |
 | `/news/:id` | A headline from another outlet: its summary, picture and a link to the original (not indexed; see *Headlines from around the web*) |
 | `/search` | Search results. The address is the search: `?q=cop31&desk=climate&type=videos&from=2026-11-01&sort=newest&open=1` |
 | `/account`, `/account/verify` | The reader's account; the page the sign-in link opens |
@@ -793,6 +795,57 @@ reporting, and labelled so. Nothing is downloaded, re-hosted or altered.
 - **Settings**: `YOUTUBE_API_KEY` (without it there is no Video desk at all), `VIDEO=off`, `VIDEO_DAILY_QUOTA`,
   `VIDEO_REFRESH_MINUTES`, `VIDEO_PER_CHANNEL`. `npx tsx src/video/check.ts` (in `server/`) checks the parsers and the
   list offline; with `CHECK_DATABASE_URL` the engine too; with a key, add `live` to ask the real API (5 units).
+
+## Watch: the videos one to a screen
+
+`src/pages/WatchPage.tsx`, `src/live/watch.ts`, `videoDesks` in `src/live/videoApi.ts`, the like routes in
+`server/src/video/routes.ts`, `server/migrations/045_video_likes.sql`. The Video desk's videos (above) as a feed at
+`/watch`: one video fills the screen, and the reader swipes, scrolls or presses the arrow keys (also `j` and `k`) to the
+next. Same videos, same player, same rules as the Video desk: not our reporting and said so on every screen, YouTube's
+own player with nothing drawn over it, nothing hosted by us.
+
+- **The page**: it covers the whole window, over the masthead; the phone's tab bar stays below it. Each screen is the
+  player, the broadcaster, the broadcaster's own title, its desks, and the controls: like, follow the broadcaster,
+  share (`/watch?v=<id>`), sound, open on YouTube. A video starts as it arrives, by the same rules as videos among the
+  headlines (only for a reader who allowed "Video by YouTube" and kept autoplay on), and when it plays to its end the
+  feed moves on to the next. Only the video on screen and its two neighbours carry a player. After the last video the
+  page says so.
+- **The order ("For you")**: made in the browser by `forYou`. Live streams first, then newest first, with a video moved
+  up (past a dozen newer ones at most) for a broadcaster the reader follows, a desk they follow or have been watching,
+  and the edition's own broadcasters; what the reader has already watched comes after everything they have not. An
+  order is made once per choice and then left alone; videos that arrive later (the list is asked for again every three
+  minutes) join at the end.
+- **Filters**: For you, Latest (the API's order), Live (only while something is live), Following (only while a followed
+  broadcaster has videos), one per desk that has videos, and a "From" menu for one broadcaster. The choice is in the
+  address (`?show=`, `?by=`).
+- **Desks are a guess**: YouTube gives a video no subject, so `videoDesks` files each one by the words of its title
+  (English and French word lists) and marks it Africa when the title names an African place or the broadcaster is
+  African; a title with none of the words is World. Used only to filter and to order. Titles in other languages fall
+  under World, and a word list gets some titles wrong.
+- **Kept in the browser**: `ma-watch-seen` (ids of the videos watched, 300 at most), `ma-watch-follow` (ids of the
+  broadcasters followed, 60 at most), and the choices shared with the other video cards, `ma-video-autoplay` and
+  `ma-video-sound`. Watching a video for a while, liking and sharing one also count for its desks and broadcaster in
+  `ma-affinity`, the same scores the For you timeline keeps (sent to the account only for a signed-in reader, as
+  before). All are listed on the Legal page and erased with the rest.
+- **Likes (the one thing kept on the server)**: `video_likes`: the video's YouTube id, the reader (a signed-in
+  reader's id, otherwise a salted hash of the random id in their browser), and for readers who are not signed in a
+  salted hash of their network address and the day, so that their likes count once per origin, exactly as headline
+  likes do. `GET /api/v1/video/likes?ids=a,b` gives the counts (cached 15 seconds; at most 100 ids) and, with
+  `X-Device-Id` or a reader's session, the caller's own likes (then never cached). `POST /api/v1/video/item/:id/like`
+  with `{ on: true | false, device }` likes or takes the like back: from the site only, 40 a minute, and only for a
+  video a broadcaster's row holds now (anything else is 404). **Likes are erased after 30 days** (`pruneVideo`, with the
+  nightly prune): videos are shown for seven.
+- **Where it is linked from**: a sixth tab in the phone's tab bar, "Watch" in the masthead and the footer, "More
+  videos" on every video card, and the Watch strip (`WatchStrip.tsx`), whose cards now open the feed at that video. The
+  strip is on the front page, at the foot of Trends, stories and headline pages, and on each desk's page with only that
+  desk's videos (not shown with fewer than four). All only while the API has videos for the edition; without them
+  `/watch` is "not found" and is left out of the sitemap.
+- **No adverts** on `/watch` (`AD_FREE` in `Layout.tsx`), as on `/video`: the page is made of YouTube's data and player.
+- **Limits**: nothing new is asked of YouTube, so the feed is as long as the Video desk's list (72 videos at most, seven
+  days). Likes are not shown to YouTube and are no part of YouTube's own count. The order is per browser; followed
+  broadcasters and the watched list are not kept with the account.
+- **Settings**: none of its own; it is there whenever the Video desk is (`YOUTUBE_API_KEY`, `VIDEO`). The offline check
+  (`npx tsx src/video/check.ts` in `server/`) also checks `videoDesks`.
 
 ## TV listings
 

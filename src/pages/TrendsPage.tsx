@@ -1,4 +1,5 @@
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
+import { WatchStrip } from '@/components/video/WatchStrip'
 import React, { useEffect, useState } from 'react'
 import { WebTrends } from '@/components/feed/WebTrends'
 import { Headlines } from '@/components/feed/Headlines'
@@ -138,6 +139,8 @@ export function TrendsPage() {
 
       {/* What other outlets are reporting for the reader's edition, labelled; each opens its page here. */}
       <Headlines title="In the news, from other outlets" />
+
+      <WatchStrip />
 
       <VideoTrends />
 

@@ -1,19 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { twMerge } from 'tailwind-merge'
 
 import { OtherMark } from '@/components/feed/Headlines'
 import { Container, TextLink } from '@/components/ui'
 import { STRIP_MOST, useVideo } from '@/live/video'
-import { isVideoId } from '@/live/videoApi'
+import { isVideoId, videoDesks } from '@/live/videoApi'
 import { ago } from '@/live/webTrends'
 import { Avatar, FromYouTube, Thumb } from '@/pages/VideoPage'
 
 /*
- * Watch: a row of the newest videos from the edition's broadcasters, on the front page. Each is a
- * link to the Video desk, where that video is on the stage and plays in YouTube's player (asking
- * first when the reader has not allowed YouTube). No player is loaded here, so nothing but the
+ * Watch: a row of the newest videos from the edition's broadcasters: on the front page, on each
+ * desk's page (`desk`: only the videos filed under it, by the words of their titles), and at the
+ * foot of Trends, stories and headline pages. Each is a link into the Watch feed (pages/WatchPage),
+ * which opens at that video and goes on to the next. No player is loaded here, so nothing but the
  * videos' pictures comes from YouTube on this page.
  *
  * A row that scrolls sideways, one card snapping at a time; arrows from 640px. Labelled as not our
@@ -21,12 +22,20 @@ import { Avatar, FromYouTube, Thumb } from '@/pages/VideoPage'
  */
 const MOST = STRIP_MOST
 
-export function WatchStrip({ className }: { className?: string }) {
+export function WatchStrip({ desk, name, className }: {
+  /** Only the videos filed under this desk (a desk page). With fewer than four of them the row is not there. */
+  desk?: string
+  /** The desk's name, for the heading: "Watch: Sport". */
+  name?: string
+  className?: string
+}) {
   const { status, answer } = useVideo()
   const rail = useRef<HTMLUListElement>(null)
   const [edge, setEdge] = useState({ start: true, end: false })
   const channels = new Map((answer?.channels ?? []).map((c) => [c.id, c]))
-  const items = (answer?.items ?? []).filter((v) => isVideoId(v.id) && channels.has(v.channelId)).slice(0, MOST)
+  const items = (answer?.items ?? []).filter((v) => isVideoId(v.id) && channels.has(v.channelId) && (!desk || videoDesks(v.title, channels.get(v.channelId)!.name).includes(desk))).slice(0, MOST)
+  const feed = desk ? `/watch?show=${desk}` : '/watch'
+  const heading = desk && name ? `Watch: ${name}` : 'Watch'
   const shown = status === 'ready' && items.length >= 4
 
   // Which arrows have somewhere to go.
@@ -52,20 +61,23 @@ export function WatchStrip({ className }: { className?: string }) {
   }
 
   return (
-    <section aria-labelledby="watch" className={twMerge('bg-ink py-9 text-white lg:py-12', className)}>
+    <section aria-labelledby={`watch-${desk ?? 'all'}`} className={twMerge('bg-ink py-9 text-white lg:py-12', className)}>
       <Container>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-3 lg:mb-6">
           <div className="min-w-0">
             <span aria-hidden="true" className="mb-2.5 block h-[3px] w-10 bg-signal" />
-            <h2 id="watch" className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">Watch</h2>
+            <h2 id={`watch-${desk ?? 'all'}`} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">{heading}</h2>
             <p className="mt-1.5 flex max-w-[64ch] items-start gap-2.5 text-[13.5px] leading-snug text-mirror">
               <OtherMark dark className="mt-[3px]" />
-              <span><b className="font-semibold text-white">Not MirrorActu reporting.</b> The newest videos from news broadcasters, as they published them. They play on the Video desk, in YouTube’s player.</span>
+              <span><b className="font-semibold text-white">Not MirrorActu reporting.</b> The newest videos from news broadcasters, as they published them. Press one to watch it, then swipe on to the next.</span>
             </p>
           </div>
           <div className="flex flex-none flex-wrap items-center gap-x-5 gap-y-2">
             <FromYouTube />
-            <TextLink to="/video" className="text-[14.5px] text-white">All video</TextLink>
+            <Link to={feed} data-track="watch:feed" className="inline-flex h-10 items-center gap-2 rounded-full bg-signal px-4 text-[14.5px] font-semibold text-ink transition-colors duration-150 hover:bg-signal-hover">
+              <Play className="size-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" /> Watch the feed
+            </Link>
+            <TextLink to="/video" className="text-[14.5px] text-white max-sm:hidden">All video</TextLink>
             <div className="hidden gap-2 sm:flex">
               <RailButton label="Earlier videos" disabled={edge.start} onClick={() => step(-1)}><ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" /></RailButton>
               <RailButton label="More videos" disabled={edge.end} onClick={() => step(1)}><ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" /></RailButton>
@@ -86,10 +98,9 @@ export function WatchStrip({ className }: { className?: string }) {
             return (
               <li key={v.id} className="w-[min(74vw,284px)] flex-none snap-start sm:w-[284px] lg:w-[300px]">
                 <Link
-                  to={`/video?v=${v.id}`}
-                  state={{ play: true }}
+                  to={`/watch/${v.id}${desk ? `?show=${desk}` : ''}`}
                   data-track="watch:open"
-                  aria-label={`Watch ${v.title}, from ${c.name}${v.live ? ', live now' : `, ${ago(v.publishedAt)}`}. Opens the Video desk.`}
+                  aria-label={`Watch ${v.title}, from ${c.name}${v.live ? ', live now' : `, ${ago(v.publishedAt)}`}. Opens the Watch feed.`}
                   className="group block"
                 >
                   <Thumb video={v} dark />

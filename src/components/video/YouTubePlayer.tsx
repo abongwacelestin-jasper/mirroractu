@@ -5,6 +5,7 @@ import { twMerge } from 'tailwind-merge'
 import { useSiteActions } from '@/lib/actions'
 import { useConsent } from '@/lib/consent'
 import { listenState, pause as pauseListening } from '@/live/listen'
+import { docked } from '@/live/miniPlayer'
 import { LISTEN_STARTED, VIDEO_STARTED, type VideoItem, useAutoplay, useVideoSound } from '@/live/video'
 import { EMBED_ORIGIN, clock, embedUrl, isVideoId, watchUrl } from '@/live/videoApi'
 
@@ -48,7 +49,7 @@ export type PlayerMode = 'poster' | 'ask' | 'playing'
 /** The player playing now, and whether the reader can see it: nothing starts by itself over one in view. */
 let current: { id: symbol; inView: boolean } | null = null
 
-export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, autoplay = false, request = 0, sound = 0, onMode, onSilent, className }: {
+export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, autoplay = false, request = 0, sound = 0, onMode, onSilent, onEnded, time, className }: {
   video: VideoItem
   /** The broadcaster's name, for the play button's label. */
   channel: string
@@ -63,6 +64,14 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   sound?: number
   /** Told whether a video playing by itself is without sound now (also when the reader mutes it in YouTube's own controls). */
   onSilent?: (silent: boolean) => void
+  /** Told when the video has played to its end (heard from YouTube's player; only where it takes commands). */
+  onEnded?: () => void
+  /**
+   * Given a way to ask which second the video has reached, for "Keep listening" to go on from
+   * there. YouTube's player says the time only now and then, so between two sayings it is reckoned
+   * from the clock while the video plays.
+   */
+  time?: { current: () => number }
   /**
    * Told when the player changes: `byReader` is false when it started by itself, was put away by
    * something else starting, or by permission being withdrawn. `auto` is true while it plays by
@@ -89,6 +98,10 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
   const [arrived, setArrived] = useState(false)
   // Playing by itself without sound now. What the card's sound button shows.
   const [silent, setSilentState] = useState(false)
+  const timeRef = useRef(time)
+  timeRef.current = time
+  const toldEnded = useRef(onEnded)
+  toldEnded.current = onEnded
   const toldSilent = useRef(onSilent)
   toldSilent.current = onSilent
   const setSilent = (next: boolean) => {
@@ -147,16 +160,28 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
     let check = 0
     // YouTube's own words for what the player is doing: 1 playing, 3 loading the next seconds.
     let doing: number | null = null
+    // The second the video had reached when YouTube last said, when that was, and how fast it plays.
+    const reached = { second: 0, at: Date.now(), rate: 1 }
+    const now = () => reached.second + (doing === 1 ? ((Date.now() - reached.at) / 1000) * reached.rate : 0)
     const heard = (e: MessageEvent) => {
       if (e.origin !== EMBED_ORIGIN || e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
-      let said: { event?: unknown; info?: { playerState?: unknown; muted?: unknown } | null }
+      let said: { event?: unknown; info?: { playerState?: unknown; muted?: unknown; currentTime?: unknown; playbackRate?: unknown } | null }
       try {
         said = JSON.parse(e.data)
       } catch {
         return
       }
       if (said.event !== 'onReady' && said.event !== 'infoDelivery' && said.event !== 'initialDelivery') return
-      if (typeof said.info?.playerState === 'number') doing = said.info.playerState
+      if (typeof said.info?.playbackRate === 'number') reached.rate = said.info.playbackRate
+      if (typeof said.info?.currentTime === 'number') Object.assign(reached, { second: said.info.currentTime, at: Date.now() })
+      if (typeof said.info?.playerState === 'number') {
+        // 0: played to its end. Said once, as it happens.
+        if (said.info.playerState === 0 && doing !== 0) toldEnded.current?.()
+        // Stopping or starting: the time reckoned so far is kept, and the clock starts from here.
+        Object.assign(reached, { second: now(), at: Date.now() })
+        doing = said.info.playerState
+      }
+      if (timeRef.current) timeRef.current.current = now
       // The reader's own press on the player's sound control is heard too, so the card's button says what is so.
       if (typeof said.info?.muted === 'boolean' && autoNow.current && ready.current) setSilent(said.info.muted)
       if (ready.current) return
@@ -255,7 +280,8 @@ export function YouTubePlayer({ video, channel, wanted = false, inFeed = false, 
         if (!seen || seen.intersectionRatio < 0.6) return
         timer = window.setTimeout(() => {
           // Not in a tab nobody is looking at, and never over a video that is playing in view.
-          if (document.visibilityState !== 'visible' || current?.inView) return
+          // Nor while the reader is listening to a video in the docked player (live/miniPlayer.ts).
+          if (document.visibilityState !== 'visible' || current?.inView || docked()) return
           go('playing', false, true)
         }, 700)
       },

@@ -1,9 +1,10 @@
 import React from 'react'
-import { Bookmark, Home, Radio, Rows3, TrendingUp } from 'lucide-react'
+import { Bookmark, CirclePlay, Home, Radio, Rows3, TrendingUp } from 'lucide-react'
 import { m as motion } from 'framer-motion'
 import { NavLink } from 'react-router-dom'
 
 import { useSavedStories } from '@/lib/store'
+import { useVideoReady } from '@/live/video'
 
 const TABS = [
   { to: '/', label: 'Home', Icon: Home, end: true },
@@ -19,10 +20,13 @@ export const TAB_BAR_PX = 60
 /** Thumb-reach navigation for phones and tablets. Hidden from 1024px, where the masthead has room. */
 export function TabBar() {
   const [saved] = useSavedStories()
+  // Watch, in the middle, only while the edition has videos: a sixth tab then.
+  const hasVideo = useVideoReady()
+  const tabs = hasVideo ? [...TABS.slice(0, 2), { to: '/watch', label: 'Watch', Icon: CirclePlay }, ...TABS.slice(2)] : TABS
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-[53] border-t border-rule-dark bg-ink pb-[env(safe-area-inset-bottom)] text-mirror lg:hidden">
-      <ul className="mx-auto grid h-[60px] max-w-[560px] grid-cols-5">
-        {TABS.map(({ to, label, Icon, end }) => (
+      <ul className={`mx-auto grid h-[60px] max-w-[560px] ${hasVideo ? 'grid-cols-6' : 'grid-cols-5'}`}>
+        {tabs.map(({ to, label, Icon, end }) => (
           <li key={to}>
             <NavLink
               to={to}
