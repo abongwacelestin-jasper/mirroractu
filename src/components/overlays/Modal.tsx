@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, m as motion } from 'framer-motion'
+import { AnimatePresence, m as motion, useReducedMotion } from 'framer-motion'
 import { twMerge } from 'tailwind-merge'
 
 const EASE = [0.23, 1, 0.32, 1] as const
@@ -18,6 +18,7 @@ export function Modal({
   tone = 'light',
   center = false,
   dismissible = true,
+  lively = false,
 }: {
   open: boolean
   onClose: () => void
@@ -29,8 +30,12 @@ export function Modal({
   center?: boolean
   /** False for a choice that must be made: no close button, Escape and the backdrop do nothing. */
   dismissible?: boolean
+  /** Arrives from further below and settles with a little spring, for a dialog that opens by itself. */
+  lively?: boolean
 }) {
   const panel = useRef<HTMLDivElement>(null)
+  // Reduced motion: the plain, short fade for every dialog.
+  const spring = useReducedMotion() ? false : lively
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const dismissRef = useRef(dismissible)
@@ -91,10 +96,10 @@ export function Modal({
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={spring ? { opacity: 0, scale: 0.92, y: 36 } : { opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.24, ease: EASE }}
+            exit={{ opacity: 0, scale: 0.96, y: spring ? 16 : 8 }}
+            transition={spring ? { type: 'spring', stiffness: 380, damping: 30, mass: 0.9, opacity: { duration: 0.2 } } : { duration: 0.24, ease: EASE }}
             className={twMerge(
               // dvh: the height left by the phone's browser bars. Bottom sheets keep their foot clear of
               // the home indicator on notched phones.

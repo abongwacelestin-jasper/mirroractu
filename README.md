@@ -778,7 +778,14 @@ reporting, and labelled so. Nothing is downloaded, re-hosted or altered.
   broadcaster's videos; anything not refreshed for 30 days is erased (`prune.ts`), as YouTube's terms require.
 - **On the site**: `/video`, the "Watch" strip on the front page, and entries in the More menu, the phone desk menu and
   the footer, all only while the API has videos for the edition. The player is a picture until the reader presses play
-  and has allowed "Video by YouTube" (asked in place); it then loads from `youtube-nocookie.com`. No adverts of ours on
+  and has allowed "Video by YouTube" (asked in place); it then loads from `youtube-nocookie.com`.
+- **Among the headlines, and autoplay**: a video card after every few headline cards in the feeds (`FeedVideos.tsx`:
+  Every desk, Keep reading, More to read) and in the For you timeline. For a reader who has allowed "Video by YouTube",
+  a card's video starts by itself, **without sound**, once more than half of it has been on screen for a moment; one at
+  a time, paused when scrolled away or the tab is hidden, never over a video playing in view. "Sound on" gives it its
+  sound. The "Autoplay" switch on every card turns this off (`ma-video-autoplay`, this browser); it is always off for
+  reduced motion and data saving. A reader who has not allowed YouTube gets the picture and the question, as before.
+  The consent notice says so (version 6: everyone is asked once again). No adverts of ours on
   `/video`, and never our pre-roll on a YouTube video. The service worker keeps none of it.
 - **Settings**: `YOUTUBE_API_KEY` (without it there is no Video desk at all), `VIDEO=off`, `VIDEO_DAILY_QUOTA`,
   `VIDEO_REFRESH_MINUTES`, `VIDEO_PER_CHANNEL`. `npx tsx src/video/check.ts` (in `server/`) checks the parsers and the

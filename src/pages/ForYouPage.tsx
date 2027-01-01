@@ -20,6 +20,8 @@ import { useEdition } from '@/lib/edition'
 import { Match, hasScore, inPlay, useSport } from '@/live/sport'
 import { Poll, TimelineHeadline, usePolls, useTimeline, votePoll } from '@/live/timeline'
 import { useTrendLevels } from '@/live/trends'
+import { type FeedVideo, useFeedVideos } from '@/live/video'
+import { VideoCard } from '@/components/video/VideoCard'
 import { useToast } from '@/components/overlays/Toast'
 import { ChoiceMenu } from '@/components/ui/ChoiceMenu'
 
@@ -46,6 +48,11 @@ type Post =
   | { kind: 'trends'; key: string }
   | { kind: 'talk'; key: string }
   | { kind: 'caught-up'; key: string; since: number }
+  | { kind: 'video'; key: string; v: FeedVideo }
+
+/** A broadcaster's video after the 3rd headline, then one every 6 (none when the edition has no video). */
+const VIDEO_FIRST = 3
+const VIDEO_EVERY = 6
 
 /** Where the left list and the right column stick: under the masthead, or under the whole fixed top block from 1280px. */
 const stick =
@@ -105,7 +112,17 @@ export function ForYouPage() {
   const ours = useMemo(() => newestFirst(STORIES.filter((s) => isFresh(s) && (mode === 'for-you' || mode === 'latest' || s.cats.includes(mode as CategoryId)))).slice(0, 4), [mode, STORIES.length])
   const ourCounts = useCounts(NONE, ours.map((s) => s.id).join(',') || undefined)
 
+  // Broadcasters' videos among the posts. A video stays after the headline it was first placed
+  // after, so posts arriving at the top never move a video the reader is watching to another place.
+  const videos = useFeedVideos()
+  const placed = useRef<{ mode: string; after: Map<string, FeedVideo> }>({ mode, after: new Map() })
+  if (placed.current.mode !== mode) placed.current = { mode, after: new Map() }
+
   const posts = useMemo(() => {
+    const { after } = placed.current
+    const used = new Set([...after.values()].map((v) => v.video.id))
+    let sinceVideo = 0
+    let anyVideo = false
     const extras: Post[] = []
     const openPolls = polls.filter((p) => !p.closed)
     // Our own reporting first among the extras; then a poll, the scores, trends, the conversation.
@@ -133,11 +150,27 @@ export function ForYouPage() {
       }
       out.push({ kind: 'headline', key: h.id, h })
       if ((i + 1) % EXTRA_EVERY === 0 && extras.length) out.push(extras.shift()!)
+      sinceVideo += 1
+      let v = after.get(h.id)
+      // A new place: far enough from the last video, and not just above one already placed.
+      if (!v && sinceVideo >= (anyVideo ? VIDEO_EVERY : VIDEO_FIRST) && !headlines.slice(i + 1, i + 4).some((n) => after.has(n.id))) {
+        v = videos.find((c) => !used.has(c.video.id))
+        if (v) {
+          after.set(h.id, v)
+          used.add(v.video.id)
+        }
+      }
+      if (v) {
+        // The same video, with what the newest answer says of it (a stream that has ended).
+        out.push({ kind: 'video', key: `v-${v.video.id}`, v: videos.find((c) => c.video.id === v!.video.id) ?? v })
+        sinceVideo = 0
+        anyVideo = true
+      }
     })
     // A short timeline still shows what it has to offer.
     if (headlines.length && headlines.length < EXTRA_EVERY * 3) out.push(...extras)
     return out
-  }, [headlines, polls, ours, sportNow.length, !!trend, talk?.length, mode])
+  }, [headlines, polls, ours, sportNow.length, !!trend, talk?.length, mode, videos])
 
   const note = (kind: SignalKind, h: TimelineHeadline) => {
     // Counted here: the headline's own page will not count the same open again.
@@ -265,6 +298,7 @@ export function ForYouPage() {
                     {p.kind === 'trends' && trend && <TrendsPost name={trend.name} trends={trend.trends.slice(0, 4)} />}
                     {p.kind === 'talk' && talk && <TalkPost list={talk} />}
                     {p.kind === 'caught-up' && <CaughtUp since={p.since} />}
+                    {p.kind === 'video' && <VideoCard video={p.v.video} channel={p.v.channel} as="h2" track="foryou-video" />}
                   </motion.li>
                 ))}
               </AnimatePresence>
