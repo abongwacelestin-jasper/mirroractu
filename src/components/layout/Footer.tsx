@@ -87,6 +87,7 @@ export function Footer({ formRef, onSearch, onTop }: Props) {
               <li><FootLink to="/live">Live data</FootLink></li>
               <li><FootLink to="/flights">Flights live</FootLink></li>
               {/* Only while the Video desk has videos for this edition. */}
+              {hasVideo && <li><FootLink to="/watch">Watch</FootLink></li>}
               {hasVideo && <li><FootLink to="/video">Video</FootLink></li>}
               <li><FootLink to="/community">Community</FootLink></li>
               <li><FootLink to="/saved">Saved stories</FootLink></li>

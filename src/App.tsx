@@ -45,6 +45,8 @@ const OfferPage = page(() => import('@/pages/OffersPage'), 'OfferPage')
 const FlightsPage = page(() => import('@/pages/FlightsPage'), 'FlightsPage')
 // Broadcasters' latest videos, played from YouTube (not our reporting). Absent without videos to show.
 const VideoPage = page(() => import('@/pages/VideoPage'), 'VideoPage')
+// Watch: the edition's news videos one to a screen
+const WatchPage = page(() => import('@/pages/WatchPage'), 'WatchPage')
 const TrendsPage = page(() => import('@/pages/TrendsPage'), 'TrendsPage')
 const SearchPage = page(() => import('@/pages/SearchPage'), 'SearchPage')
 // Other outlets' headlines, each on a page of its own (not our reporting).
@@ -75,7 +77,7 @@ function pageFor(path: string) {
   if (!first) return HomePage
   const fixed: Record<string, { preload: () => Promise<unknown> }> = {
     story: StoryPage, news: NewsPage, search: SearchPage, live: LivePage, trends: TrendsPage, brief: BriefPage,
-    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, flights: FlightsPage, video: VideoPage, account: AccountPage, community: CommunityPage, reviews: ReviewsPage,
+    'coming-up': AgendaPage, saved: SavedPage, 'for-you': ForYouPage, 'how-we-work': StandardsPage, legal: LegalPage, flights: FlightsPage, video: VideoPage, watch: WatchPage, account: AccountPage, community: CommunityPage, reviews: ReviewsPage,
   }
   if (fixed[first]) return fixed[first]
   if (first === 'newsletter' && second) return NewsletterPage
@@ -158,6 +160,8 @@ export function App({ preview = 'live' }: { preview?: PreviewState }) {
           <Route path="community" element={<CommunityPage />} />
           <Route path="reviews" element={<ReviewsPage />} />
           <Route path="video" element={<VideoPage />} />
+          <Route path="watch" element={<WatchPage />} />
+          <Route path="watch/:videoId" element={<WatchPage />} />
           {/* Advertiser offers only when switched on (VITE_HOUSE_ADS, see lib/features.ts). */}
           {/* Live flight data, not advertising: on whether or not the offers pages are. */}
           <Route path="flights" element={<FlightsPage />} />

@@ -1,4 +1,5 @@
 import { headExtra } from '@/lib/head'
+import { WatchStrip } from '@/components/video/WatchStrip'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { safeHref } from '@/lib/url'
 import { ArrowUpRight, Lock, Play } from 'lucide-react'
@@ -488,6 +489,7 @@ export function NewsPage() {
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={item.id} title={item.title} />
     </article>
     {/* The foot of the page does not end: the newest headlines, without the ones this page already lists. Asked for only as the reader nears it. */}
+    <WatchStrip />
     <MoreToRead key={item.id} id={`news-${item.id}`} exclude={shownIds} />
     </>
   )

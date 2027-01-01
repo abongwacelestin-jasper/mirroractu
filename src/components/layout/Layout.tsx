@@ -22,6 +22,7 @@ import { TabBar } from '@/components/layout/TabBar'
 import { ConsentModal } from '@/components/overlays/ConsentModal'
 import { AppStatusBars, InstallPrompt } from '@/components/overlays/AppPrompts'
 import { ListenPlayer } from '@/components/listen/ListenPlayer'
+import { MiniPlayer } from '@/components/video/MiniPlayer'
 // Not on demand: the translation bar and language offer from the same file show on most visits.
 import { EditionModal, LanguageOffer, TranslationBar } from '@/components/overlays/EditionModal'
 import { useReader } from '@/lib/reader'
@@ -71,8 +72,8 @@ const RATE_READS = 5
 
 /** Pages that carry no advertising: the standards and legal pages. */
 // '/video': the page is made of YouTube's data and player, and YouTube's terms do not allow adverts sold against that alone.
-const AD_FREE = ['/how-we-work', '/legal', '/video']
-const isAdFree = (path: string) => AD_FREE.includes(path) || path.startsWith('/offers') || path.startsWith('/newsletter')
+const AD_FREE = ['/how-we-work', '/legal', '/video', '/watch']
+const isAdFree = (path: string) => AD_FREE.includes(path) || path.startsWith('/watch/') || path.startsWith('/offers') || path.startsWith('/newsletter')
 
 /**
  * Shell for every route: splash, masthead, live bar, search, the page (or its skeleton), footer,
@@ -300,6 +301,7 @@ export function Layout() {
           {/* Room for the listening player while it is up, so the page's foot is never under it. */}
           <div aria-hidden="true" className="h-[var(--listen-h,0px)]" />
           <ListenPlayer />
+          <MiniPlayer />
           <TabBar />
         </div>
       </SiteActionsContext.Provider>
@@ -310,6 +312,6 @@ export function Layout() {
 function skeletonFor(path: string): SkeletonKind {
   if (path === '/') return 'home'
   if (path.startsWith('/story/')) return 'story'
-  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights', '/reviews', '/video'].includes(path) || path.startsWith('/offers')) return 'page'
+  if (['/brief', '/coming-up', '/live', '/saved', '/how-we-work', '/legal', '/trends', '/search', '/flights', '/reviews', '/video', '/watch'].includes(path) || path.startsWith('/watch/') || path.startsWith('/offers')) return 'page'
   return 'section'
 }

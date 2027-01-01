@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { WatchStrip } from '@/components/video/WatchStrip'
 import { safeHref } from '@/lib/url'
 import { eventContext } from '@/lib/track'
 import { Link, Navigate, useParams } from 'react-router-dom'
@@ -264,6 +265,7 @@ export function StoryPage() {
       <Coins work={work} />
     </article>
     {/* The foot of the page does not end: the newest headlines from other outlets (labelled), asked for only as the reader nears them. */}
+    <WatchStrip />
     <MoreToRead key={story.id} id={`story-${story.id}`} />
     </>
   )

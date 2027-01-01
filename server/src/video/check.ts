@@ -56,6 +56,41 @@ assert.equal(A.clock(253), '4:13')
 assert.equal(A.clock(3723), '1:02:03')
 assert.equal(A.clock(59), '0:59')
 
+/* ---------- The desks a video is filed under on the Watch feed (a guess from its title's words) ---------- */
+
+for (const [title, broadcaster, desks] of [
+  ['AFCON final: Senegal beat Egypt on penalties', 'BBC News', ['africa', 'sport']],
+  ['Premier League: Arsenal v Chelsea', 'Sky News', ['sport']],
+  ['Inflation falls as central bank holds rates', 'Reuters', ['business']],
+  ['OpenAI unveils new ChatGPT model', 'DW News', ['tech']],
+  ['Floods in Kenya displace thousands', 'Al Jazeera English', ['africa', 'climate']],
+  ['Cholera vaccine campaign begins', 'Associated Press', ['health']],
+  ['Cannes film festival opens', 'France 24 English', ['culture']],
+  // French, with accented words inside and at the end of a word that a plain letter closes.
+  ['Sénégal : le chômage des jeunes inquiète', 'France 24', ['africa', 'business']],
+  ['Inondations : la météo reste menaçante', 'franceinfo', ['climate']],
+  ['Ligue des champions : le PSG en finale', 'RFI', ['sport']],
+  // None of the words: general news, "africa" for an African place or broadcaster, otherwise "world".
+  ['President addresses the nation', 'BBC News', ['world']],
+  ['President addresses the nation', 'Citizen TV Kenya', ['africa']],
+  ['President addresses the nation', 'eNCA', ['africa']],
+  ['Mali junta expels envoy', 'Reuters', ['africa']],
+  // An African broadcaster's video keeps its other desks, after "africa".
+  ['Tariffs: what they mean for exports', 'Africanews', ['africa', 'business']],
+  // Several desks, in the list's order.
+  ['Olympic budget doubles', 'BBC News', ['sport', 'business']],
+  // Words inside other words are not counted.
+  ['Sportswear giant said to be aiming higher', 'BBC News', ['world']],
+  ['Whoever wins, the artful dealmaker stays', 'BBC News', ['world']],
+] as const) assert.deepEqual(A.videoDesks(title, broadcaster), desks, `${title} (${broadcaster})`)
+// Never empty, and only desks the site has (the ids of CATEGORIES in src/data/index.ts).
+const DESKS = ['world', 'africa', 'business', 'tech', 'climate', 'health', 'culture', 'sport']
+for (const title of ['', '   ', '12345', '🔴 LIVE', 'عاجل', 'Tagesschau in 100 Sekunden']) {
+  const desks = A.videoDesks(title, 'tagesschau')
+  assert.deepEqual(desks, ['world'], title)
+}
+for (const c of C.CHANNELS) for (const d of A.videoDesks('Markets, football, AI, floods, hospitals and film in Nairobi', c.name)) assert.ok(DESKS.includes(d), `${d} is not a desk`)
+
 /* ---------- The list of broadcasters ---------- */
 
 assert.deepEqual(C.listProblems(), [])
