@@ -13,7 +13,7 @@ import { useEdition } from '@/lib/edition'
 import { useShare } from '@/lib/share'
 import { useFollowedSections } from '@/lib/store'
 import { dock } from '@/live/miniPlayer'
-import { type VideoAnswer, useVideo } from '@/live/video'
+import { type VideoAnswer, useVideo, useSportVideo } from '@/live/video'
 import { clock, isVideoId } from '@/live/videoApi'
 import { type WatchVideo, forYou, useFollowedChannels, useVideoLikes, useWatched, watchVideos, forgetLikes } from '@/live/watch'
 import { ago } from '@/live/webTrends'
@@ -44,6 +44,8 @@ const GROUND = '#070b16'
 /** After this long on a video it counts as watched; after WATCHED_MS more it says something about the reader's interests. */
 const SEEN_MS = 3500
 const WATCHED_MS = 10000
+/** How many of the newest sport-channel videos stand among everything; the Sport choice has them all. */
+const SPORT_AMONG_ALL = 12
 
 type Show = 'for-you' | 'latest' | 'live' | 'following' | string
 
@@ -111,14 +113,22 @@ function Feed({ answer }: { answer: VideoAnswer }) {
 
   // Every video the page has been given, also one that has since left the list: a video on screen is never taken away.
   const known = useRef(new Map<string, WatchVideo>())
+  // Sport's own channels (competitions, clubs, sport broadcasters) join the feed under Sport. Among
+  // everything ("For you", "Latest") only the newest few of them, so the news is not crowded out.
+  const sport = useSportVideo().answer
+  const allChannels = useMemo(() => [...answer.channels, ...(sport?.channels ?? []).filter((c) => !answer.channels.some((a) => a.id === c.id))], [answer, sport])
+  const sportIds = useMemo(() => new Set((sport?.items ?? []).map((v) => v.id)), [sport])
+  const sportFew = useMemo(() => new Set((sport?.items ?? []).slice(0, SPORT_AMONG_ALL).map((v) => v.id)), [sport])
   const all = useMemo(() => {
-    const channels = new Map(answer.channels.map((c) => [c.id, c]))
-    return watchVideos(answer.items.filter((v) => isVideoId(v.id) && channels.has(v.channelId)).map((video) => ({ video, channel: channels.get(video.channelId)! })))
-  }, [answer])
+    const channels = new Map(allChannels.map((c) => [c.id, c]))
+    const seen = new Set<string>()
+    const items = [...answer.items, ...(sport?.items ?? [])].filter((v) => isVideoId(v.id) && channels.has(v.channelId) && !seen.has(v.id) && !!seen.add(v.id))
+    return watchVideos(items.map((video) => ({ video, channel: channels.get(video.channelId)! }))).map((v) => (sportIds.has(v.video.id) && !v.desks.includes('sport') ? { ...v, desks: ['sport', ...v.desks.filter((d) => d !== 'world')] } : v))
+  }, [answer, sport, allChannels, sportIds])
   for (const v of all) known.current.set(v.video.id, v)
 
   const show: Show = params.get('show') || 'for-you'
-  const by = params.get('by') && answer.channels.some((c) => c.id === params.get('by')) ? params.get('by')! : ''
+  const by = params.get('by') && allChannels.some((c) => c.id === params.get('by')) ? params.get('by')! : ''
   // The video the address names (a shared link, a card pressed elsewhere) opens the feed.
   const { videoId } = useParams()
   const location = useLocation()
@@ -148,7 +158,7 @@ function Feed({ answer }: { answer: VideoAnswer }) {
   const orders = useRef(new Map<string, string[]>())
   const key = `${country.code}|${active}|${by}`
   const ids = useMemo(() => {
-    const pool = all.filter((v) => (!by || v.channel.id === by) && (active === 'for-you' || active === 'latest' ? true : active === 'live' ? v.video.live : active === 'following' ? followed.includes(v.channel.id) : v.desks.includes(active)))
+    const pool = all.filter((v) => (!by || v.channel.id === by) && (active === 'for-you' || active === 'latest' ? !sportIds.has(v.video.id) || sportFew.has(v.video.id) || v.video.id === first.current || !!by : active === 'live' ? v.video.live : active === 'following' ? followed.includes(v.channel.id) : v.desks.includes(active)))
     const held = orders.current.get(key)
     if (held) {
       const have = new Set(held)
@@ -295,12 +305,12 @@ function Feed({ answer }: { answer: VideoAnswer }) {
           <p aria-live="polite" className="ml-auto flex-none text-[13px] tabular-nums text-mirror max-sm:hidden lg:order-4 lg:ml-0">
             {current < list.length ? <><b className="font-semibold text-white">{current + 1}</b>{` of ${list.length}`}</> : 'All watched'}
           </p>
-          {answer.channels.length > 1 && (
+          {allChannels.length > 1 && (
             <ChoiceMenu
               tone="dark"
               label="From"
               value={by}
-              options={[{ value: '', label: 'Everyone' }, ...answer.channels.map((c) => ({ value: c.id, label: c.name }))]}
+              options={[{ value: '', label: 'Everyone' }, ...allChannels.map((c) => ({ value: c.id, label: c.name }))]}
               onChange={(id) => choose({ by: id })}
               className="h-10 w-auto max-w-[190px] flex-none rounded-full text-[14px] max-sm:ml-auto sm:max-w-[240px] lg:order-5"
             />

@@ -44,7 +44,8 @@ export function editionOf(query: unknown): string {
 
 export async function videoRoutes(app: FastifyInstance) {
   app.get('/video', async (req, reply) => {
-    const answer = await videoFor(editionOf(req.query))
+    // ?desk=sport: the competitions', clubs' and sport broadcasters' own videos, kept apart from the news desk.
+    const answer = await videoFor(editionOf(req.query), (req.query as { desk?: unknown } | undefined)?.desk === 'sport' ? 'sport' : 'news')
     // Short, so a stream that ended or a video that was removed leaves the page soon after it leaves the store.
     reply.header('Cache-Control', answer.items.length ? 'public, max-age=120' : 'public, max-age=60')
     return answer

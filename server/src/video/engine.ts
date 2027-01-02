@@ -30,7 +30,7 @@ import { usedToday } from '../leads/usage'
 import { log } from '../log'
 import { registerBudget } from '../security/budgets'
 import { spend } from '../upstream'
-import { CHANNELS, channelsFor } from './channels'
+import { CHANNELS, channelsFor, sportChannelsFor } from './channels'
 import { video } from './settings'
 import { type ChannelMeta, type VideoRaw, fetchChannels, fetchUploads, fetchVideos, isQuotaError } from './youtube'
 
@@ -240,12 +240,12 @@ async function rows(): Promise<Row[]> {
  * An edition's answer from stored rows. Pure, for checks. Live streams first, then newest first;
  * nothing read too long ago, nothing too old to be news, and a "live" mark only from a recent look.
  */
-export function compose(country: string, stored: Row[], now = Date.now(), refreshMinutes = video.refreshMinutes): Pick<VideoAnswer, 'channels' | 'items' | 'fetchedAt'> {
+export function compose(country: string, stored: Row[], now = Date.now(), refreshMinutes = video.refreshMinutes, desk: 'news' | 'sport' = 'news'): Pick<VideoAnswer, 'channels' | 'items' | 'fetchedAt'> {
   const liveFor = (2 * refreshMinutes + 5) * 60000
   const items: VideoItem[] = []
   const channels: VideoChannel[] = []
   let oldest: number | null = null
-  for (const c of channelsFor(country)) {
+  for (const c of desk === 'sport' ? sportChannelsFor(country) : channelsFor(country)) {
     const row = stored.find((r) => r.id === c.id)
     const at = row?.fetched_at ? new Date(row.fetched_at).getTime() : 0
     if (!row || !at || now - at > SHOWN_FOR_MS) continue
@@ -268,9 +268,9 @@ export function compose(country: string, stored: Row[], now = Date.now(), refres
   return { items: shown, channels: channels.filter((c) => shown.some((v) => v.channelId === c.id)), fetchedAt: oldest ? new Date(oldest).toISOString() : null }
 }
 
-export async function videoFor(country: string): Promise<VideoAnswer> {
+export async function videoFor(country: string, desk: 'news' | 'sport' = 'news'): Promise<VideoAnswer> {
   if (!video.on) return { configured: false, country, channels: [], items: [], fetchedAt: null, credit: VIDEO_CREDIT }
-  const made = compose(country, await rows())
+  const made = compose(country, await rows(), Date.now(), video.refreshMinutes, desk)
   // Too few to make a desk: nothing, rather than a thin page.
   return made.items.length >= FEWEST ? { configured: true, country, ...made, credit: VIDEO_CREDIT } : { configured: true, country, channels: [], items: [], fetchedAt: made.fetchedAt, credit: VIDEO_CREDIT }
 }

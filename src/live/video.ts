@@ -102,6 +102,52 @@ export function useVideo(): VideoState {
   return useSyncExternalStore(subscribe, () => states.get(code) ?? LOADING, () => LOADING)
 }
 
+/* ---------- Sport: competitions', clubs' and sport broadcasters' own videos ---------- */
+
+const sportStates = new Map<string, VideoState>()
+const sportAt = new Map<string, number>()
+const sportAsking = new Set<string>()
+
+function loadSport(country: string) {
+  if (sportAsking.has(country) || !apiOnline || Date.now() - (sportAt.get(country) ?? 0) < REFRESH_MS) return
+  sportAsking.add(country)
+  api<VideoAnswer>(`/video?country=${encodeURIComponent(country)}&desk=sport`)
+    .then((answer) => {
+      sportAt.set(country, Date.now())
+      sportStates.set(country, answer?.configured && Array.isArray(answer.items) && answer.items.length > 0 ? { status: 'ready', answer } : OFF)
+    })
+    // A failed look keeps what is already shown.
+    .catch(() => sportStates.set(country, sportStates.get(country)?.answer ? sportStates.get(country)! : OFF))
+    .finally(() => {
+      sportAsking.delete(country)
+      tell()
+    })
+}
+
+/**
+ * The sport videos for the edition: from competitions', clubs' and sport broadcasters' own
+ * channels, kept apart from the news desk. Asked for only where a page shows them (the Sport desk,
+ * a club's page, Watch), and only once the site is known to have video at all.
+ */
+export function useSportVideo(wanted = true): VideoState {
+  const [country] = useEdition()
+  const code = country.code
+  const has = useVideoReady()
+  useEffect(() => {
+    if (has && wanted) loadSport(code)
+  }, [code, has, wanted])
+  return useSyncExternalStore(subscribe, () => sportStates.get(code) ?? LOADING, () => LOADING)
+}
+
+/** The words a club is called by in a video's title: its name, and the name without "FC" and the like. */
+export function clubWords(team: string): RegExp | null {
+  const bare = team.replace(/\b(?:A?FC|CF|SC|AC|AS|SSC|CD|FK|SK)\b\.?/gi, ' ').replace(/\s+/g, ' ').trim()
+  const names = [...new Set([team.trim(), bare])].filter((n) => n.length >= 4)
+  if (!names.length) return null
+  const safe = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${safe.join('|')})(?![\\p{L}\\p{N}])`, 'iu')
+}
+
 /* ---------- Videos for a feed of headlines ---------- */
 
 /** How many of the newest videos the front page's Watch row shows (components/video/WatchStrip). */

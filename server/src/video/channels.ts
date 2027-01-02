@@ -16,8 +16,8 @@ import { getCountry } from '../../../src/data/geo'
 import { isChannelId } from '../../../src/live/videoApi'
 
 /** Where a channel is shown: a country code, or one of these groups. */
-type Group = 'world' | 'africa' | 'fr' | 'ar' | 'sw'
-export type Broadcaster = { id: string; name: string; lang: string; handle: string; in: (Group | string)[] }
+type Group = 'world' | 'africa' | 'fr' | 'ar' | 'sw' | 'sport' | 'sport-fr'
+export type Broadcaster = { id: string; name: string; lang: string; handle: string; in: (Group | string)[]; desk?: 'sport' }
 
 export const CHANNELS: Broadcaster[] = [
   /* Kenya */
@@ -65,6 +65,51 @@ export const CHANNELS: Broadcaster[] = [
   { id: 'UCknLrEdhRCp1aegoMqRaCZg', name: 'DW News', lang: 'en', handle: '@dwnews', in: ['world'] },
   { id: 'UChqUTb7kYRX8-EiaN3XFrSQ', name: 'Reuters', lang: 'en', handle: '@Reuters', in: ['world'] },
   { id: 'UC52X5wxOL_s5yw0dQk7NtgA', name: 'Associated Press', lang: 'en', handle: '@AssociatedPress', in: ['world'] },
+  /*
+   * Sport: competitions', clubs' and sport broadcasters' own channels. Never part of the news desk:
+   * they are asked for apart (GET /video?desk=sport), for the Sport desk, the clubs' pages and the
+   * Sport choice on Watch. Each id and its verification mark were read from the channel's own
+   * page on 2 January 2027. Left out, no mark then: CAF, SuperSport, DAZN Football.
+   */
+  { id: 'UCG5qGWdu8nIRZqJ_GgDwQ-w', name: 'Premier League', lang: 'en', handle: '@premierleague', in: ['sport'], desk: 'sport' },
+  { id: 'UCpcTrCXblq78GZrTUTLWeBw', name: 'FIFA', lang: 'en', handle: '@FIFA', in: ['sport'], desk: 'sport' },
+  { id: 'UCJUCcJUeh0Cz2xyKwkw5Q1w', name: 'beIN SPORTS', lang: 'en', handle: '@beINSPORTS', in: ['sport'], desk: 'sport' },
+  { id: 'UCfj4kQ6_mYO5r4hzX5KloVw', name: 'beIN SPORTS France', lang: 'fr', handle: '@beinsportsfrance', in: ['sport-fr'], desk: 'sport' },
+  { id: 'UCZ7wY7MRDSygp63HIEfdQZA', name: 'Sky Sports Football', lang: 'en', handle: '@SkySportsFootball', in: ['sport'], desk: 'sport' },
+  { id: 'UCNAf1k0yIjyGu3k9BwAg3lg', name: 'Sky Sports Premier League', lang: 'en', handle: '@skysportspremierleague', in: ['sport'], desk: 'sport' },
+  { id: 'UC6c1z7bA__85CIWZ_jpCK-Q', name: 'ESPN FC', lang: 'en', handle: '@espnfc', in: ['sport'], desk: 'sport' },
+  { id: 'UCTv-XvfzLX3i4IGWAm4sbmA', name: 'LALIGA', lang: 'en', handle: '@LaLiga', in: ['sport'], desk: 'sport' },
+  { id: 'UC6UL29enLNe4mqwTfAyeNuw', name: 'Bundesliga', lang: 'en', handle: '@bundesliga', in: ['sport'], desk: 'sport' },
+  { id: 'UCQsH5XtIc9hONE1BQjucM0g', name: 'Ligue 1', lang: 'en', handle: '@Ligue1', in: ['sport'], desk: 'sport' },
+  { id: 'UCBJeMCIeLQos7wacox4hmLQ', name: 'Serie A', lang: 'en', handle: '@seriea', in: ['sport'], desk: 'sport' },
+  { id: 'UCyGa1YEx9ST66rYrJTGIKOw', name: 'UEFA', lang: 'en', handle: '@UEFA', in: ['sport'], desk: 'sport' },
+  { id: 'UCWJ2lWNubArHWmf3FIHbfcQ', name: 'NBA', lang: 'en', handle: '@NBA', in: ['sport'], desk: 'sport' },
+  { id: 'UCtInrnU3QbWqFGsdKT1GZtg', name: 'FIBA Basketball', lang: 'en', handle: '@FIBA', in: ['sport'], desk: 'sport' },
+  { id: 'UCQk7fWv15ChjMJLCRVmtApw', name: 'World Athletics', lang: 'en', handle: '@WorldAthletics', in: ['sport'], desk: 'sport' },
+  { id: 'UCW6-BQWFA70Dyyc7ZpZ9Xlg', name: 'BBC Sport', lang: 'en', handle: '@BBCSport', in: ['sport'], desk: 'sport' },
+  { id: 'UCTl3QQTvqHFjurroKxexy2Q', name: 'Olympics', lang: 'en', handle: '@olympics', in: ['sport'], desk: 'sport' },
+  { id: 'UClhp9g6TPiqCTOlcw0ROfNg', name: 'TNT Sports', lang: 'en', handle: '@tntsports', in: ['sport'], desk: 'sport' },
+  { id: 'UCkzCjdRMrW2vXLx8mvPVLdQ', name: 'Man City', lang: 'en', handle: '@mancity', in: ['sport'], desk: 'sport' },
+  { id: 'UC9LQwHZoucFT94I2h6JOcjw', name: 'Liverpool FC', lang: 'en', handle: '@LiverpoolFC', in: ['sport'], desk: 'sport' },
+  { id: 'UCpryVRk_VDudG8SHXgWcG0w', name: 'Arsenal', lang: 'en', handle: '@Arsenal', in: ['sport'], desk: 'sport' },
+  { id: 'UCU2PacFf99vhb3hNiYDmxww', name: 'Chelsea', lang: 'en', handle: '@chelseafc', in: ['sport'], desk: 'sport' },
+  { id: 'UC6yW44UGJJBvYTlfC7CRg2Q', name: 'Manchester United', lang: 'en', handle: '@manutd', in: ['sport'], desk: 'sport' },
+  { id: 'UCWV3obpZVGgJ3j9FVhEjF2Q', name: 'Real Madrid', lang: 'en', handle: '@realmadrid', in: ['sport'], desk: 'sport' },
+  { id: 'UC14UlmYlSNiQCBe9Eookf_A', name: 'FC Barcelona', lang: 'en', handle: '@FCBarcelona', in: ['sport'], desk: 'sport' },
+  { id: 'UCt9a_qP9CqHCNwilf-iULag', name: 'Paris Saint-Germain', lang: 'en', handle: '@PSG', in: ['sport'], desk: 'sport' },
+  { id: 'UCZkcxFIsqW5htimoUQKA0iA', name: 'FC Bayern Munich', lang: 'en', handle: '@FCBayern', in: ['sport'], desk: 'sport' },
+  { id: 'UCLzKhsxrExAC6yAdtZ-BOWw', name: 'Juventus', lang: 'en', handle: '@juventus', in: ['sport'], desk: 'sport' },
+  { id: 'UCE28rwYoaV7jvU6GVzdu_GQ', name: 'World Rugby', lang: 'en', handle: '@WorldRugby', in: ['sport'], desk: 'sport' },
+  { id: 'UCt2JXOLNxqry7B_4rRZME3Q', name: 'ICC', lang: 'en', handle: '@ICC', in: ['sport'], desk: 'sport' },
+  { id: 'UCY_5h5zaSwN7Or4kIJDYNXA', name: 'ATP Tour', lang: 'en', handle: '@ATPTour', in: ['sport'], desk: 'sport' },
+  { id: 'UCaBIVVpHjq6j3tSyxwTE-8Q', name: 'WTA', lang: 'en', handle: '@wta', in: ['sport'], desk: 'sport' },
+  { id: 'UCvgfXK4nTYKudb0rFR6noLA', name: 'UFC', lang: 'en', handle: '@UFC', in: ['sport'], desk: 'sport' },
+  { id: 'UCB_qr75-ydFVKSF9Dmo6izg', name: 'Formula 1', lang: 'en', handle: '@Formula1', in: ['sport'], desk: 'sport' },
+  { id: 'UCET00YnetHT7tOpu12v8jxg', name: 'CBS Sports Golazo', lang: 'en', handle: '@CBSSportsGolazo', in: ['sport'], desk: 'sport' },
+  { id: 'UCqZQlzSHbVJrwrn5XvzrzcA', name: 'NBC Sports', lang: 'en', handle: '@NBCSports', in: ['sport'], desk: 'sport' },
+  { id: 'UCyIV8rkza5Uk_sJIhqilBvQ', name: 'L\'Équipe', lang: 'fr', handle: '@lequipe', in: ['sport-fr'], desk: 'sport' },
+  { id: 'UCR5V8BTvlkyYtw6T_9swNEw', name: 'RMC Sport', lang: 'fr', handle: '@RMCSport', in: ['sport-fr'], desk: 'sport' },
+  { id: 'UC8ggH3zU61XO0nMskSQwZdA', name: 'CANAL+ Sport', lang: 'fr', handle: '@CANALPlusSport', in: ['sport-fr'], desk: 'sport' },
 ]
 
 /** Editions read in French, Arabic and Swahili beside English (src/data/geo.ts lists each country's languages). */
@@ -84,6 +129,12 @@ export function channelsFor(country: string): Broadcaster[] {
   const out: Broadcaster[] = []
   for (const g of groupsFor(country)) for (const c of CHANNELS) if (c.in.includes(g) && !out.includes(c)) out.push(c)
   return out
+}
+
+/** The sport channels an edition is shown: those in French first where the edition reads French, then the rest. */
+export function sportChannelsFor(country: string): Broadcaster[] {
+  const french = FRENCH.has(getCountry(String(country).toUpperCase()).code)
+  return [...(french ? CHANNELS.filter((c) => c.in.includes('sport-fr')) : []), ...CHANNELS.filter((c) => c.in.includes('sport'))]
 }
 
 /** A list with a wrong or repeated id is a mistake in this file: said at start-up and in the check. */

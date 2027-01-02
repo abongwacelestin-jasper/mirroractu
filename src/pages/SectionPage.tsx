@@ -330,7 +330,7 @@ function SectionView({ id }: { id: NonNullable<ReturnType<typeof getCategory>>['
       <AdSlot format="leaderboard" slot={2} placement={`the foot of the ${cat.name} section`} className="mb-14" />
       </Container>
       {/* Broadcasters' videos filed under this desk (by their titles' words); not there with fewer than four. */}
-      <WatchStrip desk={id} name={cat.name} />
+      <WatchStrip desk={id} name={cat.name} sport={id === 'sport'} />
       <StyleDesk desk={id} slot="foot" />
       {/* An empty desk also shows what is trending on the web for the reader's country (labelled, not our reporting). */}
       {!all.length && <WebTrends level={id === 'world' ? 'global' : id === 'africa' ? 'region' : 'country'} />}

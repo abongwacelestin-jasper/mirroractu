@@ -1,6 +1,7 @@
 import { useParams } from 'react-router-dom'
 
 import { ClubView } from '@/components/sport/ClubView'
+import { WatchStrip } from '@/components/video/WatchStrip'
 import { usePageTitle } from '@/components/style/parts'
 import { Container } from '@/components/ui'
 import { clubSeo } from '@/data/seo'
@@ -35,7 +36,13 @@ export function ClubPage() {
     )
   }
   if (!found) return <NotFoundPage />
-  return <ClubView key={`${found.comp.id}~${found.team}`} comp={found.comp} team={found.team} analytics={analytics} club={club} />
+  return (
+    <>
+      <ClubView key={`${found.comp.id}~${found.team}`} comp={found.comp} team={found.team} analytics={analytics} club={club} />
+      {/* The club in video: from its own channel, its competition's and sport broadcasters', where a title names it. Not there with fewer than two. */}
+      <WatchStrip sport club={found.team} name={found.team} />
+    </>
+  )
 }
 
 /** The page's shape while the scoreboard is on its way. Nothing pretends to be a figure. */

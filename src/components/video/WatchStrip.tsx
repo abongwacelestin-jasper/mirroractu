@@ -5,7 +5,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { OtherMark } from '@/components/feed/Headlines'
 import { Container, TextLink } from '@/components/ui'
-import { STRIP_MOST, useVideo } from '@/live/video'
+import { STRIP_MOST, useVideo, clubWords, useSportVideo } from '@/live/video'
 import { isVideoId, videoDesks } from '@/live/videoApi'
 import { ago } from '@/live/webTrends'
 import { Avatar, FromYouTube, Thumb } from '@/pages/VideoPage'
@@ -22,21 +22,29 @@ import { Avatar, FromYouTube, Thumb } from '@/pages/VideoPage'
  */
 const MOST = STRIP_MOST
 
-export function WatchStrip({ desk, name, className }: {
+export function WatchStrip({ desk, name, sport = false, club, className }: {
   /** Only the videos filed under this desk (a desk page). With fewer than four of them the row is not there. */
   desk?: string
   /** The desk's name, for the heading: "Watch: Sport". */
   name?: string
+  /** The sport channels' videos (competitions, clubs, sport broadcasters) in place of the news broadcasters'. */
+  sport?: boolean
+  /** Only videos about this club: its name in the title, or the club's own channel. Then two are enough for a row. */
+  club?: string
   className?: string
 }) {
-  const { status, answer } = useVideo()
+  const news = useVideo()
+  const games = useSportVideo(sport)
+  const { status, answer } = sport ? games : news
+  const words = club ? clubWords(club) : null
   const rail = useRef<HTMLUListElement>(null)
   const [edge, setEdge] = useState({ start: true, end: false })
   const channels = new Map((answer?.channels ?? []).map((c) => [c.id, c]))
-  const items = (answer?.items ?? []).filter((v) => isVideoId(v.id) && channels.has(v.channelId) && (!desk || videoDesks(v.title, channels.get(v.channelId)!.name).includes(desk))).slice(0, MOST)
-  const feed = desk ? `/watch?show=${desk}` : '/watch'
-  const heading = desk && name ? `Watch: ${name}` : 'Watch'
-  const shown = status === 'ready' && items.length >= 4
+  const items = (answer?.items ?? []).filter((v) => isVideoId(v.id) && channels.has(v.channelId) && (sport || !desk || videoDesks(v.title, channels.get(v.channelId)!.name).includes(desk)) && (!club || (!!words && (words.test(v.title) || words.test(channels.get(v.channelId)!.name))))).slice(0, MOST)
+  const feed = sport ? '/watch?show=sport' : desk ? `/watch?show=${desk}` : '/watch'
+  const heading = (desk || club) && name ? `Watch: ${name}` : 'Watch'
+  const shown = status === 'ready' && items.length >= (club ? 2 : 4)
+  const from = sport ? 'competitions, clubs and sport broadcasters' : 'news broadcasters'
 
   // Which arrows have somewhere to go.
   useEffect(() => {
@@ -69,7 +77,7 @@ export function WatchStrip({ desk, name, className }: {
             <h2 id={`watch-${desk ?? 'all'}`} className="text-[clamp(26px,2.6vw,36px)] font-bold tracking-[-0.03em]">{heading}</h2>
             <p className="mt-1.5 flex max-w-[64ch] items-start gap-2.5 text-[13.5px] leading-snug text-mirror">
               <OtherMark dark className="mt-[3px]" />
-              <span><b className="font-semibold text-white">Not MirrorActu reporting.</b> The newest videos from news broadcasters, as they published them. Press one to watch it, then swipe on to the next.</span>
+              <span><b className="font-semibold text-white">Not MirrorActu reporting.</b> The newest videos from {from}, as they published them. Press one to watch it, then swipe on to the next.</span>
             </p>
           </div>
           <div className="flex flex-none flex-wrap items-center gap-x-5 gap-y-2">
@@ -90,7 +98,7 @@ export function WatchStrip({ desk, name, className }: {
       <div className="mx-auto w-full max-w-[1440px]">
         <ul
           ref={rail}
-          aria-label={`${items.length} videos from news broadcasters`}
+          aria-label={`${items.length} videos from ${from}`}
           className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain scroll-px-[18px] px-[18px] pb-1 sm:scroll-px-6 sm:gap-5 sm:px-6 lg:scroll-px-10 lg:px-10 [&::-webkit-scrollbar]:hidden"
         >
           {items.map((v) => {
@@ -98,7 +106,7 @@ export function WatchStrip({ desk, name, className }: {
             return (
               <li key={v.id} className="w-[min(74vw,284px)] flex-none snap-start sm:w-[284px] lg:w-[300px]">
                 <Link
-                  to={`/watch/${v.id}${desk ? `?show=${desk}` : ''}`}
+                  to={`/watch/${v.id}${sport ? '?show=sport' : desk ? `?show=${desk}` : ''}`}
                   data-track="watch:open"
                   aria-label={`Watch ${v.title}, from ${c.name}${v.live ? ', live now' : `, ${ago(v.publishedAt)}`}. Opens the Watch feed.`}
                   className="group block"

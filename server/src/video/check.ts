@@ -94,8 +94,16 @@ for (const c of C.CHANNELS) for (const d of A.videoDesks('Markets, football, AI,
 /* ---------- The list of broadcasters ---------- */
 
 assert.deepEqual(C.listProblems(), [])
-assert.ok(C.CHANNELS.length >= 20 && C.CHANNELS.length <= 50, 'one channels.list request covers the whole list')
-const groups = new Set(['world', 'africa', 'fr', 'ar', 'sw', 'INT', ...COUNTRIES.map((c) => c.code)])
+// A pass reads at most 100 channels that are due, fifty to a channels.list request (engine.ts).
+assert.ok(C.CHANNELS.length >= 20 && C.CHANNELS.length <= 100, 'one pass covers the whole list')
+// Sport's own channels are never part of an edition's news desk, and every edition has them.
+for (const code of ['INT', 'RW', 'CM', 'KE', 'FR', 'US']) {
+  assert.ok(C.channelsFor(code).every((c) => c.desk !== 'sport'), `${code}: a sport channel on the news desk`)
+  assert.ok(C.sportChannelsFor(code).length >= 20 && C.sportChannelsFor(code).every((c) => c.desk === 'sport'), `${code}: the sport channels`)
+}
+assert.ok(C.sportChannelsFor('CM')[0].lang === 'fr' && C.sportChannelsFor('KE').every((c) => c.lang !== 'fr'), 'French sport channels only where the edition reads French')
+assert.ok(C.CHANNELS.every((c) => (c.desk === 'sport') === c.in.some((g) => g === 'sport' || g === 'sport-fr')), 'a sport channel is in a sport group, and only a sport channel')
+const groups = new Set(['world', 'africa', 'fr', 'ar', 'sw', 'sport', 'sport-fr', 'INT', ...COUNTRIES.map((c) => c.code)])
 for (const c of C.CHANNELS) {
   for (const g of c.in) assert.ok(groups.has(g), `${c.name}: "${g}" is not an edition or a group`)
   assert.match(c.handle, /^@[\w.-]{3,30}$/, c.name)
