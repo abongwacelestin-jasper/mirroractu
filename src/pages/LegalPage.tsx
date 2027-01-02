@@ -129,7 +129,7 @@ export function LegalPage() {
           <Section id="privacy" title="Privacy notice">
             <p>
               MirrorActu is responsible (the “controller”) for the personal data described here. Questions and requests about your data go to{' '}
-              <a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a>.
+              <a href="mailto:contact@mirroractu.net" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">contact@mirroractu.net</a>.
             </p>
             <p>
               Reading MirrorActu needs no account, and nothing optional runs before you choose in Cookie settings. What follows is everything we collect, why, and for how long.
@@ -183,7 +183,7 @@ export function LegalPage() {
               <li>Morning email: the unsubscribe link at the foot of every edition.</li>
               <li>Readership measurement, Google adverts, translation and YouTube video: <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>.</li>
               <li>Anything in your browser: <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>, below.</li>
-              <li>Anything else, including corrections you sent: write to <a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a>. We answer within one month.</li>
+              <li>Anything else, including corrections you sent: write to <a href="mailto:contact@mirroractu.net" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">contact@mirroractu.net</a>. We answer within one month.</li>
             </ul>
             <p>You also have the right to complain to a data protection authority: in Rwanda, the Data Protection and Privacy Office of the National Cyber Security Authority (<a href="https://dpo.gov.rw" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">dpo.gov.rw</a>), or the authority of the country where you live.</p>
             <p className="text-[14px] text-muted">Last updated 2 January 2027.</p>
@@ -207,7 +207,7 @@ export function LegalPage() {
             <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Accuracy and liability</h3>
             <p>We work to be accurate and we correct our mistakes in the open: use “Report a correction” on any story. The site is nonetheless provided as it is. News, scores, weather, travel and market information can be late or wrong and is not professional advice; do not rely on it alone for decisions about money, health, safety or the law. To the extent the law allows, MirrorActu is not liable for loss that results from using the site or from material published by others.</p>
             <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Copyright complaints</h3>
-            <p>If you believe something on the site infringes your rights, write to <a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a> with the page address and what is yours. We look at every such request and remove what should not be there.</p>
+            <p>If you believe something on the site infringes your rights, write to <a href="mailto:contact@mirroractu.net" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">contact@mirroractu.net</a> with the page address and what is yours. We look at every such request and remove what should not be there.</p>
             <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Changes and governing law</h3>
             <p>We may change the site and these terms; the date below shows the latest version, and using the site after a change means you accept it. These terms are governed by the laws of the Republic of Rwanda, and its courts have jurisdiction, without taking away any protection the law of your own country gives you as a consumer.</p>
             <p className="text-[14px] text-muted">Last updated 2 January 2027.</p>
@@ -223,10 +223,10 @@ export function LegalPage() {
 
           <Section id="contact" title="Contact">
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15.5px]">
-              <dt className="text-muted">Newsroom</dt><dd><a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a></dd>
+              <dt className="text-muted">Newsroom</dt><dd><a href="mailto:contact@mirroractu.net" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">contact@mirroractu.net</a></dd>
               <dt className="text-muted">Corrections</dt><dd><button type="button" onClick={() => openCorrection()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Report a correction</button></dd>
-              <dt className="text-muted">Privacy</dt><dd><a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a></dd>
-              <dt className="text-muted">Advertising</dt><dd><a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a></dd>
+              <dt className="text-muted">Privacy</dt><dd><a href="mailto:contact@mirroractu.net" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">contact@mirroractu.net</a></dd>
+              <dt className="text-muted">Advertising</dt><dd><a href="mailto:contact@mirroractu.net" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">contact@mirroractu.net</a></dd>
               <dt className="text-muted">Post</dt><dd>MirrorActu, RDB Building, Kigali, Rwanda</dd>
             </dl>
           </Section>
