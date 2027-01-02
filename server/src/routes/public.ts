@@ -18,7 +18,7 @@ import { rates } from '../rates'
 import { trendDetail } from '../webtrends/detail'
 import { searchWebTrends, webTrends } from '../webtrends/engine'
 import { publish } from '../bus'
-import { bodyHtml, feed, headHtml, newsSitemap, robotsTxt, sitemap } from '../seo'
+import { bodyHtml, feed, headHtml, newsSitemap, robotsTxt, sitemap, adsenseClient } from '../seo'
 import { resendWebhook } from '../mail/webhook'
 import { config } from '../config'
 import { popularSearches, recordSearch, search as siteSearchRun } from '../headlines/search'
@@ -272,6 +272,8 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/seo/sitemap.xml', open, async (_req, reply) => reply.type('application/xml; charset=utf-8').header('Cache-Control', 'public, max-age=600').send(await sitemap()))
   app.get('/seo/news-sitemap.xml', open, async (_req, reply) => reply.type('application/xml; charset=utf-8').header('Cache-Control', 'public, max-age=600').send(await newsSitemap()))
   // IndexNow proves the site is ours with a file named after the key, holding the key.
+  // ads.txt: says Google may sell this site's advert space, under our publisher id (ADSENSE_CLIENT).
+  app.get('/seo/ads.txt', open, async (_req, reply) => (adsenseClient() ? reply.type('text/plain; charset=utf-8').header('Cache-Control', 'public, max-age=3600').send(`google.com, ${adsenseClient().slice(3)}, DIRECT, f08c47fec0942fa0\n`) : reply.code(404).send('Not found')))
   app.get('/seo/:file', open, async (req, reply) => {
     const key = config.seo.indexNowKey
     if (!key || (req.params as { file: string }).file !== `${key}.txt`) return reply.code(404).type('text/plain').send('Not found')

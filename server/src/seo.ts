@@ -28,6 +28,17 @@ import { siteUrl } from './mail/send'
 import { findItem, headlines } from './headlines/engine'
 import { highwireDate } from '../../src/lib/cite'
 
+/**
+ * The site's Google AdSense publisher id ("ca-pub-" and sixteen digits), public by nature: it is
+ * printed in ads.txt and in every page's head, which is how Google checks the site is ours.
+ * ADSENSE_CLIENT replaces it; ADSENSE_CLIENT=off removes both.
+ */
+export const adsenseClient = () => {
+  const set = (process.env.ADSENSE_CLIENT ?? '').trim()
+  if (set === 'off') return ''
+  return /^ca-pub-\d{16}$/.test(set) ? set : 'ca-pub-4594427767712049'
+}
+
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const xml = (s: unknown) => esc(s).replace(/'/g, '&apos;')
 /** JSON that is safe inside a <script> tag. */
@@ -457,6 +468,7 @@ export async function headHtml(raw: string): Promise<string> {
     `<meta property="og:description" content="${esc(p.seo.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
     `<meta property="og:image" content="${esc(p.image.url)}" />`,
+    adsenseClient() ? `<meta name="google-adsense-account" content="${adsenseClient()}" />` : '',
     p.image.width ? `<meta property="og:image:width" content="${p.image.width}" /><meta property="og:image:height" content="${p.image.height}" />` : '',
     `<meta property="og:image:alt" content="${esc(p.image.alt)}" />`,
     ...(p.article

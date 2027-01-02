@@ -8,6 +8,7 @@ import { useEngagement } from '@/lib/track'
 import { startPwa } from '@/lib/pwa'
 import { initReveal } from '@/lib/reveal'
 import { useConsent } from '@/lib/consent'
+import { ADSENSE_CLIENT, loadAdSense } from '@/lib/google'
 import { alternateLinks, applyLocale } from '@/lib/translate'
 import { usePreviewState } from '@/lib/preview'
 import { useStoredValue } from '@/lib/store'
@@ -101,6 +102,11 @@ export function Layout() {
   const [correction, setCorrection] = useState<{ open: boolean; storyTitle?: string }>({ open: false })
   const [nlSeen, setNlSeen] = useStoredValue('ma-nl-seen', '')
   const { decided: consent, allows } = useConsent()
+  // Google's advert script (AdSense), for readers who allowed advertising by Google, and never started on a page kept free of adverts.
+  const googleAds = !!ADSENSE_CLIENT && allows('ads') && !isAdFree(pathname)
+  useEffect(() => {
+    if (googleAds) loadAdSense().catch(() => {})
+  }, [googleAds])
   const translationAllowed = allows('translation')
   const first = useRef(true)
 

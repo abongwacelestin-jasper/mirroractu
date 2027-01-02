@@ -21,7 +21,8 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 
 # Optional build-time settings. Leave the AdSense ones empty for no adverts at all.
-ARG VITE_ADSENSE_CLIENT=""
+# The site's AdSense publisher id (public: it is in ads.txt). Set it to "off" on the host for no Google adverts.
+ARG VITE_ADSENSE_CLIENT="ca-pub-4594427767712049"
 ARG VITE_ADSENSE_SLOT_LEADERBOARD=""
 ARG VITE_ADSENSE_SLOT_MPU=""
 ARG VITE_ADSENSE_SLOT_HALFPAGE=""

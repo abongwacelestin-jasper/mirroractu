@@ -14,7 +14,7 @@
  */
 const env = import.meta.env
 
-export const ADSENSE_CLIENT = (env.VITE_ADSENSE_CLIENT as string | undefined) || ''
+export const ADSENSE_CLIENT = /^ca-pub-\d{16}$/.test((env.VITE_ADSENSE_CLIENT as string | undefined) ?? '') ? (env.VITE_ADSENSE_CLIENT as string) : ''
 export const ADSENSE_SLOTS: Record<string, string> = {
   leaderboard: (env.VITE_ADSENSE_SLOT_LEADERBOARD as string | undefined) || '',
   mpu: (env.VITE_ADSENSE_SLOT_MPU as string | undefined) || '',
