@@ -45,7 +45,7 @@ const ROWS: Row[] = [
     data: 'What you tell us, the story it is about, and your email address if you choose to give one.',
     why: 'To check and correct our reporting, and to reply to you if you asked.',
     basis: 'Our legitimate interest in accurate reporting.',
-    kept: <>For <Fill>retention period for correction reports</Fill>, then deleted.</>,
+    kept: <>For one year after we have dealt with your report, then deleted. A report we are still checking is kept until it is dealt with.</>,
   },
   ...(OFFERS
     ? [
@@ -54,7 +54,7 @@ const ROWS: Row[] = [
           data: 'Your email address and the offer you asked about.',
           why: 'To pass your enquiry on and confirm we received it.',
           basis: 'Your request (steps you asked us to take).',
-          kept: <>For <Fill>retention period for enquiries</Fill>, then deleted.</>,
+          kept: <>Until your enquiry has been dealt with, then deleted by our staff.</>,
         },
       ]
     : []),
@@ -77,14 +77,14 @@ const ROWS: Row[] = [
     data: 'Your IP address and browser details, as every website receives them.',
     why: 'To send you the pages, keep the service secure and limit abuse (for example too many requests from one address).',
     basis: 'Our legitimate interest in running a secure website.',
-    kept: <>Not written to our database. Server logs are kept for <Fill>log retention period</Fill>.</>,
+    kept: <>Not written to our database. Server logs are kept by our hosting provider for up to 30 days.</>,
   },
 ]
 
 const PROCESSORS: [string, React.ReactNode][] = [
   ['Resend (resend.com)', 'Sends our emails: the morning edition, confirmations, sign-in links and replies about corrections.'],
-  [ 'Hosting', <><Fill>hosting provider name and location</Fill> runs our servers and database.</>],
-  ['Google, only if you allow it', 'Google AdSense chooses and measures adverts (Cookie settings: Advertising by Google). Google Translate receives the page text when you read in another language (Cookie settings: Translation by Google).'],
+  [ 'Hosting', 'Railway Corporation (railway.com) runs our servers and database, in its US East region (Virginia, United States).'],
+  ['Google, only if you allow it', <>Google AdSense chooses and measures adverts (Cookie settings: Advertising by Google). When you allow it, Google and its advertising partners use cookies to show you adverts based on your earlier visits to this and other websites. <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">How Google uses information from sites that use its services</a>; you can switch off personalised adverts in <a href="https://adssettings.google.com/" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Google’s Ads Settings</a>, or here at any time in Cookie settings. Google Translate receives the page text when you read in another language (Cookie settings: Translation by Google).</>],
   ['YouTube (Google), only if you allow it', <>Plays broadcasters’ videos in its own player, only once you have allowed it (Cookie settings: Video by YouTube). See <a href="#video" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Video from YouTube</a>.</>],
 ]
 
@@ -117,18 +117,19 @@ export function LegalPage() {
         <div className="min-w-0 lg:col-span-8">
           <Section id="publisher" title="Who publishes MirrorActu">
             <dl className="grid gap-x-6 text-[15.5px] sm:grid-cols-[auto_1fr] sm:gap-y-2 max-sm:[&>dd]:mb-3 max-sm:[&>dt]:text-[13.5px]">
-              <dt className="text-muted">Publisher</dt><dd><Fill>Company legal name</Fill></dd>
-              <dt className="text-muted">Registered address</dt><dd><Fill>Registered address</Fill></dd>
-              <dt className="text-muted">Registration</dt><dd><Fill>Company registration number and register</Fill></dd>
-              <dt className="text-muted">Responsible editor</dt><dd><Fill>Name of the editor responsible for publication</Fill></dd>
-              <dt className="text-muted">Hosting</dt><dd><Fill>Hosting provider name and address</Fill></dd>
+              <dt className="text-muted">Publisher</dt><dd translate="no">MirrorActu</dd>
+              <dt className="text-muted">Registered address</dt><dd>RDB Building, Kigali, Rwanda</dd>
+              <dt className="text-muted">Registration</dt><dd>Registration with the Rwanda Development Board (RDB) is in progress. The registration number will be shown here as soon as it is issued.</dd>
+              <dt className="text-muted">Founder</dt><dd translate="no">Celestine Abongwa</dd>
+              <dt className="text-muted">Responsible editor</dt><dd translate="no">Celestine Abongwa</dd>
+              <dt className="text-muted">Hosting</dt><dd>Railway Corporation, San Francisco, California, United States (railway.com). Servers in US East (Virginia, United States).</dd>
             </dl>
           </Section>
 
           <Section id="privacy" title="Privacy notice">
             <p>
-              <Fill>Company legal name</Fill> is responsible (the “controller”) for the personal data described here. Questions and requests about your data go to{' '}
-              <Fill>privacy contact email</Fill>.
+              MirrorActu is responsible (the “controller”) for the personal data described here. Questions and requests about your data go to{' '}
+              <a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a>.
             </p>
             <p>
               Reading MirrorActu needs no account, and nothing optional runs before you choose in Cookie settings. What follows is everything we collect, why, and for how long.
@@ -158,7 +159,7 @@ export function LegalPage() {
                 <li key={name}><b className="font-semibold">{name}</b>: {text}</li>
               ))}
             </ul>
-            <p>We do not sell personal data. Some of these services may process data outside your country: <Fill>countries of transfer and the safeguards used, such as standard contractual clauses</Fill>.</p>
+            <p>We do not sell personal data. Some of these services may process data outside your country: our servers and database are in the United States (Railway, Virginia); Resend sends our emails from the United States; and Google and YouTube, only if you allow them, process data in the United States and the other countries where they operate. Each works under its own published data-processing terms, and we send them no more than the service needs.</p>
             <h3 id="video" className="!mt-8 scroll-mt-24 text-[18px] font-semibold">Video from YouTube</h3>
             <p>
               The Video desk shows news broadcasters’ own videos from YouTube. To list them, MirrorActu uses YouTube API Services: our server asks YouTube for the public details of those broadcasters’ latest videos (title, time, length, picture)
@@ -182,14 +183,34 @@ export function LegalPage() {
               <li>Morning email: the unsubscribe link at the foot of every edition.</li>
               <li>Readership measurement, Google adverts, translation and YouTube video: <button type="button" onClick={openCookieSettings} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Cookie settings</button>.</li>
               <li>Anything in your browser: <a href="#your-data" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Your data</a>, below.</li>
-              <li>Anything else, including corrections you sent: write to <Fill>privacy contact email</Fill>. We answer within one month.</li>
+              <li>Anything else, including corrections you sent: write to <a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a>. We answer within one month.</li>
             </ul>
-            <p>You also have the right to complain to a data protection authority: <Fill>name and website of the supervisory authority</Fill>.</p>
-            <p className="text-[14px] text-muted">Last updated <Fill>date this notice was last reviewed</Fill>.</p>
+            <p>You also have the right to complain to a data protection authority: in Rwanda, the Data Protection and Privacy Office of the National Cyber Security Authority (<a href="https://dpo.gov.rw" target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-signal decoration-2 underline-offset-4">dpo.gov.rw</a>), or the authority of the country where you live.</p>
+            <p className="text-[14px] text-muted">Last updated 2 January 2027.</p>
           </Section>
 
           <Section id="terms" title="Terms of use">
-            <p><Fill>Terms of use, to be supplied by the publisher after legal review</Fill></p>
+            <p>These terms apply to mirroractu.net and its app (“the site”), published by MirrorActu. By using the site you agree to them. If you do not agree, please do not use the site.</p>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">What the site is</h3>
+            <p>MirrorActu publishes its own reporting and, clearly marked as such, headlines, short excerpts, scores, trends and videos from other publishers and services, each with a link to its source. Material marked “Not MirrorActu reporting” belongs to the publisher named beside it; we have not checked it and are not responsible for it. Following a link to another website is at your own choice, under that website’s terms.</p>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Using the site</h3>
+            <ul>
+              <li>The site is free to read for personal, non-commercial use.</li>
+              <li>Do not copy, republish or sell our reporting, design or data in bulk, or collect it by automated means, without our written permission. Short quotations with a link back are welcome.</li>
+              <li>Do not try to disrupt the site, get around its security, or use it to break the law or to harm anyone.</li>
+              <li>The name MirrorActu and its logo are ours and may not be used in a way that suggests we endorse you.</li>
+            </ul>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Accounts, comments and likes</h3>
+            <p>If you create an account, keep your sign-in link and email secure; you are responsible for what is done through it. What you post stays yours, and you give us permission to show it on the site. We may remove a comment or close an account that breaks the community guidelines or these terms.</p>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Advertising</h3>
+            <p>The site carries advertising, always labelled. Adverts may be chosen by Google, only if you allow it in Cookie settings. Advertisers have no say over our reporting, and an advert is not our endorsement of a product. Anything you buy from an advertiser is between you and that advertiser.</p>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Accuracy and liability</h3>
+            <p>We work to be accurate and we correct our mistakes in the open: use “Report a correction” on any story. The site is nonetheless provided as it is. News, scores, weather, travel and market information can be late or wrong and is not professional advice; do not rely on it alone for decisions about money, health, safety or the law. To the extent the law allows, MirrorActu is not liable for loss that results from using the site or from material published by others.</p>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Copyright complaints</h3>
+            <p>If you believe something on the site infringes your rights, write to <a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a> with the page address and what is yours. We look at every such request and remove what should not be there.</p>
+            <h3 className="pt-2 text-[17px] font-semibold tracking-[-0.01em]">Changes and governing law</h3>
+            <p>We may change the site and these terms; the date below shows the latest version, and using the site after a change means you accept it. These terms are governed by the laws of the Republic of Rwanda, and its courts have jurisdiction, without taking away any protection the law of your own country gives you as a consumer.</p>
+            <p className="text-[14px] text-muted">Last updated 2 January 2027.</p>
             <p>
               Comments must follow the <TextLink to="/community">community guidelines</TextLink>. Comments are from readers and are not verified by MirrorActu.
             </p>
@@ -202,11 +223,11 @@ export function LegalPage() {
 
           <Section id="contact" title="Contact">
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15.5px]">
-              <dt className="text-muted">Newsroom</dt><dd><Fill>newsroom email</Fill></dd>
+              <dt className="text-muted">Newsroom</dt><dd><a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a></dd>
               <dt className="text-muted">Corrections</dt><dd><button type="button" onClick={() => openCorrection()} className="font-semibold underline decoration-signal decoration-2 underline-offset-4">Report a correction</button></dd>
-              <dt className="text-muted">Privacy</dt><dd><Fill>privacy contact email</Fill></dd>
-              <dt className="text-muted">Advertising</dt><dd><Fill>advertising email</Fill></dd>
-              <dt className="text-muted">Post</dt><dd><Fill>postal address</Fill></dd>
+              <dt className="text-muted">Privacy</dt><dd><a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a></dd>
+              <dt className="text-muted">Advertising</dt><dd><a href="mailto:devpthegoodmorningdewpubteam@gmail.com" translate="no" className="font-semibold underline decoration-signal decoration-2 underline-offset-4 [overflow-wrap:anywhere]">devpthegoodmorningdewpubteam@gmail.com</a></dd>
+              <dt className="text-muted">Post</dt><dd>MirrorActu, RDB Building, Kigali, Rwanda</dd>
             </dl>
           </Section>
         </div>
